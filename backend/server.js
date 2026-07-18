@@ -8,6 +8,7 @@ const http = require('http');
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
 // LIZLOTTERY_SECURITY_MODULE_3_R48
 // LIZLOTTERY_R50_H1_POSTGRES_CONNECTION
+// LIZLOTTERY_R50_H2_POSTGRES_DURABLE_STATE
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -16,11 +17,12 @@ const dns = require('dns').promises;
 const net = require('net');
 const { WebSocketServer } = require('ws');
 const { spawnSync } = require('child_process');
+const { Pool } = require('pg');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.191';
-const BUILD_ID = 'LIZLOTTERY-R50-H1-POSTGRES-CONNECTION';
+const BUILD_VERSION = '1.0.192';
+const BUILD_ID = 'LIZLOTTERY-R50-H2-POSTGRES-DURABLE-STATE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -65,6 +67,13 @@ const RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST = new Set(String(process.env.VF_RESUL
 const BOOTSTRAP_ADMIN_PASSWORD = String(process.env.VF_BOOTSTRAP_ADMIN_PASSWORD||'').trim() || ('Adm-'+crypto.randomBytes(12).toString('hex')+'A9');
 const MUTATION_LOCK_ENABLED = envBool('VF_MUTATION_LOCK_ENABLED',true);
 const MUTATION_WARN_WAIT_MS = envMs('VF_MUTATION_WARN_WAIT_MS',1500);
+const STORAGE_MODE = String(process.env.VF_STORAGE||'json').trim().toLowerCase();
+const DURABLE_DATABASE_URL = String(process.env.DATABASE_URL||'').trim();
+const DURABLE_POSTGRES_ENABLED = envBool('VF_POSTGRES_ENABLED',false) && !!DURABLE_DATABASE_URL;
+const DURABLE_POSTGRES_REQUIRED = envBool('VF_DURABLE_REQUIRED',RUNTIME_ENV==='production'&&DURABLE_POSTGRES_ENABLED);
+const DURABLE_POSTGRES_POOL_MAX = Math.max(1,Math.min(4,Number(process.env.VF_DURABLE_PG_POOL_MAX||2)));
+const DURABLE_FLUSH_TIMEOUT_MS = envMs('VF_DURABLE_FLUSH_TIMEOUT_MS',10000);
+const DURABLE_BACKUP_INTERVAL_MS = envMs('VF_DURABLE_BACKUP_INTERVAL_MS',1000*60*60*6);
 const OBSERVABILITY_WINDOW_MS = envMs('VF_OBSERVABILITY_WINDOW_MS',1000*60*5);
 const OBS_LATENCY_WARN_MS = envMs('VF_OBS_LATENCY_WARN_MS',1500);
 const OBS_ERROR_RATE_WARN_PCT = Math.max(1,Number(process.env.VF_OBS_ERROR_RATE_WARN_PCT||5));
@@ -185,6 +194,7 @@ function enqueueSerializedMutation(task,meta={}){
     }
     try{
       const out=await task({seq,waitMs});
+      if(durableReady&&durablePendingJson!==null) await flushDurableState();
       mutationCompleted++; mutationLastCompletedAt=now();
       return out;
     }catch(e){
@@ -632,7 +642,7 @@ function runtimeInfo(req){
     forceHttps:FORCE_HTTPS, trustProxy:TRUST_PROXY,
     corsMode:ALLOWED_ORIGINS.size?'allowlist':'same-origin', allowedOriginsCount:ALLOWED_ORIGINS.size,
     sessionPolicy:{webTtlMinutes:Math.round(WEB_SESSION_TTL_MS/60000),webIdleMinutes:Math.round(WEB_SESSION_IDLE_MS/60000),apkTtlMinutes:Math.round(APK_SESSION_TTL_MS/60000),apkIdleMinutes:Math.round(APK_SESSION_IDLE_MS/60000),storedTokenFormat:'sha256'},
-    concurrency:mutationRuntimeState(), storage:{primary:'json',databaseFileMode:'atomic-temp-rename',externalDbFile:DB_FILE!==DEFAULT_DB_FILE,postgres:postgresStatus()},
+    concurrency:mutationRuntimeState(), storage:{primary:durableReady?'postgres':'json',databaseFileMode:'atomic-temp-rename-cache',externalDbFile:DB_FILE!==DEFAULT_DB_FILE,postgres:postgresStatus(),durable:durableStateStatus()},
     observability:{enabled:true,windowMinutes:Math.round(OBSERVABILITY_WINDOW_MS/60000),latencyWarnMs:OBS_LATENCY_WARN_MS,errorRateWarnPct:OBS_ERROR_RATE_WARN_PCT,mutationQueueWarn:OBS_MUTATION_QUEUE_WARN,memoryWarnMb:OBS_MEMORY_WARN_MB,metrics:observabilitySnapshot()},
     websocketPath:'/ws', serverTime:now()
   };
@@ -989,8 +999,250 @@ function atomicWriteTextFile(file,text){
     throw e;
   }
 }
+
+const DURABLE_STATE_SCHEMA='lizlottery';
+const DURABLE_STATE_TABLE='runtime_state';
+const DURABLE_BACKUP_TABLE='runtime_state_backups';
+const DURABLE_STATE_KEY='primary';
+let durablePool=null;
+let durableReady=false;
+let durableGeneration=0;
+let durablePendingJson=null;
+let durableWriteTail=Promise.resolve();
+let durableDrainRunning=false;
+let durableLastSavedAt=null;
+let durableLastLoadedAt=null;
+let durableLastBackupAt=null;
+let durableLastError='';
+let durableWriteCount=0;
+let durableRestoreCount=0;
+let durableLeaseLost=false;
+
+function durableChecksum(text){return crypto.createHash('sha256').update(String(text||'')).digest('hex')}
+function durableStateStatus(){
+  return {
+    enabled:DURABLE_POSTGRES_ENABLED,
+    required:DURABLE_POSTGRES_REQUIRED,
+    ready:durableReady,
+    authoritative:durableReady,
+    mode:durableReady?'postgres-durable-json-cache':(DURABLE_POSTGRES_ENABLED?'postgres-starting':'json-local'),
+    storageMode:STORAGE_MODE,
+    schema:DURABLE_STATE_SCHEMA,
+    stateKey:DURABLE_STATE_KEY,
+    generation:durableGeneration,
+    pending:durablePendingJson!==null||durableDrainRunning,
+    writeCount:durableWriteCount,
+    restoreCount:durableRestoreCount,
+    lastSavedAt:durableLastSavedAt,
+    lastLoadedAt:durableLastLoadedAt,
+    lastBackupAt:durableLastBackupAt,
+    lastError:durableLastError,
+    leaseLost:durableLeaseLost,
+    localCacheFile:DB_FILE!==DEFAULT_DB_FILE?'custom':'ephemeral-compatible'
+  };
+}
+function validateDurableState(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)) throw new Error('Estado PostgreSQL inválido');
+  if(!Array.isArray(value.users)||!value.settings||typeof value.settings!=='object') throw new Error('El estado PostgreSQL no contiene usuarios/configuración válidos');
+  return value;
+}
+async function durableDrain(){
+  if(!durablePool||!durableReady||durableLeaseLost) return;
+  durableDrainRunning=true;
+  try{
+    while(durablePendingJson!==null){
+      const json=durablePendingJson;
+      durablePendingJson=null;
+      const parsed=JSON.parse(json);
+      const revision=Number(parsed?.meta?.dataRevision||0);
+      const checksum=durableChecksum(json);
+      const result=await durablePool.query(
+        `UPDATE ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
+         SET state_json=$2::jsonb,data_revision=$3,checksum=$4,updated_at=NOW()
+         WHERE state_key=$1 AND generation=$5`,
+        [DURABLE_STATE_KEY,json,revision,checksum,durableGeneration]
+      );
+      if(result.rowCount!==1){
+        durableLeaseLost=true;
+        durableReady=false;
+        throw new Error('La instancia perdió el control de escritura PostgreSQL ante un despliegue más nuevo');
+      }
+      durableWriteCount++;
+      durableLastSavedAt=now();
+      durableLastError='';
+    }
+  }catch(error){
+    durableLastError=String(error?.message||error);
+    console.error('[R50 H2][DURABLE] Error guardando en PostgreSQL:',durableLastError);
+    if(DURABLE_POSTGRES_REQUIRED&&!durableLeaseLost) emitOperationalAlert('critical','DURABLE_POSTGRES_WRITE_FAILED','No fue posible guardar el estado permanente',{message:durableLastError});
+    throw error;
+  }finally{
+    durableDrainRunning=false;
+  }
+}
+function queueDurableState(db){
+  if(!durableReady||!durablePool||durableLeaseLost) return;
+  durablePendingJson=JSON.stringify(db);
+  if(!durableDrainRunning){
+    durableWriteTail=durableWriteTail.catch(()=>{}).then(()=>durableDrain());
+  }
+}
+async function flushDurableState(timeoutMs=DURABLE_FLUSH_TIMEOUT_MS){
+  if(!durableReady||!durablePool||durableLeaseLost) return false;
+  if(durablePendingJson!==null&&!durableDrainRunning){
+    durableWriteTail=durableWriteTail.catch(()=>{}).then(()=>durableDrain());
+  }
+  let timer=null;
+  try{
+    await Promise.race([
+      durableWriteTail,
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Tiempo agotado esperando persistencia PostgreSQL (${timeoutMs} ms)`)),timeoutMs)})
+    ]);
+    return durablePendingJson===null&&!durableDrainRunning;
+  }finally{if(timer)clearTimeout(timer)}
+}
+async function createDurableBackup(reason='scheduled'){
+  if(!durableReady||!durablePool||durableLeaseLost) return false;
+  await flushDurableState();
+  await durablePool.query(
+    `INSERT INTO ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}(state_key,state_json,data_revision,checksum,generation,reason)
+     SELECT state_key,state_json,data_revision,checksum,generation,$2
+     FROM ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
+     WHERE state_key=$1`,
+    [DURABLE_STATE_KEY,String(reason||'scheduled').slice(0,80)]
+  );
+  await durablePool.query(
+    `DELETE FROM ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}
+     WHERE id IN (
+       SELECT id FROM ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}
+       WHERE state_key=$1 ORDER BY created_at DESC OFFSET 30
+     )`,
+    [DURABLE_STATE_KEY]
+  );
+  durableLastBackupAt=now();
+  return true;
+}
+async function initializeDurableState(){
+  if(!DURABLE_POSTGRES_ENABLED){
+    console.warn('[R50 H2][DURABLE] PostgreSQL persistente desactivado; se conserva JSON local.');
+    if(DURABLE_POSTGRES_REQUIRED) throw new Error('VF_DURABLE_REQUIRED exige DATABASE_URL y VF_POSTGRES_ENABLED=true');
+    return durableStateStatus();
+  }
+  durablePool=new Pool({
+    connectionString:DURABLE_DATABASE_URL,
+    max:DURABLE_POSTGRES_POOL_MAX,
+    idleTimeoutMillis:30000,
+    connectionTimeoutMillis:15000,
+    application_name:'lizlottery-r50-h2-durable'
+  });
+  durablePool.on('error',(error)=>{
+    durableLastError=String(error?.message||error);
+    console.error('[R50 H2][DURABLE] Pool PostgreSQL:',durableLastError);
+  });
+  await durablePool.query(`CREATE SCHEMA IF NOT EXISTS ${DURABLE_STATE_SCHEMA}`);
+  await durablePool.query(`
+    CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}(
+      state_key TEXT PRIMARY KEY,
+      state_json JSONB NOT NULL,
+      data_revision BIGINT NOT NULL DEFAULT 0,
+      checksum TEXT NOT NULL,
+      generation BIGINT NOT NULL DEFAULT 1,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await durablePool.query(`ALTER TABLE ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE} ADD COLUMN IF NOT EXISTS generation BIGINT NOT NULL DEFAULT 1`);
+  await durablePool.query(`
+    CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}(
+      id BIGSERIAL PRIMARY KEY,
+      state_key TEXT NOT NULL,
+      state_json JSONB NOT NULL,
+      data_revision BIGINT NOT NULL DEFAULT 0,
+      checksum TEXT NOT NULL,
+      generation BIGINT NOT NULL DEFAULT 1,
+      reason TEXT NOT NULL DEFAULT 'scheduled',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await durablePool.query(`CREATE INDEX IF NOT EXISTS runtime_state_backups_key_created_idx ON ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}(state_key,created_at DESC)`);
+
+  ensureDb();
+  const localState=readDb();
+  const localJson=JSON.stringify(localState);
+  const client=await durablePool.connect();
+  let restored=null;
+  try{
+    await client.query('BEGIN');
+    const existing=await client.query(
+      `SELECT state_json,data_revision,checksum,generation,updated_at
+       FROM ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
+       WHERE state_key=$1 FOR UPDATE`,
+      [DURABLE_STATE_KEY]
+    );
+    if(existing.rowCount){
+      const row=existing.rows[0];
+      restored=validateDurableState(typeof row.state_json==='string'?JSON.parse(row.state_json):row.state_json);
+      durableGeneration=Number(row.generation||0)+1;
+      await client.query(
+        `UPDATE ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
+         SET generation=$2,updated_at=NOW() WHERE state_key=$1`,
+        [DURABLE_STATE_KEY,durableGeneration]
+      );
+    }else{
+      durableGeneration=1;
+      await client.query(
+        `INSERT INTO ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
+         (state_key,state_json,data_revision,checksum,generation)
+         VALUES($1,$2::jsonb,$3,$4,$5)`,
+        [DURABLE_STATE_KEY,localJson,Number(localState?.meta?.dataRevision||0),durableChecksum(localJson),durableGeneration]
+      );
+    }
+    await client.query('COMMIT');
+  }catch(error){
+    try{await client.query('ROLLBACK')}catch{}
+    throw error;
+  }finally{client.release()}
+
+  if(restored){
+    atomicWriteTextFile(DB_FILE,JSON.stringify(restored,null,2));
+    durableRestoreCount++;
+    durableLastLoadedAt=now();
+    console.log(`[R50 H2][DURABLE] Estado restaurado desde PostgreSQL · revisión ${Number(restored?.meta?.dataRevision||0)}`);
+  }else{
+    durableLastLoadedAt=now();
+    console.log('[R50 H2][DURABLE] Primer estado permanente creado desde la base inicial segura.');
+  }
+
+  durableReady=true;
+  durableLeaseLost=false;
+  durableLastError='';
+  ensureDb();
+  try{seedDominicanSources()}catch(error){console.error('[R50 H2][DURABLE] Seed posterior a restauración:',String(error?.message||error))}
+  const normalized=readDb();
+  normalized.meta=normalized.meta||{};
+  normalized.meta.version=BUILD_VERSION;
+  normalized.meta.buildId=BUILD_ID;
+  normalized.meta.durableStorage='postgres';
+  normalized.meta.durableGeneration=durableGeneration;
+  writeDb(normalized,{bumpRevision:false});
+  await flushDurableState();
+  await createDurableBackup(restored?'startup-restored':'startup-initialized');
+  console.log(`[R50 H2][DURABLE] PostgreSQL es el almacenamiento permanente · generación ${durableGeneration}`);
+  return durableStateStatus();
+}
+async function closeDurableState(){
+  try{await flushDurableState(5000)}catch(error){console.error('[R50 H2][DURABLE] Flush de cierre:',String(error?.message||error))}
+  if(durablePool){await durablePool.end();durablePool=null}
+  durableReady=false;
+}
 function readDb(){ ensureDb(); return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
-function writeDb(db, opts={}){ db.meta=db.meta||{}; if(opts.bumpRevision!==false) db.meta.dataRevision=Number(db.meta.dataRevision||0)+1; atomicWriteTextFile(DB_FILE, JSON.stringify(db, null, 2)); }
+function writeDb(db, opts={}){
+  db.meta=db.meta||{};
+  if(opts.bumpRevision!==false) db.meta.dataRevision=Number(db.meta.dataRevision||0)+1;
+  if(durableReady){db.meta.durableStorage='postgres';db.meta.durableGeneration=durableGeneration}
+  atomicWriteTextFile(DB_FILE, JSON.stringify(db, null, 2));
+  queueDurableState(db);
+}
 
 function backupDirPath(){
   const dir=path.join(ROOT,'backups');
@@ -4523,7 +4775,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db)});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
     if(!runtimeAuth||!isSuperAdmin(runtimeAuth)) return send(res,404,{ok:false,message:'No encontrado'});
@@ -6941,9 +7193,11 @@ const server=createRuntimeServer();
 const runtimeScheme=(HTTPS_KEY_FILE&&HTTPS_CERT_FILE)?'https':'http';
 async function startRuntimeServer(){
   await initializePostgres();
+  await initializeDurableState();
   server.listen(PORT,HOST,()=>{
     console.log(`LOTERIAS DOMINICANAS v${BUILD_VERSION} en ${runtimeScheme}://${HOST}:${PORT}`);
     console.log(`[V175] env=${RUNTIME_ENV} · forceHttps=${FORCE_HTTPS} · trustProxy=${TRUST_PROXY} · mutationLock=${MUTATION_LOCK_ENABLED} · publicUrl=${PUBLIC_URL||'(no configurada)'}`);
+    console.log(`[R50 H2][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
     if(RUNTIME_ENV==='production'&&!FORCE_HTTPS&&runtimeScheme!=='https')console.warn('[R48][TLS] Producción está funcionando sin VF_FORCE_HTTPS. Se conserva HTTP por compatibilidad local; active HTTPS/WSS antes de publicar fuera de la red privada.');
   });
 }
@@ -6959,6 +7213,7 @@ async function gracefulShutdown(signal){
   console.log(`[V175] Cierre ordenado solicitado: ${signal}`);
   server.close(()=>{});
   try{await mutationTail}catch{}
+  try{await closeDurableState()}catch(error){console.error('[R50 H2][DURABLE] Error al cerrar:',String(error?.message||error))}
   try{await closePostgres()}catch(error){console.error('[R50][POSTGRES] Error al cerrar:',String(error?.message||error))}
   const timeout=setTimeout(()=>process.exit(1),5000); timeout.unref?.();
   server.close(()=>{clearTimeout(timeout);process.exit(0)});
@@ -7068,6 +7323,8 @@ function runAutoBackup(){
 // Backup al iniciar y luego cada 6 horas
 runAutoBackup();
 setInterval(runAutoBackup, 1000*60*60*6);
+const durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H2][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);
+durableBackupTimer.unref?.();
 
 // ─── Auto-import de resultados casi en tiempo real ─────────────────────────
 let autoImportTimer=null,autoImportRunning=false;
