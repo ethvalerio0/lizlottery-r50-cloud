@@ -9,6 +9,8 @@ const http = require('http');
 // LIZLOTTERY_SECURITY_MODULE_3_R48
 // LIZLOTTERY_R50_H1_POSTGRES_CONNECTION
 // LIZLOTTERY_R50_H2_POSTGRES_DURABLE_STATE
+// LIZLOTTERY_R50_H3_HORARIOS_RESULTADOS_TIEMPO_REAL
+// LIZLOTTERY_R50_H4_PERSISTENCIA_DISPOSITIVOS_PIN_SERVIDOR_BLOQUEADO
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -18,14 +20,16 @@ const net = require('net');
 const { WebSocketServer } = require('ws');
 const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
+const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.192';
-const BUILD_ID = 'LIZLOTTERY-R50-H2-POSTGRES-DURABLE-STATE';
+const BUILD_VERSION = '1.0.194';
+const BUILD_ID = 'LIZLOTTERY-R50-H4-PERSISTENCIA-DISPOSITIVOS-PIN-SERVIDOR-BLOQUEADO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
+const requestPersistenceContext = new AsyncLocalStorage();
 const DATA_DIR = path.dirname(DB_FILE);
 function envBool(name, fallback=false){
   const raw=process.env[name];
@@ -71,7 +75,7 @@ const STORAGE_MODE = String(process.env.VF_STORAGE||'json').trim().toLowerCase()
 const DURABLE_DATABASE_URL = String(process.env.DATABASE_URL||'').trim();
 const DURABLE_POSTGRES_ENABLED = envBool('VF_POSTGRES_ENABLED',false) && !!DURABLE_DATABASE_URL;
 const DURABLE_POSTGRES_REQUIRED = envBool('VF_DURABLE_REQUIRED',RUNTIME_ENV==='production'&&DURABLE_POSTGRES_ENABLED);
-const DURABLE_POSTGRES_POOL_MAX = Math.max(1,Math.min(4,Number(process.env.VF_DURABLE_PG_POOL_MAX||2)));
+const DURABLE_POSTGRES_POOL_MAX = Math.max(1,Math.min(5,Number(process.env.VF_DURABLE_PG_POOL_MAX||process.env.VF_PG_POOL_MAX||2)));
 const DURABLE_FLUSH_TIMEOUT_MS = envMs('VF_DURABLE_FLUSH_TIMEOUT_MS',10000);
 const DURABLE_BACKUP_INTERVAL_MS = envMs('VF_DURABLE_BACKUP_INTERVAL_MS',1000*60*60*6);
 const OBSERVABILITY_WINDOW_MS = envMs('VF_OBSERVABILITY_WINDOW_MS',1000*60*5);
@@ -885,6 +889,15 @@ function passwordPolicyError(password,username='',minimumLength=10){
   if(normalizedUser&&(normalized===normalizedUser||normalized.includes(normalizedUser))) return 'La contraseña no puede ser igual ni contener el nombre de usuario';
   return '';
 }
+function userPasswordPolicyError(password,username='',roleId=2){
+  const value=String(password||'');
+  if(Number(roleId)===2){
+    if(!/^\d{4,}$/.test(value)) return 'El PIN del vendedor debe contener solamente números y tener mínimo 4 dígitos';
+    if(value.length>64) return 'El PIN del vendedor no puede superar 64 dígitos';
+    return '';
+  }
+  return passwordPolicyError(value,username,10);
+}
 
 function ensureUserPasswordHashes(db){
   let changed=false;
@@ -963,8 +976,8 @@ function ensureDb() {
     db.users = (db.users||[]).map(u=>{const merged={blocked:false, branchId:1, branchIds:u.branchIds||[u.branchId||1], tempPassword:u.tempPassword||'', lastLoginAt:u.lastLoginAt||null, lastDeviceCode:u.lastDeviceCode||'', lastDeviceId:u.lastDeviceId||null, managedByUserId:u.managedByUserId??null, adminGrants:Array.isArray(u.adminGrants)?u.adminGrants:[], adminServiceKeys:normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId), adminTheme:normalizeSubAdminTheme(u.adminTheme), deviceLimit:normalizeSubAdminDeviceLimit(u.deviceLimit,-1), workspaceSettings:normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}), modulePermissions:normalizeModulePermissions(u.modulePermissions||{}), superPalePairs:normalizeSuperPalePairs(u.superPalePairs||[]), superPaleBlockedPairs:normalizeSuperPalePairs(u.superPaleBlockedPairs||[]), createdAt:now(), ...u}; delete merged.pin; delete merged.activationPin; merged.modulePermissions=normalizeModulePermissions(merged.modulePermissions); merged.superPalePairs=normalizeSuperPalePairs(merged.superPalePairs||[]); merged.superPaleBlockedPairs=normalizeSuperPalePairs(merged.superPaleBlockedPairs||[]); if(Number(merged.roleId)===3){ merged.adminServiceKeys=normalizeSubAdminServiceKeys(merged.adminServiceKeys,merged.adminGrants,merged.roleId); merged.adminGrants=permissionsForSubAdminServiceKeys(merged.adminServiceKeys); } return merged;});
     db.branches = (db.branches||[]).map(b=>({address:'',phone:'',canPayOtherBranches:false,licenseActive:b.licenseActive!==false,licenseExpiresAt:b.licenseExpiresAt||null,licenseKey:b.licenseKey||'',managedByUserId:b.managedByUserId??null,workspaceSettings:normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}),createdAt:now(),...b}));
     db.devices ||= [{ id: 1, name:'POS Principal', code:'POS-001', branchId:1, userId:1, type:'POS', model:'POS Web', androidVersion:'', androidId:'', imei:'', ip:'', apkVersion:'WEB-1.0.65', authorized:true, blocked:false, linked:true, activatedAt:null, lastSeenAt:null, createdAt:now() }];
-    const legacyGhostDeviceCodes=new Set(['SUNMI-010','SUNMI-012','SUNMI-015','TEST-ABC123']);
-    db.devices = (db.devices||[]).filter(d=>!legacyGhostDeviceCodes.has(String(d.code||''))&&(!!normalizeHardwareId(d.androidId)||!!d.activatedAt||d.authorized!==false)).map(d=>{const merged={userId:d.userId||null, model:d.model||'', androidVersion:d.androidVersion||'', androidId:d.androidId||'', imei:d.imei||'', ip:d.ip||'', apkVersion:d.apkVersion||'', linked:d.linked!==false, activatedAt:d.activatedAt||null, lastSeenAt:d.lastSeenAt||null, createdAt:d.createdAt||now(), modulePermissions:d.modulePermissions&&typeof d.modulePermissions==='object'?normalizeModulePermissions(d.modulePermissions):null, ...d}; delete merged.activationCode; return merged;});
+    const legacyGhostDeviceCodes=new Set(['SUNMI-010','SUNMI-012','SUNMI-015','TEST-ABC123']); // H4: referencia histórica; ningún dispositivo se elimina automáticamente.
+    db.devices = (db.devices||[]).map(d=>{const merged={userId:d.userId||null, model:d.model||'', androidVersion:d.androidVersion||'', androidId:d.androidId||'', imei:d.imei||'', ip:d.ip||'', apkVersion:d.apkVersion||'', linked:d.linked!==false, activatedAt:d.activatedAt||null, lastSeenAt:d.lastSeenAt||null, createdAt:d.createdAt||now(), modulePermissions:d.modulePermissions&&typeof d.modulePermissions==='object'?normalizeModulePermissions(d.modulePermissions):null, ...d}; delete merged.activationCode; return merged;});
     delete db.settings.autoAuthorizeOnActivation;
     db.lotteries = (db.lotteries||[]).map(l=>({group:'Dominicanas',allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),...l}));
     seedDefaultLotteries(db);
@@ -1101,6 +1114,21 @@ async function flushDurableState(timeoutMs=DURABLE_FLUSH_TIMEOUT_MS){
     return durablePendingJson===null&&!durableDrainRunning;
   }finally{if(timer)clearTimeout(timer)}
 }
+async function verifyDurableStateWrite(expectedRevision,expectedChecksum){
+  if(!durableReady||!durablePool||durableLeaseLost) return {verified:false,mode:'json'};
+  const flushed=await flushDurableState();
+  if(!flushed) throw new Error('PostgreSQL todavía tiene un guardado pendiente');
+  const result=await durablePool.query(
+    `SELECT data_revision,checksum,updated_at FROM ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE} WHERE state_key=$1`,
+    [DURABLE_STATE_KEY]
+  );
+  const row=result.rows?.[0];
+  if(!row) throw new Error('PostgreSQL no devolvió el estado permanente después de guardar');
+  const storedRevision=Number(row.data_revision||0);
+  if(storedRevision<Number(expectedRevision||0)) throw new Error(`PostgreSQL conservó una revisión anterior (${storedRevision})`);
+  if(storedRevision===Number(expectedRevision||0)&&expectedChecksum&&String(row.checksum||'')!==String(expectedChecksum)) throw new Error('La verificación PostgreSQL devolvió un checksum diferente');
+  return {verified:true,mode:'postgres',revision:storedRevision,updatedAt:row.updated_at||durableLastSavedAt||now()};
+}
 async function createDurableBackup(reason='scheduled'){
   if(!durableReady||!durablePool||durableLeaseLost) return false;
   await flushDurableState();
@@ -1133,7 +1161,7 @@ async function initializeDurableState(){
     max:DURABLE_POSTGRES_POOL_MAX,
     idleTimeoutMillis:30000,
     connectionTimeoutMillis:15000,
-    application_name:'lizlottery-r50-h2-durable'
+    application_name:'lizlottery-r50-h3-durable'
   });
   durablePool.on('error',(error)=>{
     durableLastError=String(error?.message||error);
@@ -1217,7 +1245,6 @@ async function initializeDurableState(){
   durableLeaseLost=false;
   durableLastError='';
   ensureDb();
-  try{seedDominicanSources()}catch(error){console.error('[R50 H2][DURABLE] Seed posterior a restauración:',String(error?.message||error))}
   const normalized=readDb();
   normalized.meta=normalized.meta||{};
   normalized.meta.version=BUILD_VERSION;
@@ -1240,8 +1267,16 @@ function writeDb(db, opts={}){
   db.meta=db.meta||{};
   if(opts.bumpRevision!==false) db.meta.dataRevision=Number(db.meta.dataRevision||0)+1;
   if(durableReady){db.meta.durableStorage='postgres';db.meta.durableGeneration=durableGeneration}
+  const compactJson=JSON.stringify(db);
   atomicWriteTextFile(DB_FILE, JSON.stringify(db, null, 2));
   queueDurableState(db);
+  const context=requestPersistenceContext.getStore();
+  if(context){
+    context.persistenceRequested=true;
+    context.expectedRevision=Number(db.meta.dataRevision||0);
+    context.expectedChecksum=durableChecksum(compactJson);
+  }
+  return {revision:Number(db.meta.dataRevision||0),checksum:durableChecksum(compactJson)};
 }
 
 function backupDirPath(){
@@ -1363,7 +1398,8 @@ function wsNotifyAdmins(type, payload){
 function wsEmitSyncRefresh(branchId,dbSnapshot=null,extra={}){
   let live=dbSnapshot;
   if(!live){try{live=readDb()}catch{live=null}}
-  const payload={reason:'sync:refresh',serverTime:now(),dataRevision:dataRevisionOf(live),settingsRevision:settingsRevisionOf(live),resultRevision:resultRevisionOf(live),lastResultSyncAt:live?.settings?.lastResultSyncAt||null,...(extra||{})};
+  const syncStatus=resultSyncStatus(live);
+  const payload={reason:'sync:refresh',serverTime:now(),dataRevision:dataRevisionOf(live),settingsRevision:settingsRevisionOf(live),resultRevision:resultRevisionOf(live),lastResultSyncAt:live?.settings?.lastResultSyncAt||null,nextResultSyncAt:syncStatus.nextSyncAt,lastResultSyncError:syncStatus.lastError,lastResultSourceUsed:syncStatus.lastSourceUsed,resultSync:syncStatus,...(extra||{})};
   wsNotifyPos('sync:refresh', payload, branchId);
   wsNotifyAdmins('sync:refresh', payload);
 }
@@ -1401,7 +1437,28 @@ function wsAuthFromTokenHash(db,tokenHash){
   return {session,user,role};
 }
 
-function send(res, status, data){ res.statusCode=status; res.setHeader('Content-Type','application/json; charset=utf-8'); res.setHeader('Cache-Control','no-store, no-cache, must-revalidate'); res.end(JSON.stringify(data)); }
+async function send(res,status,data){
+  let responseStatus=status;
+  let responseData=data;
+  const context=requestPersistenceContext.getStore();
+  const successfulMutation=!!context?.persistenceRequested&&responseStatus>=200&&responseStatus<300;
+  if(successfulMutation){
+    try{
+      if(DURABLE_POSTGRES_REQUIRED&&!durableReady) throw new Error('PostgreSQL permanente no está disponible');
+      const persistence=await verifyDurableStateWrite(context.expectedRevision,context.expectedChecksum);
+      if(responseData&&typeof responseData==='object'&&!Array.isArray(responseData)) responseData={...responseData,persistence};
+    }catch(error){
+      durableLastError=String(error?.message||error);
+      responseStatus=503;
+      responseData={ok:false,code:'DURABLE_PERSISTENCE_NOT_CONFIRMED',message:'El cambio no se confirmó como permanente en PostgreSQL. Intente nuevamente.',detail:durableLastError};
+    }
+  }
+  res.statusCode=responseStatus;
+  res.setHeader('Content-Type','application/json; charset=utf-8');
+  res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
+  res.end(JSON.stringify(responseData));
+}
+
 function httpRequestError(statusCode,code,message){const error=new Error(message);error.statusCode=statusCode;error.code=code;return error}
 function readBody(req,maxBytes=REQUEST_BODY_MAX_BYTES){
   return new Promise((resolve,reject)=>{
@@ -2291,9 +2348,9 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
     settings,specialLimits:db.specialLimits||[],screenPermissions:settings.screenPermissions||db.settings.screenPermissions||{resumen:true,detalle:true},
     branches,users,user:auth?safeUser(auth.user):null,role:auth?auth.role:null,modulePermissions:auth?effectiveDeviceModulePermissions(db,auth,device):null,
     offlineUntil:auth?.session?.offlineUntil||null,offlinePolicy:settings.offlinePolicy||db.settings.offlinePolicy||'never',
-    apkRelease:currentApkRelease(db.settings),apkUpdate:buildApkUpdatePayload(db.settings,apkVersion),posUiVersion:posUiVersion(),
-    lotteries:syncLotteriesForAuth(db,auth),devices:device?[device]:[],tickets,results,
-    resultWindow:{days:Number(options.resultDays||45),count:results.length,lastResultSyncAt:db.settings?.lastResultSyncAt||null,latestDrawDate:results[0]?.date||null,availableDates:[...new Set(results.map(r=>String(r.date||'')).filter(Boolean))].slice(0,120)},
+    apkRelease:currentApkRelease(db.settings),apkUpdate:buildApkUpdatePayload(db.settings,apkVersion),posUiVersion:posUiVersion(),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy(),
+    lotteries:syncLotteriesForAuth(db,auth),devices:device?[device]:[],tickets,results,resultSync:resultSyncStatus(db),
+    resultWindow:{days:Number(options.resultDays||45),count:results.length,lastResultSyncAt:db.settings?.lastResultSyncAt||null,nextResultSyncAt:resultSyncStatus(db).nextSyncAt,lastResultSyncError:db.settings?.lastResultSyncError||'',lastResultSourceUsed:db.settings?.lastResultSourceUsed||'',latestDrawDate:results[0]?.date||null,availableDates:[...new Set(results.map(r=>String(r.date||'')).filter(Boolean))].slice(0,120)},
     stats:{tickets:tickets.length,totalTickets:(db.tickets||[]).length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0),paid:(db.payments||[]).filter(p=>!branchId||Number(p.branchId||0)===branchId).reduce((a,p)=>a+Number(p.amount||0),0),results:results.length}
   };
 }
@@ -3102,7 +3159,12 @@ function dedupeLotteries(list){
   return out;
 }
 function activeLotteries(db){
-  return dedupeLotteries(db.lotteries).map(l=>{ const open=isOpen(l,db); const sec=open?secondsUntilClose(l,db):0; return {...l,isOpen:open, remainingSeconds:sec, countdown:open?countdownLabel(sec):'Cerrada', remainingToClose:l.closeTime}; });
+  const serverNow=Date.now();
+  return dedupeLotteries(db.lotteries).map(l=>{
+    const open=isOpen(l,db);
+    const sec=open?secondsUntilClose(l,db):0;
+    return {...l,isOpen:open,remainingSeconds:sec,countdown:open?countdownLabel(sec):'Cerrada',remainingToClose:l.closeTime,serverNowEpochMs:serverNow,nextTransitionAtEpochMs:open?serverNow+(sec*1000):null};
+  });
 }
 
 function isOpen(lottery,db){
@@ -3598,11 +3660,24 @@ function isDeviceReadyForLogin(db, device){
   if(isDeviceActivated(db, device)) return true;
   return true;
 }
+function apkActivationUiPolicy(){
+  return {
+    serverLocked:true,
+    serverUrlVisible:false,
+    hideServerUrl:true,
+    showServerUrl:false,
+    allowServerChange:false,
+    showChangeServer:false,
+    serverConfigurationVisible:false,
+    serverConfiguredInternally:true
+  };
+}
 function deviceCompatEnvelope(data){
   const safe=(data&&typeof data==='object')?data:{};
-  // V162: devuelve formato moderno {ok,data} y simultáneamente campos
-  // de primer nivel para APK antiguas que no desenvuelven `data`.
-  return {ok:true,data:safe,...safe};
+  const activationUi=apkActivationUiPolicy();
+  const merged={...safe,activationUi,...activationUi};
+  // H4 mantiene compatibilidad con APK modernas y antiguas y ordena ocultar URL/cambio de servidor.
+  return {ok:true,data:merged,...merged};
 }
 function deviceStatusPayload(db, device, hardwareId){
   ensureDeviceEnrollmentCode(device);
@@ -4423,7 +4498,7 @@ function normalizeResultSourceConfig(raw={},current={}){
   return {...b,name:String(b.name||'').trim().slice(0,100),url:String(b.url||'').trim().slice(0,2000),type:['json','csv','xml','web','dgii-rd'].includes(type)?type:'json',active:b.active===true,priority:Math.round(clampNumber(b.priority,1,999,1)),lotteryId:b.lotteryId?Number(b.lotteryId):null,defaultLottery:String(b.defaultLottery||'').trim().slice(0,100),autoCreateLotteries:b.autoCreateLotteries!==false,simpleMode:b.simpleMode===true,liveRefreshSeconds:Math.round(clampNumber(b.liveRefreshSeconds,10,300,20)),mapping:normalizeSourceMapping(b.mapping||b,type),validation:normalizeSourceValidation(b.validation||b),requirePreviewApproval:b.requirePreviewApproval!==false};
 }
 function ensureResultSourceSettings(db){
-  db.settings ||= {};db.settings.autoImportEverySeconds=Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30));db.settings.autoImportEveryMinutes=Number((db.settings.autoImportEverySeconds/60).toFixed(2));
+  db.settings ||= {};db.settings.autoImportEverySeconds=Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30));db.settings.autoImportEveryMinutes=Number((db.settings.autoImportEverySeconds/60).toFixed(2));db.settings.lastResultSyncAt=db.settings.lastResultSyncAt||null;db.settings.lastResultSyncAttemptAt=db.settings.lastResultSyncAttemptAt||null;db.settings.lastResultSyncError=String(db.settings.lastResultSyncError||'');db.settings.lastResultSourceUsed=String(db.settings.lastResultSourceUsed||'');db.settings.resultSyncState=String(db.settings.resultSyncState||'idle');
   db.resultSources=(db.resultSources||[]).map(source=>{const clean=normalizeResultSourceConfig(source,source);clean.id=source.id;clean.createdAt=source.createdAt||now();clean.mappingApprovedAt=source.mappingApprovedAt||source.createdAt||now();clean.mappingApprovedBy=source.mappingApprovedBy||'migración V183';clean.active=source.active!==false;return {...source,...clean}});return db.resultSources;
 }
 function sourceConfigFingerprint(source){const clean=normalizeResultSourceConfig(source,source);const stable={name:clean.name,url:clean.url,type:clean.type,lotteryId:clean.lotteryId,defaultLottery:clean.defaultLottery,autoCreateLotteries:clean.autoCreateLotteries,simpleMode:clean.simpleMode,liveRefreshSeconds:clean.liveRefreshSeconds,mapping:clean.mapping,validation:clean.validation};return crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex')}
@@ -4775,7 +4850,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,resultSync:resultSyncStatus(db),websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
     if(!runtimeAuth||!isSuperAdmin(runtimeAuth)) return send(res,404,{ok:false,message:'No encontrado'});
@@ -4909,7 +4984,7 @@ const coreRequestHandler=async(req,res)=>{
     const session=createSession(db,user,req,{deviceCode:device?.code||'',hardwareId:device?normalizeHardwareId(device.androidId||device.imei||hardwareFromRequest(req,body)):hardwareFromRequest(req,body),clientType});
     user.lastLoginAt=now();
     audit(db,'LOGIN',`Inicio de sesión seguro ${user.username}${device?' desde '+device.code:''}`,user.username); writeDb(db);
-    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db)},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
+    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
@@ -5148,7 +5223,7 @@ const coreRequestHandler=async(req,res)=>{
     const printers=scope?scope.printers:(db.printers||[]);
     const printQueue=scope?scope.printQueue:(db.printQueue||[]);
     const specialLimits=scope?scope.specialLimits:(db.specialLimits||[]);
-    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:db.resultSources||[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:db.permissions, roles:db.roles, adminServices:ADMIN_SERVICE_DEFS, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries:activeLotteries(db), tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.length, activeUsers:users.filter(u=>u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:db.lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,independentWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
+    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:resultSyncStatus(db), syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:db.resultSources||[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:db.permissions, roles:db.roles, adminServices:ADMIN_SERVICE_DEFS, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries:activeLotteries(db), tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.length, activeUsers:users.filter(u=>u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:db.lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,independentWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
   }
   if(url.pathname==='/api/master/subadmins' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -5199,7 +5274,7 @@ const coreRequestHandler=async(req,res)=>{
     b.password=String(b.password||'');
     if(!b.name) return send(res,400,{ok:false,message:'Nombre del usuario requerido'});
     if(!b.username) return send(res,400,{ok:false,message:'Usuario requerido'});
-    {const passwordError=passwordPolicyError(b.password,b.username,10);if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
+    {const passwordError=userPasswordPolicyError(b.password,b.username,Number(b.roleId||2));if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
     if(db.users.some(u=>String(u.username||'').toLowerCase()===b.username.toLowerCase())) return send(res,409,{ok:false,message:'Ese usuario ya existe'});
     const targetRoleId=Number(b.roleId||2);
     if(!canAssignRole(auth,db,targetRoleId)) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'No tienes permiso para asignar ese rol'});
@@ -5289,7 +5364,7 @@ const coreRequestHandler=async(req,res)=>{
     if(b.password!==undefined){
       if(isProtectedAdminUser(u)) return send(res,403,{ok:false,code:'MASTER_PASSWORD_ROUTE_REQUIRED',message:'La contraseña del Master solo puede cambiarse desde Seguridad Master'});
       const nextPassword=String(b.password||'');
-      {const passwordError=passwordPolicyError(nextPassword,u.username,10);if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
+      {const passwordError=userPasswordPolicyError(nextPassword,u.username,Number(b.roleId!==undefined?b.roleId:u.roleId));if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
       u.password=hashPassword(nextPassword);
       u.passwordChangedAt=now();
       db.sessions=(db.sessions||[]).filter(s=>Number(s.userId)!==Number(u.id));
@@ -6204,6 +6279,7 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/results/import-demo' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
+    if(RUNTIME_ENV==='production') return send(res,403,{ok:false,code:'DEMO_RESULTS_DISABLED',message:'Los resultados demo están desactivados en producción para impedir números falsos.'});
     const today=systemDateKey(now(),db);
     const lot=db.lotteries.find(l=>l.active) || db.lotteries[0];
     if(!lot) return send(res,400,{ok:false,message:'No hay loterías configuradas'});
@@ -6329,7 +6405,7 @@ const coreRequestHandler=async(req,res)=>{
     const timeBlock=timeSyncBlockReason(db,req,{},!!deviceCode,auth); if(timeBlock) return send(res,409,timeBlock);
     const block=auth?sessionBlockReason(db,auth,deviceCode,req.headers['x-hardware-id']||''):null;
     if(block) return send(res,403,{ok:false,forceLogout:true,authorized:false,...block,data:{serverTime:now(),device:device||null,adminActive:adminPanelActive()}});
-    return send(res,200,{ok:true,data:{serverTime:now(),version:db.meta?.version||BUILD_VERSION,adminActive:adminPanelActive(),requiresAdminLogin:false,offlineSalesEnabled:!!db.settings.offlineSalesEnabled,device:device||null,authorized:device?device.authorized&&!device.blocked&&device.linked!==false:!db.settings.requireAuthorizedDevice,onlineDevices:onlineSinceMinutes,wsClients:wsStats().total,lastSyncAt:db.settings.lastSyncAt||null,forceLogout:false,wsEnabled:true,wsPath:'/ws',dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),timeSync:timeSyncPayload(db,req,{}),legacyDeviceFallback:!!legacyFallback}});
+    return send(res,200,{ok:true,data:{serverTime:now(),version:db.meta?.version||BUILD_VERSION,adminActive:adminPanelActive(),requiresAdminLogin:false,offlineSalesEnabled:!!db.settings.offlineSalesEnabled,device:device||null,authorized:device?device.authorized&&!device.blocked&&device.linked!==false:!db.settings.requireAuthorizedDevice,onlineDevices:onlineSinceMinutes,wsClients:wsStats().total,lastSyncAt:db.settings.lastSyncAt||null,forceLogout:false,wsEnabled:true,wsPath:'/ws',dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),timeSync:timeSyncPayload(db,req,{}),legacyDeviceFallback:!!legacyFallback,resultSync:resultSyncStatus(db)}});
   }
 
   if(url.pathname==='/api/sync/revision' && req.method==='GET'){
@@ -6361,7 +6437,8 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/results/auto-rd-status' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'results:read'); if(!auth) return;
     const active=(db.resultSources||[]).filter(s=>s.active).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    return send(res,200,{ok:true,data:{enabled:db.settings.resultAutoSyncEnabled!==false,intervalSeconds:Number(db.settings.autoImportEverySeconds||30),intervalMinutes:Number(db.settings.autoImportEveryMinutes||0.5),activeSources:active.map(s=>({id:s.id,name:s.name,type:s.type,priority:Number(s.priority||1),lastStatus:s.lastStatus||'—',lastRunAt:s.lastRunAt||null,lastImported:Number(s.lastImported||0),lastError:s.lastError||''})),activeSourceCount:active.length,lastResultSyncAt:db.settings.lastResultSyncAt||null,mode:active.length?'FUENTES_BACKEND':'DEMO_RD_PRUEBA',serverTime:now()}});
+    const runtime=resultSyncStatus(db);
+    return send(res,200,{ok:true,data:{...runtime,enabled:db.settings.resultAutoSyncEnabled!==false,intervalSeconds:Number(db.settings.autoImportEverySeconds||30),intervalMinutes:Number(db.settings.autoImportEveryMinutes||0.5),activeSources:active.map(s=>({id:s.id,name:s.name,type:s.type,priority:Number(s.priority||1),lastStatus:s.lastStatus||'—',lastRunAt:s.lastRunAt||null,lastImported:Number(s.lastImported||0),lastError:s.lastError||''})),activeSourceCount:active.length,lastResultSyncAt:db.settings.lastResultSyncAt||null,mode:active.length?'FUENTES_BACKEND':'SIN_FUENTES',serverTime:now()}});
   }
   if(url.pathname==='/api/results/import-rd' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
@@ -6372,15 +6449,13 @@ const coreRequestHandler=async(req,res)=>{
       imported=run.imported; corrected=run.corrected; conflicts=run.conflicts; touched=run.touched; details=run.details; usedSourceName=run.usedSourceName;
       if(!run.ok){db.settings.lastResultSyncAt=now();audit(db,'RESULTS_AUTO_RD_ERROR','Ninguna fuente activa entregó resultados reconocibles',auth.user.username);writeDb(db);return send(res,502,{ok:false,code:'ALL_RESULT_SOURCES_FAILED',message:'Ninguna fuente activa entregó resultados reconocibles. Revise Fuentes de resultados.',imported:0,corrected:0,conflicts:0,touched:0,details,lastResultSyncAt:db.settings.lastResultSyncAt});}
     } else {
-      const lot=(db.lotteries||[]).find(l=>l.active)||(db.lotteries||[])[0];
-      if(lot){
-        const r={id:uid(),lotteryId:lot.id,lottery:lot.name,date:systemDateKey(now(),db),first:'12',second:'34',third:'56',source:'demo-rd-backend',createdAt:now(),userId:auth.user.id};
-        const up=upsertOfficialResult(db,r,auth.user.username); imported=up.action==='inserted'?1:0; corrected=up.action==='corrected'?1:0; conflicts=up.action==='conflict'?1:0; touched=Number(up.touched||0);
-        details.push({source:'demo-rd-backend',sourceName:'Demo RD de prueba',imported,corrected,conflicts,touched,ok:up.ok!==false,demo:true,action:up.action});
-      }
+      db.settings.lastResultSyncAttemptAt=now();db.settings.lastResultSyncError='No hay fuentes activas y aprobadas';db.settings.resultSyncState='waiting-source';
+      writeDb(db,{bumpRevision:false});
+      wsEmitSyncRefresh(null,db,{source:'manual-source-sync',usedSourceName:null});
+      return send(res,409,{ok:false,code:'NO_ACTIVE_RESULT_SOURCES',message:'No hay fuentes activas y aprobadas. Configure y acepte una vista previa antes de sincronizar.',imported:0,corrected:0,conflicts:0,touched:0,details:[]});
     }
-    db.settings.lastResultSyncAt=now(); audit(db,'RESULTS_AUTO_RD',`Fuente ${usedSourceName||'demo'} · nuevos ${imported} · corregidos ${corrected} · conflictos ${conflicts} · tickets ${touched}`,auth.user.username); writeDb(db); wsNotifyPos('results:update',{imported,corrected,conflicts,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db)}); wsEmitSyncRefresh(null,db,{source:'manual-source-sync',usedSourceName});
-    return send(res,200,{ok:true,imported,corrected,conflicts,touched,details,usedSourceName,mode:activeSources.length?'FUENTES_BACKEND_FALLBACK':'DEMO_RD_PRUEBA',lastResultSyncAt:db.settings.lastResultSyncAt});
+    db.settings.lastResultSyncAt=now();db.settings.lastResultSyncAttemptAt=db.settings.lastResultSyncAt;db.settings.lastResultSyncError='';db.settings.lastResultSourceUsed=String(usedSourceName||'');db.settings.resultSyncState='ok'; audit(db,'RESULTS_AUTO_RD',`Fuente ${usedSourceName||'sin fuente reconocida'} · nuevos ${imported} · corregidos ${corrected} · conflictos ${conflicts} · tickets ${touched}`,auth.user.username); writeDb(db); wsNotifyPos('results:update',{imported,corrected,conflicts,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db)}); wsEmitSyncRefresh(null,db,{source:'manual-source-sync',usedSourceName});
+    return send(res,200,{ok:true,imported,corrected,conflicts,touched,details,usedSourceName,mode:'FUENTES_BACKEND_FALLBACK',lastResultSyncAt:db.settings.lastResultSyncAt});
   }
   if(url.pathname==='/api/sync/pull' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -7173,7 +7248,7 @@ const requestHandler=(req,res)=>{
   req.vfRequestId=requestId;
   res.setHeader('X-Request-Id',requestId);
   observeRequestLifecycle(req,res,requestId);
-  const execute=()=>coreRequestHandler(req,res);
+  const execute=()=>requestPersistenceContext.run({method:String(req.method||'GET').toUpperCase(),path:String(req.url||''),requestId,persistenceRequested:false,expectedRevision:0,expectedChecksum:''},()=>coreRequestHandler(req,res));
   const promise=requestNeedsMutationLock(req)
     ? enqueueSerializedMutation(execute,{method:req.method,path:req.url,requestId})
     : Promise.resolve().then(execute);
@@ -7195,9 +7270,10 @@ async function startRuntimeServer(){
   await initializePostgres();
   await initializeDurableState();
   server.listen(PORT,HOST,()=>{
+    startPostRestoreSchedulers();
     console.log(`LOTERIAS DOMINICANAS v${BUILD_VERSION} en ${runtimeScheme}://${HOST}:${PORT}`);
     console.log(`[V175] env=${RUNTIME_ENV} · forceHttps=${FORCE_HTTPS} · trustProxy=${TRUST_PROXY} · mutationLock=${MUTATION_LOCK_ENABLED} · publicUrl=${PUBLIC_URL||'(no configurada)'}`);
-    console.log(`[R50 H2][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
+    console.log(`[R50 H4][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
     if(RUNTIME_ENV==='production'&&!FORCE_HTTPS&&runtimeScheme!=='https')console.warn('[R48][TLS] Producción está funcionando sin VF_FORCE_HTTPS. Se conserva HTTP por compatibilidad local; active HTTPS/WSS antes de publicar fuera de la red privada.');
   });
 }
@@ -7211,6 +7287,7 @@ let shutdownStarted=false;
 async function gracefulShutdown(signal){
   if(shutdownStarted) return; shutdownStarted=true;
   console.log(`[V175] Cierre ordenado solicitado: ${signal}`);
+  clearTimeout(autoImportTimer);if(localBackupTimer)clearInterval(localBackupTimer);if(durableBackupTimer)clearInterval(durableBackupTimer);
   server.close(()=>{});
   try{await mutationTail}catch{}
   try{await closeDurableState()}catch(error){console.error('[R50 H2][DURABLE] Error al cerrar:',String(error?.message||error))}
@@ -7278,7 +7355,7 @@ wss.on('connection', (ws, req)=>{
   client.username = auth.user.username;
   const wsDevice=deviceCode?findDeviceByCode(db,deviceCode):null;
   client.branchId = Number(wsDevice?.branchId||auth.user.branchId || (auth.user.branchIds||[])[0] || 1);
-  wsSend(client, 'connected', { ok:true, clientType, userId:client.userId, deviceCode, branchId:client.branchId, serverTime:now(), version:db.meta?.version||BUILD_VERSION, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db) });
+  wsSend(client, 'connected', { ok:true, clientType, userId:client.userId, deviceCode, branchId:client.branchId, serverTime:now(), version:db.meta?.version||BUILD_VERSION, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:resultSyncStatus(db), recoveryPull:'/api/sync/pull', activationUi:apkActivationUiPolicy(), ...apkActivationUiPolicy() });
   wsNotifyAdmins('client:join', { clientType, userId:client.userId, username:client.username, deviceCode });
 
   ws.on('message',(raw)=>{
@@ -7295,7 +7372,7 @@ wss.on('connection', (ws, req)=>{
     }
     if(msg.type==='ping'){wsSend(client,'pong',{serverTime:now()});return}
     if(msg.type==='pong') return;
-    if(msg.type==='sync_request') wsSend(client,'sync:refresh',{reason:'manual',serverTime:now(),dataRevision:dataRevisionOf(liveDb),settingsRevision:settingsRevisionOf(liveDb),resultRevision:resultRevisionOf(liveDb),lastResultSyncAt:liveDb.settings?.lastResultSyncAt||null});
+    if(msg.type==='sync_request') wsSend(client,'sync:refresh',{reason:'manual',serverTime:now(),dataRevision:dataRevisionOf(liveDb),settingsRevision:settingsRevisionOf(liveDb),resultRevision:resultRevisionOf(liveDb),lastResultSyncAt:liveDb.settings?.lastResultSyncAt||null,resultSync:resultSyncStatus(liveDb),recoveryPull:'/api/sync/pull'});
   });
 
   ws.on('close', ()=>{
@@ -7320,19 +7397,45 @@ function runAutoBackup(){
     console.log(`[BACKUP] Auto-backup guardado: ${file} · SHA256 ${sha256.slice(0,12)}`);
   }catch(e){ console.error('[BACKUP] Error en auto-backup:',e.message); }
 }
-// Backup al iniciar y luego cada 6 horas
-runAutoBackup();
-setInterval(runAutoBackup, 1000*60*60*6);
-const durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H2][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);
-durableBackupTimer.unref?.();
+// R50 H3 inicia backups únicamente después de restaurar PostgreSQL.
+let localBackupTimer=null,durableBackupTimer=null;
 
 // ─── Auto-import de resultados casi en tiempo real ─────────────────────────
 let autoImportTimer=null,autoImportRunning=false;
 function autoImportDelayMs(db){return Math.round(clampNumber(db?.settings?.autoImportEverySeconds,15,3600,30)*1000)}
 async function runAutoImport(){
   if(autoImportRunning)return;autoImportRunning=true;try{const db=readDb();ensureResultSourceSettings(db);if(!db.settings.resultAutoSyncEnabled)return;const sources=(db.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));if(!sources.length)return;const run=await importFromSourcesWithFallback(db,sources,{id:0,username:'auto-import'});db.settings.lastResultSyncAt=now();const {imported,corrected,conflicts,touched}=run;const rejected=(run.details||[]).reduce((a,x)=>a+Number(x.rejected||0),0);if(imported>0||corrected>0||conflicts>0||touched>0||rejected>0){audit(db,'AUTO_IMPORT_RESULTS',`Fuentes ${run.usedSourceName||'ninguna'} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,'sistema');wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,touched});wsNotifyAdmins('sync:refresh',{source:'auto-import',usedSourceName:run.usedSourceName,imported,corrected,conflicts,rejected,touched});wsBroadcast('sync:refresh',{source:'auto-import'});console.log(`[AUTO-IMPORT] ${run.usedSourceName||'sin fuente'} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`)}writeDb(db)}catch(error){console.error('[AUTO-IMPORT] Error:',error.message)}finally{autoImportRunning=false;scheduleAutoImport()}}
-function scheduleAutoImport(){clearTimeout(autoImportTimer);let delay=30000;try{delay=autoImportDelayMs(readDb())}catch{}autoImportTimer=setTimeout(()=>runAutoImport().catch(e=>console.error('[AUTO-IMPORT] Scheduler:',e.message)),delay)}
-scheduleAutoImport();console.log('[AUTO-IMPORT] Programado con intervalo dinámico mínimo de 15 segundos');setTimeout(()=>runAutoImport().catch(e=>console.error('[AUTO-IMPORT] Inicio:',e.message)),8000);
+function scheduleAutoImport(){
+  clearTimeout(autoImportTimer);
+  if(!runtimeSchedulersStarted)return;
+  let delay=30000;try{delay=autoImportDelayMs(readDb())}catch{}
+  resultSyncRuntime.nextSyncAt=new Date(Date.now()+delay).toISOString();
+  autoImportTimer=setTimeout(()=>runAutoImport().catch(e=>console.error('[AUTO-IMPORT H3] Scheduler:',e.message)),delay);
+  autoImportTimer.unref?.();
+}
+let runtimeSchedulersStarted=false;
+const resultSyncRuntime={state:'starting',schedulerStarted:false,startedAt:null,lastAttemptAt:null,lastSuccessAt:null,nextSyncAt:null,lastError:'',lastSourceUsed:'',lastSummary:null,wakeRecoveryAt:null};
+function resultSyncStatus(dbSnapshot=null){
+  let db=dbSnapshot;if(!db){try{db=readDb()}catch{db=null}}
+  const active=(db?.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt));
+  const durable=durableStateStatus();
+  return {serverConnected:true,serverReady:runtimeSchedulersStarted,schedulerStarted:resultSyncRuntime.schedulerStarted,state:resultSyncRuntime.state||db?.settings?.resultSyncState||'idle',enabled:db?.settings?.resultAutoSyncEnabled!==false,intervalSeconds:Number(db?.settings?.autoImportEverySeconds||30),lastAttemptAt:resultSyncRuntime.lastAttemptAt||db?.settings?.lastResultSyncAttemptAt||null,lastSyncAt:resultSyncRuntime.lastSuccessAt||db?.settings?.lastResultSyncAt||null,nextSyncAt:resultSyncRuntime.nextSyncAt||null,lastError:resultSyncRuntime.lastError||db?.settings?.lastResultSyncError||'',lastSourceUsed:resultSyncRuntime.lastSourceUsed||db?.settings?.lastResultSourceUsed||'',lastSummary:resultSyncRuntime.lastSummary||db?.settings?.lastResultSyncSummary||null,activeSourceCount:active.length,wsClients:wsStats().total,storageReady:durable.ready,storageMode:durable.mode,wakeRecoveryAt:resultSyncRuntime.wakeRecoveryAt,serverTime:now()};
+}
+function broadcastResultSyncStatus(dbSnapshot=null){
+  const payload=resultSyncStatus(dbSnapshot);wsNotifyPos('result-sync:status',payload);wsNotifyAdmins('result-sync:status',payload);return payload;
+}
+function startPostRestoreSchedulers(){
+  if(runtimeSchedulersStarted)return;
+  runtimeSchedulersStarted=true;resultSyncRuntime.schedulerStarted=true;resultSyncRuntime.startedAt=now();resultSyncRuntime.wakeRecoveryAt=resultSyncRuntime.startedAt;resultSyncRuntime.state='starting';
+  try{seedDominicanSources()}catch(error){console.error('[R50 H3][SEED]',String(error?.message||error))}
+  try{const db=readDb();const mig=migrateLegacyResultMappings(db);if(mig.remapped||mig.deduped||mig.recalculated){audit(db,'RESULT_MIGRATION_H3',`Remapeados ${mig.remapped}, duplicados ${mig.deduped}, tickets ${mig.recalculated}`,'sistema');writeDb(db)}}catch(error){console.error('[R50 H3][MIGRATION]',String(error?.message||error))}
+  runAutoBackup();
+  localBackupTimer=setInterval(runAutoBackup,1000*60*60*6);localBackupTimer.unref?.();
+  durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H3][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);durableBackupTimer.unref?.();
+  const startupTimer=setTimeout(()=>runAutoImport().catch(error=>console.error('[AUTO-IMPORT H3] Recuperación inicial:',String(error?.message||error))),1000);startupTimer.unref?.();
+  console.log('[R50 H4] Restauración PostgreSQL confirmada; dispositivos, PIN, horarios, resultados y WebSocket listos.');
+}
+// R50 H3 programa la primera sincronización después de restaurar PostgreSQL y abrir el servidor.
 
 // ─── Fuentes preconfiguradas de loterías dominicanas ──────────────────────
 function seedDominicanSources(){
@@ -7367,7 +7470,7 @@ function seedDominicanSources(){
     writeDb(db);
   }catch(e){ console.error('[SEED] Error en seedDominicanSources:',e.message); }
 }
-seedDominicanSources();
+// R50 H3 ejecuta el seed después de restaurar PostgreSQL.
 
 
 
@@ -7577,13 +7680,18 @@ function vf189ApplyFetchedSource(db,source,fetched,authUser){
   vf186WriteSourceLog(db,source,result,Number(fetched.durationMs||Date.now()-startedAt));return result;
 }
 runAutoImport=async function(){
-  if(autoImportRunning)return;
+  if(autoImportRunning)return resultSyncStatus();
   autoImportRunning=true;
+  const attemptAt=now();
+  resultSyncRuntime.state='running';resultSyncRuntime.lastAttemptAt=attemptAt;resultSyncRuntime.lastError='';
+  broadcastResultSyncStatus();
   try{
     const snapshot=readDb();ensureResultSourceSettings(snapshot);
-    if(!snapshot.settings.resultAutoSyncEnabled)return;
-    const due=(snapshot.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)&&vf186SourceDue(snapshot,source)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    if(!due.length)return;
+    if(snapshot.settings.resultAutoSyncEnabled===false){resultSyncRuntime.state='disabled';return resultSyncStatus(snapshot)}
+    const approved=(snapshot.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt));
+    if(!approved.length){resultSyncRuntime.state='waiting-source';resultSyncRuntime.lastError='No hay fuentes activas y aprobadas';return resultSyncStatus(snapshot)}
+    const due=approved.filter(source=>vf186SourceDue(snapshot,source)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
+    if(!due.length){resultSyncRuntime.state='idle';return resultSyncStatus(snapshot)}
     // La red se consulta fuera de la cola de mutaciones para no detener ventas ni operaciones.
     const fetched=await Promise.all(due.map(source=>vf189FetchSourcePayload(JSON.parse(JSON.stringify(source)))));
     const summary=await enqueueSerializedMutation(async()=>{
@@ -7597,20 +7705,36 @@ runAutoImport=async function(){
         imported+=Number(result.imported||0);corrected+=Number(result.corrected||0);conflicts+=Number(result.conflicts||0);rejected+=Number(result.rejected||0);recognized+=Number(result.recognized||0);touched+=Number(result.touched||0);
         if(result.ok!==false&&Number(result.recognized||0)>0)used.push(source.name);
       }
-      db.settings.lastResultSyncAt=now();
+      const completedAt=now();
+      const errors=details.filter(x=>x.ok===false||x.lastError||x.error).map(x=>String(x.message||x.lastError||x.error||'Error de fuente')).filter(Boolean);
+      const success=used.length>0||details.some(x=>x.ok!==false);
+      db.settings.lastResultSyncAttemptAt=attemptAt;
+      if(success)db.settings.lastResultSyncAt=completedAt;
+      db.settings.lastResultSourceUsed=used.join(', ')||due.map(x=>x.name).join(', ');
+      db.settings.lastResultSyncError=success?'':errors.join(' | ').slice(0,1000);
+      db.settings.resultSyncState=success?'ok':'error';
+      db.settings.lastResultSyncSummary={at:completedAt,imported,corrected,conflicts,rejected,recognized,touched,source:used.join(', ')};
       audit(db,'AUTO_IMPORT_RESULTS',`Fuentes ${used.join(', ')||due.map(x=>x.name).join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,'sistema');
       // Primero se guarda de forma atómica; después se avisa a WebSocket. Así la APK nunca lee la versión anterior.
       writeDb(db);
-      return {db,details,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName:used.join(', ')};
-    },{method:'AUTO',path:'/internal/results/auto-import-v189'});
-    const {db,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName}=summary;
-    if(imported>0||corrected>0||touched>0){
-      wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db),lastResultSyncAt:db.settings.lastResultSyncAt});
+      return {db,details,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName:used.join(', ')||due.map(x=>x.name).join(', '),success,error:db.settings.lastResultSyncError};
+    },{method:'AUTO',path:'/internal/results/auto-import-h3'});
+    const {db,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName,success,error}=summary;
+    resultSyncRuntime.state=success?'ok':'error';resultSyncRuntime.lastSuccessAt=success?db.settings.lastResultSyncAt:resultSyncRuntime.lastSuccessAt;resultSyncRuntime.lastError=error||'';resultSyncRuntime.lastSourceUsed=usedSourceName||'';resultSyncRuntime.lastSummary={imported,corrected,conflicts,rejected,recognized,touched};
+    if(imported>0||corrected>0||conflicts>0||rejected>0||recognized>0||touched>0){
+      wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,recognized,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db),lastResultSyncAt:db.settings.lastResultSyncAt,resultSync:resultSyncStatus(db)});
     }
     wsEmitSyncRefresh(null,db,{source:'auto-import',usedSourceName,imported,corrected,conflicts,rejected,recognized,touched});
-    console.log(`[AUTO-IMPORT V189] ${usedSourceName||due.map(x=>x.name).join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`);
+    broadcastResultSyncStatus(db);
+    console.log(`[AUTO-IMPORT H3] ${usedSourceName||due.map(x=>x.name).join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`);
+    return summary;
   }catch(error){
-    console.error('[AUTO-IMPORT V189] Error:',String(error?.message||error));
+    const message=String(error?.message||error);
+    resultSyncRuntime.state='error';resultSyncRuntime.lastError=message;
+    try{const db=readDb();ensureResultSourceSettings(db);db.settings.lastResultSyncAttemptAt=attemptAt;db.settings.lastResultSyncError=message.slice(0,1000);db.settings.resultSyncState='error';writeDb(db,{bumpRevision:false});wsEmitSyncRefresh(null,db,{source:'auto-import-error'})}catch{}
+    broadcastResultSyncStatus();
+    console.error('[AUTO-IMPORT H3] Error:',message);
+    return {ok:false,error:message};
   }finally{
     autoImportRunning=false;scheduleAutoImport();
   }
