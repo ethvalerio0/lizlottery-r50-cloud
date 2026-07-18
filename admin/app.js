@@ -1,10 +1,10 @@
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
-const ADMIN_BUILD_VERSION='1.0.196-r50-h6-vista-unica-multiloteria';
+const ADMIN_BUILD_VERSION='1.0.197-r50-h7-previa-unica-multiloteria';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H6-VISTA-UNICA-MULTILOTERIA';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H7-PREVIA-UNICA-MULTILOTERIA';
 let vf172Runtime=null;
 let token=sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''; try{if(token)sessionStorage.setItem('vf_token',token);localStorage.removeItem('vf_token')}catch{}
 const ADMIN_TAB_KEY='vf_admin_tab';
