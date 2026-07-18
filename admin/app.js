@@ -1,10 +1,10 @@
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
-const ADMIN_BUILD_VERSION='1.0.195-r50-h5-jugadas-unicas-suma-montos';
+const ADMIN_BUILD_VERSION='1.0.196-r50-h6-vista-unica-multiloteria';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H5-JUGADAS-UNICAS-SUMA-MONTOS-MULTILOTERIA';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H6-VISTA-UNICA-MULTILOTERIA';
 let vf172Runtime=null;
 let token=sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''; try{if(token)sessionStorage.setItem('vf_token',token);localStorage.removeItem('vf_token')}catch{}
 const ADMIN_TAB_KEY='vf_admin_tab';
@@ -3205,4 +3205,4 @@ vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdSta
 // ==================== FIN R50 H3 UI ====================
 // ==================== LIZLOTTERY R50 H4 · PERSISTENCIA, PIN Y SERVIDOR BLOQUEADO ====================
 
-// R50 H5: el backend fusiona jugadas repetidas y evita repetirlas en tickets multilotería.
+// R50 H6: el POS muestra una sola fila por jugada aunque existan varias loterías; el backend conserva el detalle interno.

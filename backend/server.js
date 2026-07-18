@@ -25,8 +25,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.195';
-const BUILD_ID = 'LIZLOTTERY-R50-H5-JUGADAS-UNICAS-SUMA-MONTOS-MULTILOTERIA';
+const BUILD_VERSION = '1.0.196';
+const BUILD_ID = 'LIZLOTTERY-R50-H6-VISTA-UNICA-MULTILOTERIA';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2040,6 +2040,7 @@ function resetTicketsAfterResultRemoval(db, removed){
   const recalculated=recalcAllTicketsWithResults(db);
   return {reset,recalculated};
 }
+const POS_UNIQUE_PLAYS_RUNTIME_H6 = "<script id=\"vf196-unique-multilottery-plays-runtime\">\n(function(){\n  'use strict';\n  if(window.__vf196UniqueMultiLotteryPlays)return;\n  window.__vf196UniqueMultiLotteryPlays=true;\n\n  function digits(value){return String(value==null?'':value).replace(/\\D/g,'');}\n  function typeOf(play){return String(play&&play.type||'directo').toLowerCase();}\n  function linkedId(play){return Number(play&&(play.linkedLotteryId||play.lotteryId2)||0);}\n  function internalKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    var lotteryId=Number(play&&play.lotteryId||0);\n    if(type==='superpale'){\n      var pair=[lotteryId,linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return lotteryId+'|'+type+'|'+number;\n  }\n  function visibleKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    if(type==='superpale'){\n      var pair=[Number(play&&play.lotteryId||0),linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return type+'|'+number;\n  }\n  function amount(value){\n    var n=Number(value||0);\n    return Number.isFinite(n)?Math.round(n*100)/100:0;\n  }\n  function money(value){\n    var n=amount(value);\n    return Number.isInteger(n)?String(n):n.toFixed(2).replace(/0+$/,'').replace(/\\.$/,'');\n  }\n  function esc(value){\n    return String(value==null?'':value).replace(/[&<>\"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch];});\n  }\n  function typeLabel(type){\n    try{if(typeof typeName==='function')return String(typeName(type));}catch(error){}\n    return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[type]||type;\n  }\n  function formattedNumber(play){\n    var type=typeOf(play),raw=digits(play&&(play.number||play.rawNumber));\n    if(type==='pale'||type==='superpale'){\n      raw=raw.padStart(4,'0').slice(-4);return raw.slice(0,2)+'-'+raw.slice(2);\n    }\n    if(type==='tripleta'){\n      raw=raw.padStart(6,'0').slice(-6);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4);\n    }\n    if(type==='pega4'){\n      raw=raw.padStart(8,'0').slice(-8);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6);\n    }\n    return raw.padStart(2,'0').slice(-2);\n  }\n  function mergeInternalPlays(){\n    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;\n    var merged=[],map=new Map();\n    plays.forEach(function(original){\n      if(!original)return;\n      var play=Object.assign({},original),key=internalKey(play),previous=map.get(key);\n      if(!previous){play.amount=amount(play.amount);map.set(key,play);merged.push(play);return;}\n      previous.amount=amount(previous.amount)+amount(play.amount);\n      previous.amount=amount(previous.amount);\n      if(!previous.lottery&&play.lottery)previous.lottery=play.lottery;\n      if(!previous.linkedLottery&&play.linkedLottery)previous.linkedLottery=play.linkedLottery;\n    });\n    plays.splice.apply(plays,[0,plays.length].concat(merged));\n  }\n  function visibleGroups(){\n    var groups=[],map=new Map();\n    if(typeof plays==='undefined'||!Array.isArray(plays))return groups;\n    plays.forEach(function(play){\n      if(!play)return;\n      var key=visibleKey(play),group=map.get(key);\n      if(!group){\n        group={key:key,type:typeOf(play),number:formattedNumber(play),rows:[],byLottery:new Map()};\n        map.set(key,group);groups.push(group);\n      }\n      group.rows.push(play);\n      var lid=String(Number(play.lotteryId||0));\n      group.byLottery.set(lid,amount(group.byLottery.get(lid)||0)+amount(play.amount));\n    });\n    return groups;\n  }\n  function groupAmountLabel(group){\n    var values=Array.from(group.byLottery.values()).map(amount);\n    var unique=Array.from(new Set(values.map(function(v){return v.toFixed(2);}))).map(Number);\n    if(unique.length===1)return money(unique[0]);\n    return money(values.reduce(function(sum,n){return sum+n;},0))+' total';\n  }\n  function renderUniqueList(){\n    var box=document.getElementById('playsBox');\n    if(!box)return;\n    var groups=visibleGroups();\n    window.__vf196VisiblePlayGroups=groups.map(function(group){return group.key;});\n    if(!groups.length){box.innerHTML='Sin jugadas';return;}\n    box.innerHTML=groups.map(function(group,index){\n      return '<div class=\"play vf196-unique-play\" data-vf196-group=\"'+index+'\">'+\n        '<span>'+(index+1)+'. <b>'+esc(typeLabel(group.type))+'</b> '+esc(group.number)+' RD$ '+esc(groupAmountLabel(group))+'</span>'+\n        '<button class=\"xbtn\" type=\"button\" onclick=\"vf196DeleteVisiblePlay('+index+',event)\">×</button></div>';\n    }).join('');\n\n    var detail=document.getElementById('detailBox');\n    if(detail){\n      detail.innerHTML=groups.map(function(group,index){\n        return (index+1)+'. '+esc(typeLabel(group.type))+' · '+esc(group.number)+' · RD$ '+esc(groupAmountLabel(group));\n      }).join('<br>');\n    }\n  }\n  window.vf196DeleteVisiblePlay=function(index,event){\n    try{if(event){event.preventDefault();event.stopPropagation();}}catch(error){}\n    index=Number(index);\n    var groups=visibleGroups(),group=groups[index];\n    if(!group||typeof plays==='undefined'||!Array.isArray(plays))return;\n    for(var i=plays.length-1;i>=0;i--)if(visibleKey(plays[i])===group.key)plays.splice(i,1);\n    try{if(typeof draw==='function')draw();}catch(error){}\n    try{if(typeof refreshSavePrintPreviewIfOpen==='function')refreshSavePrintPreviewIfOpen();}catch(error){}\n    try{if(typeof show==='function')show('Jugada eliminada');}catch(error){}\n  };\n\n  var originalDraw=typeof window.draw==='function'?window.draw:null;\n  window.draw=function(){\n    mergeInternalPlays();\n    var result;\n    if(originalDraw)result=originalDraw.apply(this,arguments);\n    renderUniqueList();\n    return result;\n  };\n\n  function refresh(){\n    try{if(typeof draw==='function')draw();else renderUniqueList();}catch(error){}\n  }\n  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});\n  else setTimeout(refresh,0);\n  window.addEventListener('pageshow',refresh);\n})();\n</script>";
 // LIZLOTTERY_R49_H4_PROTECCION_INSPECCION_Y_METADATOS
 function sendPublicNotFound(res){
   res.statusCode=404;
@@ -2075,6 +2076,18 @@ function serveFile(res, file){
   headers['Expires']='0';
   headers['X-Robots-Tag']='noindex, nofollow, noarchive, nosnippet, noimageindex';
   headers['Cross-Origin-Resource-Policy']='same-origin';
+  const isPosIndex=ext==='.html'&&path.resolve(file)===path.resolve(path.join(ROOT,'pos','index.html'));
+  if(isPosIndex){
+    let html=fs.readFileSync(file,'utf8');
+    if(!html.includes('vf196-unique-multilottery-plays-runtime')){
+      const close=html.toLowerCase().lastIndexOf('</body>');
+      html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_H6+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_H6;
+    }
+    const payload=Buffer.from(html,'utf8');
+    headers['Content-Length']=String(payload.length);
+    res.writeHead(200,headers);
+    return res.end(payload);
+  }
   res.writeHead(200, headers); fs.createReadStream(file).pipe(res);
 }
 function posUiVersion(dbInstance){
@@ -7334,7 +7347,7 @@ async function startRuntimeServer(){
     startPostRestoreSchedulers();
     console.log(`LOTERIAS DOMINICANAS v${BUILD_VERSION} en ${runtimeScheme}://${HOST}:${PORT}`);
     console.log(`[V175] env=${RUNTIME_ENV} · forceHttps=${FORCE_HTTPS} · trustProxy=${TRUST_PROXY} · mutationLock=${MUTATION_LOCK_ENABLED} · publicUrl=${PUBLIC_URL||'(no configurada)'}`);
-    console.log(`[R50 H5][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
+    console.log(`[R50 H6][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
     if(RUNTIME_ENV==='production'&&!FORCE_HTTPS&&runtimeScheme!=='https')console.warn('[R48][TLS] Producción está funcionando sin VF_FORCE_HTTPS. Se conserva HTTP por compatibilidad local; active HTTPS/WSS antes de publicar fuera de la red privada.');
   });
 }
@@ -7494,7 +7507,7 @@ function startPostRestoreSchedulers(){
   localBackupTimer=setInterval(runAutoBackup,1000*60*60*6);localBackupTimer.unref?.();
   durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H3][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);durableBackupTimer.unref?.();
   const startupTimer=setTimeout(()=>runAutoImport().catch(error=>console.error('[AUTO-IMPORT H3] Recuperación inicial:',String(error?.message||error))),1000);startupTimer.unref?.();
-  console.log('[R50 H5] Restauración PostgreSQL confirmada; jugadas únicas, suma de montos, dispositivos y sincronización listos.');
+  console.log('[R50 H6] Restauración PostgreSQL confirmada; vista única multilotería, suma de montos y sincronización listas.');
 }
 // R50 H3 programa la primera sincronización después de restaurar PostgreSQL y abrir el servidor.
 
