@@ -1,0 +1,1 @@
+const fs=require('fs');const path=require('path');const file=path.join(__dirname,'..','database','db.json');if(fs.existsSync(file)) fs.unlinkSync(file);require('../backend/server.js');setTimeout(()=>process.exit(0),500);

@@ -1,0 +1,36 @@
+{
+  "name": "lizlottery-v5-master-designs-sources-review",
+  "version": "1.0.191",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node backend/server.js",
+    "seed": "node scripts/seed.js",
+    "check": "node --check backend/server.js && node --check admin/app.js && node --check shared/multi-date-picker.js && node --check shared/ticket-font-sizes.js && node --check scripts/seed.js && node --check scripts/sync-lotteries.js && node --check scripts/android-doctor-v179.js && node --check scripts/apk-artifact-validator-v179.js && node --check scripts/release-manifest-v179.js && node --check scripts/deployment-fingerprint-v179.js && node --check scripts/deployment-drift-v179.js && node --check scripts/go-live-preflight-v179.js && node --check tests/integration-v173.js && node --check tests/integration-v174.js && node --check tests/integration-v175.js && node --check tests/integration-v176.js && node --check tests/integration-v178.js && node --check tests/integration-v179.js",
+    "test:v173": "node tests/integration-v173.js",
+    "test": "npm run test:v179",
+    "test:v174": "node tests/integration-v174.js",
+    "test:v175": "node tests/integration-v175.js",
+    "test:v176": "node tests/integration-v176.js",
+    "doctor:android": "node scripts/android-doctor-v179.js",
+    "doctor:android:strict": "node scripts/android-doctor-v179.js --strict",
+    "release:manifest": "node scripts/release-manifest-v179.js",
+    "release:validate": "npm run check && npm run test:v179 && npm run doctor:android && npm run apk:verify && npm run release:manifest && npm run deployment:fingerprint && npm run deployment:drift && npm run go-live:preflight",
+    "test:v177": "node tests/integration-v177.js",
+    "test:v179": "node tests/integration-v179.js",
+    "apk:verify": "node scripts/apk-artifact-validator-v179.js",
+    "apk:verify:strict": "node scripts/apk-artifact-validator-v179.js --strict",
+    "go-live:preflight": "node scripts/go-live-preflight-v179.js",
+    "deployment:fingerprint": "node scripts/deployment-fingerprint-v179.js",
+    "deployment:drift": "node scripts/deployment-drift-v179.js",
+    "pg:check": "node scripts/postgres/test-connection.js",
+    "pg:migrate": "node scripts/postgres/apply-migrations.js",
+    "pg:verify": "node scripts/postgres/verify-schema.js",
+    "pg:preflight": "node scripts/postgres/preflight-json.js",
+    "pg:import:dry": "node scripts/postgres/import-json-to-postgres.js",
+    "pg:import": "node scripts/postgres/import-json-to-postgres.js --commit"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "pg": "^8.22.0"
+  }
+}

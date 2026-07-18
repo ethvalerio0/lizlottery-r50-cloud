@@ -1,0 +1,28 @@
+{
+  "schema": "valeriofix-apk-artifact-v179",
+  "version": "1.0.179",
+  "versionCode": 179,
+  "buildId": "V179-DESPLIEGUE-INMUTABLE-ROLLBACK",
+  "generatedAt": "2026-07-05T16:11:44.484Z",
+  "status": "missing",
+  "variant": "",
+  "sourceAligned": true,
+  "structureValid": false,
+  "jarSignatureVerified": false,
+  "apkSchemeVerified": false,
+  "signatureVerified": false,
+  "packageVerified": false,
+  "packageName": "",
+  "artifactVersionCode": 0,
+  "artifactVersionName": "",
+  "verifier": "",
+  "verifierDetail": "",
+  "apk": null,
+  "readyForGoLive": false,
+  "limitations": {
+    "apksignerRequired": true,
+    "aaptMetadataRequired": true,
+    "jarsignerAloneInsufficient": true,
+    "physicalInstallStillRequired": true
+  }
+}

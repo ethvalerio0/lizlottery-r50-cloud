@@ -1,0 +1,199 @@
+{
+  "schema": "valeriofix-release-manifest-v179",
+  "version": "1.0.179",
+  "buildId": "V179-DESPLIEGUE-INMUTABLE-ROLLBACK",
+  "generatedAt": "2026-07-05T16:11:44.645Z",
+  "package": {
+    "name": "valeriofix-loteria-pro-v179-despliegue-inmutable-rollback",
+    "version": "1.0.179"
+  },
+  "android": {
+    "versionCode": 179,
+    "versionName": "1.0.179",
+    "applicationId": "com.valeriofix.loteria"
+  },
+  "sourceFingerprint": {
+    "schema": "valeriofix-deployment-fingerprint-v179",
+    "version": "1.0.179",
+    "buildId": "V179-DESPLIEGUE-INMUTABLE-ROLLBACK",
+    "generatedAt": "2026-07-05T16:11:44.620Z",
+    "digest": "65B825DD61D4AAE05E29401E0DADC03C0213C224CED043B572D0CA55C88FEA75",
+    "files": [
+      {
+        "path": "admin/app.js",
+        "exists": true,
+        "sha256": "3E06057C694305EBE78E331C7F6E28DAC0E1A03BCBFE4B34C95B4A8B28C25B8F"
+      },
+      {
+        "path": "APK-WebView-v129-LimpiaEstable/app/build.gradle",
+        "exists": true,
+        "sha256": "D475E74A167C05232DDC6BD07AD49B31832EAAC96B9B68D1843E673C448D265E"
+      },
+      {
+        "path": "APK-WebView-v129-LimpiaEstable/app/src/main/AndroidManifest.xml",
+        "exists": true,
+        "sha256": "27E28F9A22ECD2E6D1E5D58235A57603DDBEA461DB783F6CE4EB82659590D582"
+      },
+      {
+        "path": "APK-WebView-v129-LimpiaEstable/app/src/main/assets/vf_boot.html",
+        "exists": true,
+        "sha256": "9842ECCF5EA9A15962E9B744F7E7CD0C805581475A66C85836A024527718CAD7"
+      },
+      {
+        "path": "APK-WebView-v129-LimpiaEstable/app/src/main/java/com/valeriofix/loteria/MainActivity.java",
+        "exists": true,
+        "sha256": "F4A2A2B2B49A99B9DCC9AD9036BD86ADF4122C83238CE525C651E9F9264166D7"
+      },
+      {
+        "path": "backend/server.js",
+        "exists": true,
+        "sha256": "749CC31C2A1B4F244370CF8F8F1985BE22BA534D53EE4850235DBBA5EA4B298E"
+      },
+      {
+        "path": "package-lock.json",
+        "exists": true,
+        "sha256": "C46AEC8126C80F4B464B4E5456BD590A4E7DA512C64BD67A9A3C389F9812F082"
+      },
+      {
+        "path": "package.json",
+        "exists": true,
+        "sha256": "5EE0495D1D370860977B228469211FE9EF30287745892E0C1F4E18B90F02629A"
+      },
+      {
+        "path": "scripts/android-doctor-v179.js",
+        "exists": true,
+        "sha256": "76B320B65ECDEF2CAEC1E702096D3746384B9C5E9B03F7F478E5E2143B936B01"
+      },
+      {
+        "path": "scripts/apk-artifact-validator-v179.js",
+        "exists": true,
+        "sha256": "2AB4A49BCC6850841B3F641383FF5A633BC32C9EBC76C284932B8B3F83B51C41"
+      },
+      {
+        "path": "scripts/deployment-drift-v179.js",
+        "exists": true,
+        "sha256": "72BF8D0554210EEC948A32F4A2B100637D262E96D0DA0E65FBF995EB6A00B4D4"
+      },
+      {
+        "path": "scripts/deployment-fingerprint-v179.js",
+        "exists": true,
+        "sha256": "933C5B93A5894AE719B1F3CE969A61C9E4C1B415F57CB97259C02DFB392C67F1"
+      },
+      {
+        "path": "scripts/go-live-preflight-v179.js",
+        "exists": true,
+        "sha256": "12CA33933A054E968879D3DA730C03A9D69DAB9A1BBE1A3552A0F531CA7F0ECA"
+      },
+      {
+        "path": "scripts/release-manifest-v179.js",
+        "exists": true,
+        "sha256": "DFCC4EA2BF0D907DEF816000DB275613F5776DEE948E46BCEE13603F0B00C7AF"
+      },
+      {
+        "path": "shared/multi-date-picker.js",
+        "exists": true,
+        "sha256": "15B364078712ED2F17DACCE657A74D762DBEE65B870855B89C5E57BE6E515DB4"
+      },
+      {
+        "path": "shared/ticket-font-sizes.js",
+        "exists": true,
+        "sha256": "F6F7852203D4841F4CB9FBB08ABA571A6F8B873B5217FD8C8612EFEA49497DA0"
+      },
+      {
+        "path": "tests/integration-v179.js",
+        "exists": true,
+        "sha256": "898B839E8AAAE00090E5FB1D56B666788C229695E8E5C6A0F7D68703F485C2DE"
+      },
+      {
+        "path": "VERSION.txt",
+        "exists": true,
+        "sha256": "A70712E7CE03A364661301A3E9A02F34E3383EC44BF71B998A57CB384C0F4180"
+      }
+    ],
+    "allPresent": true
+  },
+  "sourceIntegrity": [
+    {
+      "path": "backend/server.js",
+      "size": 352588,
+      "sha256": "749CC31C2A1B4F244370CF8F8F1985BE22BA534D53EE4850235DBBA5EA4B298E"
+    },
+    {
+      "path": "admin/app.js",
+      "size": 312143,
+      "sha256": "3E06057C694305EBE78E331C7F6E28DAC0E1A03BCBFE4B34C95B4A8B28C25B8F"
+    },
+    {
+      "path": "package.json",
+      "size": 2195,
+      "sha256": "5EE0495D1D370860977B228469211FE9EF30287745892E0C1F4E18B90F02629A"
+    },
+    {
+      "path": "package-lock.json",
+      "size": 933,
+      "sha256": "C46AEC8126C80F4B464B4E5456BD590A4E7DA512C64BD67A9A3C389F9812F082"
+    },
+    {
+      "path": "VERSION.txt",
+      "size": 8,
+      "sha256": "A70712E7CE03A364661301A3E9A02F34E3383EC44BF71B998A57CB384C0F4180"
+    },
+    {
+      "path": "database/db.json",
+      "size": 453896,
+      "sha256": "72DC2B2899B5C2CA351850A20A0F4842F31C757CC521302BB31C62892A8379B8"
+    },
+    {
+      "path": "tests/integration-v179.js",
+      "size": 39603,
+      "sha256": "898B839E8AAAE00090E5FB1D56B666788C229695E8E5C6A0F7D68703F485C2DE"
+    },
+    {
+      "path": "scripts/android-doctor-v179.js",
+      "size": 5171,
+      "sha256": "76B320B65ECDEF2CAEC1E702096D3746384B9C5E9B03F7F478E5E2143B936B01"
+    },
+    {
+      "path": "scripts/apk-artifact-validator-v179.js",
+      "size": 5751,
+      "sha256": "2AB4A49BCC6850841B3F641383FF5A633BC32C9EBC76C284932B8B3F83B51C41"
+    },
+    {
+      "path": "scripts/deployment-fingerprint-v179.js",
+      "size": 1754,
+      "sha256": "933C5B93A5894AE719B1F3CE969A61C9E4C1B415F57CB97259C02DFB392C67F1"
+    },
+    {
+      "path": "scripts/deployment-drift-v179.js",
+      "size": 1466,
+      "sha256": "72BF8D0554210EEC948A32F4A2B100637D262E96D0DA0E65FBF995EB6A00B4D4"
+    },
+    {
+      "path": "scripts/go-live-preflight-v179.js",
+      "size": 3315,
+      "sha256": "12CA33933A054E968879D3DA730C03A9D69DAB9A1BBE1A3552A0F531CA7F0ECA"
+    }
+  ],
+  "apkArtifacts": [],
+  "apkVerification": {
+    "status": "missing",
+    "readyForGoLive": false,
+    "verifier": "",
+    "apk": null
+  },
+  "dataSummary": {
+    "users": 3,
+    "tickets": 33,
+    "results": 47,
+    "payments": 2,
+    "devices": 2,
+    "sessions": 2
+  },
+  "status": "source-ready-apk-pending",
+  "limitations": {
+    "apkCompiled": false,
+    "apkVerified": false,
+    "sunmiPhysicalTest": "pending-until-real-device",
+    "internetDeploymentCertified": false
+  }
+}

@@ -1,0 +1,34 @@
+﻿# Base privada
+database/db.json
+database/*.json
+!database/migrations/
+
+# Credenciales
+.env
+.env.*
+!.env.render.example
+*.pem
+*.key
+*.crt
+
+# Dependencias locales
+node_modules/
+vendor/
+
+# Respaldos y temporales
+backups/
+RESPALDO_ANTES_*/
+*.backup
+*.bak
+*.tmp
+*.log
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Visual Studio Code
+.vscode/
+
+# Informes privados
+LIZLOTTERY_POSTGRESQL_PREFLIGHT_*
