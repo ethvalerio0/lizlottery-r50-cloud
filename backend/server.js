@@ -11,6 +11,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H2_POSTGRES_DURABLE_STATE
 // LIZLOTTERY_R50_H3_HORARIOS_RESULTADOS_TIEMPO_REAL
 // LIZLOTTERY_R50_H4_PERSISTENCIA_DISPOSITIVOS_PIN_SERVIDOR_BLOQUEADO
+// LIZLOTTERY_R50_H5_JUGADAS_UNICAS_SUMA_MONTOS_MULTILOTERIA
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -24,8 +25,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.194';
-const BUILD_ID = 'LIZLOTTERY-R50-H4-PERSISTENCIA-DISPOSITIVOS-PIN-SERVIDOR-BLOQUEADO';
+const BUILD_VERSION = '1.0.195';
+const BUILD_ID = 'LIZLOTTERY-R50-H5-JUGADAS-UNICAS-SUMA-MONTOS-MULTILOTERIA';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3012,11 +3013,7 @@ function ticketGroupPlayLine(p) {
   return num + ' | ' + amt;
 }
 function groupPlayDedupeKey(p) {
-  const lot = String(p.lotteryId || p.lottery || '').trim();
-  const link = String(p.type || '').toLowerCase() === 'superpale'
-    ? ('|' + (p.linkedLotteryId || p.linkedLottery || ''))
-    : '';
-  return lot + link + '|' + String(p.type || '').toLowerCase() + '|' + ticketPlayNumFmt(p) + '|' + ticketMoneyFmt(p.amount);
+  return playTicketDisplayKey(p);
 }
 function appendGroupedPlays(lines, plays, sep) {
   const seen = new Set();
@@ -3243,6 +3240,68 @@ function normalizePlay(p, idx=0){
   return out;
 }
 
+// R50 H5: una misma jugada no se guarda dos veces dentro de la misma lotería.
+// Si el vendedor vuelve a introducir el mismo tipo y número, el monto se acumula.
+// Las jugadas de loterías distintas se conservan internamente para premios y límites,
+// pero el ticket las muestra una sola vez cuando número, tipo y monto son iguales.
+function playNumberIdentity(p){
+  return String(p?.number||p?.rawNumber||'').replace(/[^0-9]/g,'');
+}
+function playInternalMergeKey(p){
+  const type=String(p?.type||'directo').toLowerCase();
+  const lotteryId=Number(p?.lotteryId||0);
+  const linkedLotteryId=Number(p?.linkedLotteryId||p?.lotteryId2||0);
+  const number=playNumberIdentity(p);
+  if(type==='superpale'){
+    const pair=[lotteryId,linkedLotteryId].filter(Boolean).sort((a,b)=>a-b).join('+');
+    return `${pair}|${type}|${number}`;
+  }
+  return `${lotteryId}|${type}|${number}`;
+}
+function mergeDuplicateTicketPlays(plays){
+  const merged=[];
+  const byKey=new Map();
+  for(const original of (plays||[])){
+    const p={...original};
+    const key=playInternalMergeKey(p);
+    const previous=byKey.get(key);
+    if(!previous){
+      p.amount=Number(Number(p.amount||0).toFixed(2));
+      byKey.set(key,p);
+      merged.push(p);
+      continue;
+    }
+    previous.amount=Number((Number(previous.amount||0)+Number(p.amount||0)).toFixed(2));
+    if(!previous.lottery && p.lottery) previous.lottery=p.lottery;
+    if(!previous.linkedLottery && p.linkedLottery) previous.linkedLottery=p.linkedLottery;
+  }
+  return merged;
+}
+function playTicketDisplayKey(p){
+  const type=String(p?.type||'directo').toLowerCase();
+  const number=playNumberIdentity(p);
+  const amount=Number(Number(p?.amount||0).toFixed(2)).toFixed(2);
+  if(type==='superpale'){
+    const pair=[Number(p?.lotteryId||0),Number(p?.linkedLotteryId||p?.lotteryId2||0)]
+      .filter(Boolean).sort((a,b)=>a-b).join('+');
+    return `${pair}|${type}|${number}|${amount}`;
+  }
+  // No incluimos lotteryId: si la misma jugada aplica a dos loterías del mismo
+  // ticket, se imprime una sola vez debajo del encabezado de loterías.
+  return `${type}|${number}|${amount}`;
+}
+function collapseTicketPlaysForDisplay(plays){
+  const out=[];
+  const seen=new Set();
+  for(const p of (plays||[])){
+    const key=playTicketDisplayKey(p);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out;
+}
+
 function numberKeyForLimit(p){ return String(p.number||'').replace(/[^0-9]/g,''); }
 function sameDay(a,b){ return String(a||'').slice(0,10)===String(b||'').slice(0,10); }
 function validateSpecialLimits(db, plays, branchId, auth){
@@ -3351,7 +3410,7 @@ function ticketThermal(ticket, db){
   const infoLines=['Ticket: '+ticket.code,'Fecha: '+formatSystemDateTime(ticket.createdAt,db),'Usuario: '+user];
   if(settings.ticketShowCustomer!==false && ticket.customerName) infoLines.push('Cliente: '+ticket.customerName);
   sections.push({key:'info',size:fs.info,lines:infoLines});
-  const playLines=(ticket.plays||[]).map(p=>{
+  const playLines=collapseTicketPlaysForDisplay(ticket.plays||[]).map(p=>{
     const lot=p.type==='superpale' && p.linkedLottery ? `${p.lottery||p.lotteryId} + ${p.linkedLottery}` : (p.lottery||p.lotteryId);
     return `${lot} ${p.type} ${p.number} RD$ ${p.amount}`;
   });
@@ -3374,7 +3433,8 @@ function ticketThermal(ticket, db){
 
 function validateTicketPlays(db, auth, b){
   if(!Array.isArray(b.plays)||!b.plays.length) return {error:{status:400,body:{ok:false,message:'El ticket no tiene jugadas'}}};
-  const plays=b.plays.map(normalizePlay).map(p=>({...p, lottery:(db.lotteries.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería', linkedLottery:p.linkedLotteryId?((db.lotteries.find(l=>l.id===p.linkedLotteryId)?.name)||p.linkedLottery||''):p.linkedLottery}));
+  const normalizedPlays=b.plays.map(normalizePlay).map(p=>({...p, lottery:(db.lotteries.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería', linkedLottery:p.linkedLotteryId?((db.lotteries.find(l=>l.id===p.linkedLotteryId)?.name)||p.linkedLottery||''):p.linkedLottery}));
+  const plays=mergeDuplicateTicketPlays(normalizedPlays);
   const invalid=plays.find(p=>!p.number || !p.amount || p.amount<=0);
   if(invalid) return {error:{status:400,body:{ok:false,message:'Hay una jugada sin número o sin monto válido'}}};
   const effectiveSettings=effectiveSettingsForAuth(db,auth);
@@ -5775,7 +5835,8 @@ const coreRequestHandler=async(req,res)=>{
     const v=validateTicketPlays(db, auth, b);
     if(v.error) return send(res,v.error.status,v.error.body);
     const ticket={id:0,code:'VISTA-PREVIA',branchId:Number(auth.user.branchId||b.branchId||1),userId:auth.user.id,customerName:b.customerName||b.customer||'',plays:v.plays,total:v.total,status:'PENDIENTE',prize:0,paidAmount:0,createdAt:now()};
-    return send(res,200,{ok:true,data:{code:ticket.code,thermal:ticketThermal(ticket,db),total:v.total,playCount:v.plays.length,plays:v.plays}});
+    const displayPlays=collapseTicketPlaysForDisplay(v.plays);
+    return send(res,200,{ok:true,data:{code:ticket.code,thermal:ticketThermal(ticket,db),total:v.total,playCount:displayPlays.length,plays:v.plays,displayPlays}});
   }
   if(url.pathname==='/api/tickets' && req.method==='POST'){
     const auth=requirePermModule(req,res,db,'sales:create','vender','No tienes permiso para vender'); if(!auth) return;
@@ -5798,7 +5859,7 @@ const coreRequestHandler=async(req,res)=>{
     const branchId=Number(auth.user.branchId||b.branchId||1);
     const customer=upsertCustomer(db,b); const ticket={id:uid(),code:generateTicketCode(db),clientSaleId:clientSaleId||null,branchId,userId:auth.user.id,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now()};
     ticket.thermal=ticketThermal(ticket,db);
-    db.tickets.unshift(ticket); refreshCustomerTotals(db); audit(db,'TICKET_CREATE',`${ticket.code} RD$ ${ticket.total}`,auth.user.username); writeDb(db); wsEmitTicket('created', ticket); return send(res,201,{ok:true,data:ticket});
+    db.tickets.unshift(ticket); refreshCustomerTotals(db); audit(db,'TICKET_CREATE',`${ticket.code} RD$ ${ticket.total}`,auth.user.username); writeDb(db); wsEmitTicket('created', ticket); return send(res,201,{ok:true,data:{...ticket,displayPlays:collapseTicketPlaysForDisplay(ticket.plays)}});
   }
 
   // V156 — Vista previa exclusiva de Premios. No depende del permiso de Monitoreo.
@@ -7273,7 +7334,7 @@ async function startRuntimeServer(){
     startPostRestoreSchedulers();
     console.log(`LOTERIAS DOMINICANAS v${BUILD_VERSION} en ${runtimeScheme}://${HOST}:${PORT}`);
     console.log(`[V175] env=${RUNTIME_ENV} · forceHttps=${FORCE_HTTPS} · trustProxy=${TRUST_PROXY} · mutationLock=${MUTATION_LOCK_ENABLED} · publicUrl=${PUBLIC_URL||'(no configurada)'}`);
-    console.log(`[R50 H4][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
+    console.log(`[R50 H5][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
     if(RUNTIME_ENV==='production'&&!FORCE_HTTPS&&runtimeScheme!=='https')console.warn('[R48][TLS] Producción está funcionando sin VF_FORCE_HTTPS. Se conserva HTTP por compatibilidad local; active HTTPS/WSS antes de publicar fuera de la red privada.');
   });
 }
@@ -7433,7 +7494,7 @@ function startPostRestoreSchedulers(){
   localBackupTimer=setInterval(runAutoBackup,1000*60*60*6);localBackupTimer.unref?.();
   durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H3][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);durableBackupTimer.unref?.();
   const startupTimer=setTimeout(()=>runAutoImport().catch(error=>console.error('[AUTO-IMPORT H3] Recuperación inicial:',String(error?.message||error))),1000);startupTimer.unref?.();
-  console.log('[R50 H4] Restauración PostgreSQL confirmada; dispositivos, PIN, horarios, resultados y WebSocket listos.');
+  console.log('[R50 H5] Restauración PostgreSQL confirmada; jugadas únicas, suma de montos, dispositivos y sincronización listos.');
 }
 // R50 H3 programa la primera sincronización después de restaurar PostgreSQL y abrir el servidor.
 

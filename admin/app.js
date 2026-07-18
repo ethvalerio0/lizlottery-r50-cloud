@@ -1,10 +1,10 @@
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
-const ADMIN_BUILD_VERSION='1.0.194-r50-h4-persistencia-dispositivos-pin-servidor-bloqueado';
+const ADMIN_BUILD_VERSION='1.0.195-r50-h5-jugadas-unicas-suma-montos';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H4-PERSISTENCIA-DISPOSITIVOS-PIN-SERVIDOR-BLOQUEADO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H5-JUGADAS-UNICAS-SUMA-MONTOS-MULTILOTERIA';
 let vf172Runtime=null;
 let token=sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''; try{if(token)sessionStorage.setItem('vf_token',token);localStorage.removeItem('vf_token')}catch{}
 const ADMIN_TAB_KEY='vf_admin_tab';
@@ -3204,3 +3204,5 @@ async function vf193RefreshStatusCard(){const card=document.getElementById('vf19
 vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdStatusBox');if(!box)return;box.innerHTML='<span class="small">Consultando backend…</span>';const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r.ok){box.innerHTML='<span class="vf155-state off">❌ '+vf193Esc(r.message||'Sin estado')+'</span>';return}const d=r.data||{};if(state.data)state.data.resultSync=d;box.innerHTML=vf193SyncStatusHtml({resultSync:d})+((d.activeSources||[]).map(x=>`<div class="small vf155-rd-source">${x.lastStatus==='OK'?'✅':'⚠️'} <b>${vf193Esc(x.name)}</b> · prioridad ${x.priority} · ${vf193Esc(x.lastStatus||'—')}${x.lastError?' · '+vf193Esc(x.lastError):''}</div>`).join('')||'<p class="small">Sin fuente activa: configure y acepte una vista previa antes de sincronizar.</p>')};
 // ==================== FIN R50 H3 UI ====================
 // ==================== LIZLOTTERY R50 H4 · PERSISTENCIA, PIN Y SERVIDOR BLOQUEADO ====================
+
+// R50 H5: el backend fusiona jugadas repetidas y evita repetirlas en tickets multilotería.
