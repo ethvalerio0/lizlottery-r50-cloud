@@ -3,12 +3,12 @@
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
-const ADMIN_BUILD_VERSION='1.0.211-h26-disenos-integrados-contraste-pos-recuperado';
+const ADMIN_BUILD_VERSION='1.0.212-h27-rediseno-elegante-colores-armonicos';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H26-DISENOS-INTEGRADOS-CONTRASTE-POS-RECUPERADO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H27-REDISENO-ELEGANTE-COLORES-ARMONICOS';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -2428,13 +2428,14 @@ const APK_DESIGN_PRESETS={
  compacto:{posTheme:'compacto',presetName:'Ultra compacto',label:'Ultra compacto',desc:'Teclas pequeñas · más espacio',swatches:['#07111f','#22c55e','#101d34'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#22c55e',bgColor:'#07111f',cardColor:'#101d34',textColor:'#eef6ff',keyColor:'#1e293b',uiScale:92,keyboardHeight:48,keyboardFontSize:20,buttonSpacing:5,previewHeight:100,borderRadius:14,inputHeight:40,maxWidth:430,lotteryColumns:2,buttonFontSize:13,keyRoundness:12,ticketPrintFontSize:22,showSubTitle:false},
  grande:{posTheme:'grande',presetName:'Letras grandes',label:'Letras grandes',desc:'Accesible · teclas altas',swatches:['#07111f','#38bdf8','#101d34'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#38bdf8',bgColor:'#07111f',cardColor:'#101d34',textColor:'#eef6ff',keyColor:'#1e293b',uiScale:110,keyboardHeight:68,keyboardFontSize:28,buttonSpacing:10,previewHeight:150,borderRadius:18,inputHeight:52,maxWidth:440,lotteryColumns:2,buttonFontSize:17,keyRoundness:16,ticketPrintFontSize:28,showSubTitle:true}
 
- ,claro_azul_cielo:{posTheme:'claro_azul_cielo',presetName:'Claro · Azul Cielo',label:'Claro · Azul Cielo',desc:'Azul equilibrado · letras oscuras',swatches:['#EDF7FD','#2475A8','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#2475A8',bgColor:'#EDF7FD',cardColor:'#FFFFFF',textColor:'#17324A',keyColor:'#D9EAF4',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_verde_menta:{posTheme:'claro_verde_menta',presetName:'Claro · Verde Menta',label:'Claro · Verde Menta',desc:'Menta suave · contraste verde oscuro',swatches:['#EFF9F4','#226F54','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#226F54',bgColor:'#EFF9F4',cardColor:'#FFFFFF',textColor:'#173B32',keyColor:'#D7ECE4',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_lavanda:{posTheme:'claro_lavanda',presetName:'Claro · Lavanda',label:'Claro · Lavanda',desc:'Lavanda elegante · texto ciruela',swatches:['#F5F2FA','#7860B3','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#7860B3',bgColor:'#F5F2FA',cardColor:'#FFFFFF',textColor:'#382D4F',keyColor:'#E6DEF3',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:17,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:15,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_arena_crema:{posTheme:'claro_arena_crema',presetName:'Claro · Arena Crema',label:'Claro · Arena Crema',desc:'Crema cálido · café profundo',swatches:['#FBF6EE','#94602F','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#94602F',bgColor:'#FBF6EE',cardColor:'#FFFFFF',textColor:'#493827',keyColor:'#F0E2CC',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:13,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_turquesa:{posTheme:'claro_turquesa',presetName:'Claro · Turquesa Suave',label:'Claro · Turquesa Suave',desc:'Turquesa limpio · letras petróleo',swatches:['#EDF9F8','#207777','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#207777',bgColor:'#EDF9F8',cardColor:'#FFFFFF',textColor:'#173D40',keyColor:'#D5EBE9',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_rosa_perla:{posTheme:'claro_rosa_perla',presetName:'Claro · Rosa Perla',label:'Claro · Rosa Perla',desc:'Rosa discreto · texto vino',swatches:['#FFF5F8','#A44F6D','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#A44F6D',bgColor:'#FFF5F8',cardColor:'#FFFFFF',textColor:'#4B2D39',keyColor:'#F1DCE4',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:17,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:15,ticketPrintFontSize:24,showSubTitle:true}
- ,claro_blanco_contraste:{posTheme:'claro_blanco_contraste',presetName:'Claro · Blanco con Contraste',label:'Claro · Blanco con Contraste',desc:'Blanco sin perder bordes ni letras',swatches:['#F2F5F7','#3D728C','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#3D728C',bgColor:'#F2F5F7',cardColor:'#FFFFFF',textColor:'#243642',keyColor:'#DDE5EA',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:14,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_azul_cielo:{posTheme:'claro_azul_cielo',presetName:'Elegante · Azul Ejecutivo',label:'Elegante · Azul Ejecutivo',desc:'Azul profesional · fondo limpio',swatches:['#F4F7FA','#1D6FA5','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#1D6FA5',bgColor:'#F4F7FA',cardColor:'#FFFFFF',textColor:'#172A3A',keyColor:'#DCE8F0',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:13,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_verde_menta:{posTheme:'claro_verde_menta',presetName:'Elegante · Menta Premium',label:'Elegante · Menta Premium',desc:'Menta fina · contraste profundo',swatches:['#F5F8F6','#1F7A5A','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#1F7A5A',bgColor:'#F5F8F6',cardColor:'#FFFFFF',textColor:'#19372C',keyColor:'#DCEBE3',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:13,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_lavanda:{posTheme:'claro_lavanda',presetName:'Elegante · Lavanda Suave',label:'Elegante · Lavanda Suave',desc:'Lavanda premium · lectura cómoda',swatches:['#F7F6FA','#6C5BB8','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#6C5BB8',bgColor:'#F7F6FA',cardColor:'#FFFFFF',textColor:'#312B42',keyColor:'#E7E2F2',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:17,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_arena_crema:{posTheme:'claro_arena_crema',presetName:'Elegante · Arena Natural',label:'Elegante · Arena Natural',desc:'Crema sofisticado · café elegante',swatches:['#FAF8F4','#9A5B2A','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#9A5B2A',bgColor:'#FAF8F4',cardColor:'#FFFFFF',textColor:'#3C332C',keyColor:'#EEE4D7',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_turquesa:{posTheme:'claro_turquesa',presetName:'Elegante · Turquesa Profesional',label:'Elegante · Turquesa Profesional',desc:'Turquesa limpio · aspecto moderno',swatches:['#F3F8F8','#157A78','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#157A78',bgColor:'#F3F8F8',cardColor:'#FFFFFF',textColor:'#183536',keyColor:'#D8E9E8',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:13,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_rosa_perla:{posTheme:'claro_rosa_perla',presetName:'Elegante · Rosa Perla',label:'Elegante · Rosa Perla',desc:'Rosa discreto · detalles refinados',swatches:['#FBF8FA','#A23F68','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#A23F68',bgColor:'#FBF8FA',cardColor:'#FFFFFF',textColor:'#402D36',keyColor:'#F0DFE6',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:17,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_blanco_contraste:{posTheme:'claro_blanco_contraste',presetName:'Elegante · Blanco Perla',label:'Elegante · Blanco Perla',desc:'Blanco definido · letras siempre visibles',swatches:['#F2F5F7','#2E637A','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#2E637A',bgColor:'#F2F5F7',cardColor:'#FFFFFF',textColor:'#1F303B',keyColor:'#E1E8EC',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:15,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
+ ,claro_gris_moderno:{posTheme:'claro_gris_moderno',presetName:'Elegante · Gris Moderno',label:'Elegante · Gris Moderno',desc:'Gris premium · máxima claridad',swatches:['#F5F6F8','#475569','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#475569',bgColor:'#F5F6F8',cardColor:'#FFFFFF',textColor:'#202A34',keyColor:'#E2E7EB',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:14,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
 };
 function designPresetPayload(id){const p=APK_DESIGN_PRESETS[id]; if(!p)return null; const body={...p}; delete body.label; delete body.desc; delete body.swatches; return body}
 function designPresetsGridHtml(settings){
@@ -3289,4 +3290,172 @@ vf159BackgroundSync=async function(){
   return out;
 };
 
-// LIZLOTTERY_R50_H26_DESIGNS_IN_MAIN_MENU
+// LIZLOTTERY_R50_H27_ELEGANT_VISUAL_SYSTEM
+
+
+// ==================== LIZLOTTERY H27 · REDISEÑO ELEGANTE Y ARMÓNICO ====================
+function vf212SetVar(name,value){document.body.style.setProperty('--vf-e-'+name,String(value||''))}
+function vf212EnsureElegantSystemStyle(){
+  if(document.getElementById('vf212-elegant-system'))return;
+  const style=document.createElement('style');style.id='vf212-elegant-system';style.textContent=`
+  body.vf-role-designed{font-family:"Segoe UI",Inter,Arial,sans-serif!important;background:var(--vf-e-bg)!important;color:var(--vf-e-text)!important;letter-spacing:0!important}
+  body.vf-role-designed *{box-sizing:border-box}
+  body.vf-role-designed .vf184-shell,body.vf-role-designed .vf184-workspace,body.vf-role-designed .main,body.vf-role-designed .vf184-page-enter{background:var(--vf-e-bg)!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed .main{padding:18px 22px 28px!important}
+  body.vf-role-designed .vf184-page-enter{max-width:1480px;margin:0 auto}
+
+  /* Navegación elegante */
+  body.vf-role-designed .vf184-sidebar,body.vf-role-designed .side{background:var(--vf-e-nav)!important;border-right:1px solid var(--vf-e-line)!important;box-shadow:10px 0 32px rgba(23,42,58,.08)!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed .vf184-side-brand{padding:18px 14px 13px!important;border-bottom:1px solid var(--vf-e-line)!important;background:var(--vf-e-surface)!important}
+  body.vf-role-designed .vf184-user-mini{background:var(--vf-e-surface-soft)!important;border:1px solid var(--vf-e-line)!important;border-radius:13px!important;box-shadow:none!important}
+  body.vf-role-designed .vf184-user-mini b,body.vf-role-designed .vf184-user-mini small{color:var(--vf-e-text)!important}
+  body.vf-role-designed .vf184-nav{padding:12px 8px 16px!important}
+  body.vf-role-designed .vf184-nav-section>span{color:var(--vf-e-muted)!important;letter-spacing:1.05px!important;font-size:8px!important;padding:4px 10px 6px!important}
+  body.vf-role-designed .vf184-nav button{min-height:39px!important;margin:1px 0!important;padding:8px 10px!important;border:1px solid transparent!important;border-radius:10px!important;background:transparent!important;color:var(--vf-e-text)!important;font-size:11px!important;font-weight:750!important;box-shadow:none!important;transition:background .16s ease,border-color .16s ease,transform .16s ease!important}
+  body.vf-role-designed .vf184-nav button:hover{background:var(--vf-e-accent-soft)!important;border-color:var(--vf-e-accent-line)!important;transform:translateX(2px)}
+  body.vf-role-designed .vf184-nav button.on{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important;border-color:var(--vf-e-accent2)!important;box-shadow:0 7px 17px var(--vf-e-accent-shadow)!important}
+  body.vf-role-designed .vf184-nav button.nav-highlight:not(.on){background:var(--vf-e-accent-soft)!important;color:var(--vf-e-accent2)!important;border-color:var(--vf-e-accent-line)!important}
+  body.vf-role-designed .vf184-nav button.on .vf159-nav-label,body.vf-role-designed .vf184-nav button.on .vf159-nav-icon{color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf184-side-actions{background:var(--vf-e-surface)!important;border-top:1px solid var(--vf-e-line)!important;padding:10px 8px!important}
+  body.vf-role-designed .vf184-pos-btn{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important;border:0!important;border-radius:10px!important;box-shadow:0 6px 15px var(--vf-e-accent-shadow)!important}
+  body.vf-role-designed .vf184-logout-btn{background:var(--vf-e-danger-soft)!important;color:var(--vf-e-danger)!important;border:1px solid var(--vf-e-danger-line)!important;border-radius:10px!important}
+
+  /* Barra superior y superficies */
+  body.vf-role-designed .vf184-topbar{background:var(--vf-e-surface)!important;border:1px solid var(--vf-e-line)!important;border-top:0!important;border-radius:0 0 14px 14px!important;box-shadow:0 5px 18px rgba(23,42,58,.07)!important;color:var(--vf-e-text)!important;padding:10px 16px!important}
+  body.vf-role-designed .vf184-eyebrow{color:var(--vf-e-muted)!important;font-size:8px!important;letter-spacing:1.2px!important}
+  body.vf-role-designed #vf184ModuleTitle{font-size:17px!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed .vf184-live-pill{background:var(--vf-e-success-soft)!important;color:var(--vf-e-success)!important;border:1px solid var(--vf-e-success-line)!important;box-shadow:none!important}
+  body.vf-role-designed .vf184-icon-btn,body.vf-role-designed .vf184-user-chip{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;box-shadow:none!important}
+  body.vf-role-designed .vf184-user-chip span,body.vf-role-designed .vf184-avatar{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important}
+
+  body.vf-role-designed .card,body.vf-role-designed .panel,body.vf-role-designed .box,body.vf-role-designed details,body.vf-role-designed .modal-content{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-radius:var(--vf-e-radius)!important;box-shadow:0 6px 20px rgba(23,42,58,.065)!important}
+  body.vf-role-designed .card{padding:15px!important}
+  body.vf-role-designed h1{font-size:24px!important;line-height:1.15!important;color:var(--vf-e-text)!important;letter-spacing:-.35px!important}
+  body.vf-role-designed h2{font-size:18px!important;color:var(--vf-e-text)!important;letter-spacing:-.2px!important}
+  body.vf-role-designed h3{font-size:15px!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed p,body.vf-role-designed .small,body.vf-role-designed small,body.vf-role-designed label,body.vf-role-designed summary{color:var(--vf-e-muted)!important}
+  body.vf-role-designed b,body.vf-role-designed strong,body.vf-role-designed td,body.vf-role-designed th{color:var(--vf-e-text)!important}
+  body.vf-role-designed input:not([type=checkbox]):not([type=radio]):not([type=color]),body.vf-role-designed select,body.vf-role-designed textarea,body.vf-role-designed .inp{background:var(--vf-e-input)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-radius:10px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.72)!important;min-height:39px!important}
+  body.vf-role-designed input:focus,body.vf-role-designed select:focus,body.vf-role-designed textarea:focus{outline:0!important;border-color:var(--vf-e-accent)!important;box-shadow:0 0 0 3px var(--vf-e-accent-soft)!important}
+  body.vf-role-designed input::placeholder,body.vf-role-designed textarea::placeholder{color:var(--vf-e-muted)!important;opacity:.75!important}
+  body.vf-role-designed input[type=checkbox],body.vf-role-designed input[type=radio]{accent-color:var(--vf-e-accent)!important}
+
+  /* Botones con jerarquía estable */
+  body.vf-role-designed .btn,body.vf-role-designed button.btn{min-height:35px!important;padding:8px 12px!important;border-radius:10px!important;font-weight:750!important;font-size:11px!important;line-height:1.15!important;box-shadow:none!important}
+  body.vf-role-designed .btn:not(.ghost):not(.danger){background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important;border:1px solid var(--vf-e-accent2)!important;box-shadow:0 5px 13px var(--vf-e-accent-shadow)!important}
+  body.vf-role-designed .btn.ghost{background:var(--vf-e-surface)!important;color:var(--vf-e-accent2)!important;border:1px solid var(--vf-e-accent-line)!important}
+  body.vf-role-designed .btn.danger,body.vf-role-designed button.danger{background:var(--vf-e-danger)!important;color:#FFFFFF!important;border-color:var(--vf-e-danger)!important}
+  body.vf-role-designed .btn.ghost.danger{background:var(--vf-e-danger-soft)!important;color:var(--vf-e-danger)!important;border-color:var(--vf-e-danger-line)!important}
+  body.vf-role-designed .smallbtn{min-height:31px!important;padding:6px 9px!important}
+
+  /* Tablas */
+  body.vf-role-designed .table,body.vf-role-designed table{border-collapse:separate!important;border-spacing:0!important;background:transparent!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed .table th,body.vf-role-designed table th{background:var(--vf-e-surface-alt)!important;color:var(--vf-e-text)!important;border-color:var(--vf-e-line)!important;font-size:9px!important;text-transform:uppercase!important;letter-spacing:.55px!important;padding:9px 10px!important}
+  body.vf-role-designed .table td,body.vf-role-designed table td{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border-color:var(--vf-e-line)!important;padding:10px!important}
+  body.vf-role-designed .table tr:nth-child(even) td,body.vf-role-designed table tr:nth-child(even) td{background:var(--vf-e-surface-soft)!important}
+
+  /* Dashboard completamente armonizado */
+  body.vf-role-designed .vf156-dashboard{display:grid;gap:12px!important}
+  body.vf-role-designed .vf156-dash-hero{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;border:0!important;border-radius:16px!important;padding:17px 18px!important;box-shadow:0 10px 24px var(--vf-e-accent-shadow)!important;color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf156-dash-hero h1,body.vf-role-designed .vf156-dash-hero p,body.vf-role-designed .vf156-dash-hero .vf156-eyebrow{color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf156-dash-hero .btn{background:rgba(255,255,255,.16)!important;color:#FFFFFF!important;border:1px solid rgba(255,255,255,.38)!important;box-shadow:none!important}
+  body.vf-role-designed .vf156-quick-access{background:var(--vf-e-surface)!important;border:1px solid var(--vf-e-line)!important;border-radius:13px!important;padding:7px!important;box-shadow:0 4px 15px rgba(23,42,58,.05)!important;gap:6px!important}
+  body.vf-role-designed .vf156-quick-access button{background:var(--vf-e-accent-soft)!important;color:var(--vf-e-accent2)!important;border:1px solid var(--vf-e-accent-line)!important;border-radius:8px!important;padding:6px 10px!important;font-weight:750!important}
+  body.vf-role-designed .vf156-quick-access button:hover{background:var(--vf-e-accent)!important;color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf156-filter-drawer{background:var(--vf-e-surface)!important;border:1px solid var(--vf-e-line)!important;border-radius:13px!important;box-shadow:0 4px 15px rgba(23,42,58,.05)!important}
+  body.vf-role-designed .vf156-filter-drawer summary{background:var(--vf-e-surface-alt)!important;color:var(--vf-e-text)!important;border-radius:12px!important;padding:10px 13px!important}
+  body.vf-role-designed .vf156-filter-drawer summary span{color:var(--vf-e-muted)!important}
+  body.vf-role-designed .vf156-kpis{gap:8px!important}
+  body.vf-role-designed .vf156-kpis>div{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-top:3px solid var(--vf-e-accent)!important;border-radius:12px!important;padding:11px 12px!important;box-shadow:0 4px 14px rgba(23,42,58,.055)!important}
+  body.vf-role-designed .vf156-kpis>div small{color:var(--vf-e-muted)!important;font-size:8px!important;text-transform:uppercase!important;letter-spacing:.7px!important}
+  body.vf-role-designed .vf156-kpis>div b{color:var(--vf-e-text)!important;font-size:15px!important}
+  body.vf-role-designed .vf156-kpis>div.net{background:var(--vf-e-success-soft)!important;border-color:var(--vf-e-success-line)!important;border-top-color:var(--vf-e-success)!important}
+  body.vf-role-designed .vf156-kpis>div.net b{color:var(--vf-e-success)!important}
+  body.vf-role-designed .vf156-chart-card,body.vf-role-designed .vf156-mini-calendar,body.vf-role-designed .vf156-section{background:var(--vf-e-surface)!important;border:1px solid var(--vf-e-line)!important;box-shadow:0 6px 20px rgba(23,42,58,.055)!important}
+  body.vf-role-designed .vf156-chart-card header small{color:var(--vf-e-accent)!important;font-weight:800!important;letter-spacing:.8px!important}
+  body.vf-role-designed .vf156-chart-card header h3{color:var(--vf-e-text)!important}
+  body.vf-role-designed .vf156-bar-track,body.vf-role-designed .vf156-hbars i{background:var(--vf-e-surface-alt)!important;border:1px solid var(--vf-e-line)!important}
+  body.vf-role-designed .vf156-bar-track i,body.vf-role-designed .vf156-hbars em{background:linear-gradient(180deg,var(--vf-e-accent),var(--vf-e-accent2))!important}
+  body.vf-role-designed .vf156-donut>div{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;box-shadow:0 0 0 1px var(--vf-e-line)!important}
+  body.vf-role-designed .vf156-donut>div small{color:var(--vf-e-muted)!important}
+  body.vf-role-designed .vf156-mini-calendar{padding:13px!important}
+  body.vf-role-designed .vf156-mini-day{background:var(--vf-e-surface-alt)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-radius:8px!important}
+  body.vf-role-designed .vf156-mini-day:hover{border-color:var(--vf-e-accent)!important;background:var(--vf-e-accent-soft)!important}
+  body.vf-role-designed .vf156-mini-day.selected{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important;border-color:var(--vf-e-accent2)!important}
+  body.vf-role-designed .vf156-mini-day.selected b,body.vf-role-designed .vf156-mini-day.selected small{color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf156-mini-day.today{box-shadow:0 0 0 2px var(--vf-e-accent-soft)!important;border-color:var(--vf-e-accent)!important}
+  body.vf-role-designed .vf156-section summary{background:var(--vf-e-surface-alt)!important;color:var(--vf-e-text)!important;border-radius:11px!important;padding:10px 12px!important}
+  body.vf-role-designed .vf156-section summary span{background:var(--vf-e-accent-soft)!important;color:var(--vf-e-accent2)!important;border:1px solid var(--vf-e-accent-line)!important}
+
+  /* Usuarios: tarjetas claras y permisos legibles */
+  body.vf-role-designed .vf-sadmin-users-card{padding:14px!important;overflow:hidden!important}
+  body.vf-role-designed .vf-sadmin-users-list{overflow:auto!important;padding:2px!important}
+  body.vf-role-designed .vf-sadmin-users-table{width:100%!important;border-collapse:separate!important;border-spacing:0 10px!important;min-width:1030px!important}
+  body.vf-role-designed .vf-sadmin-users-table tr:first-child th{background:var(--vf-e-surface-alt)!important;border-top:1px solid var(--vf-e-line)!important;border-bottom:1px solid var(--vf-e-line)!important}
+  body.vf-role-designed .vf-sadmin-users-table tr:not(:first-child){filter:drop-shadow(0 5px 12px rgba(23,42,58,.055))}
+  body.vf-role-designed .vf-sadmin-users-table tr:not(:first-child) td{background:var(--vf-e-surface)!important;border-top:1px solid var(--vf-e-line)!important;border-bottom:1px solid var(--vf-e-line)!important;vertical-align:top!important;line-height:1.38!important}
+  body.vf-role-designed .vf-sadmin-users-table tr:not(:first-child) td:first-child{border-left:1px solid var(--vf-e-line)!important;border-radius:12px 0 0 12px!important}
+  body.vf-role-designed .vf-sadmin-users-table tr:not(:first-child) td:last-child{border-right:1px solid var(--vf-e-line)!important;border-radius:0 12px 12px 0!important}
+  body.vf-role-designed .permGroups{min-width:300px!important}
+  body.vf-role-designed .permGroup{display:block!important;margin:0 0 7px!important;padding:9px 10px!important;background:var(--vf-e-accent-soft)!important;border:1px solid var(--vf-e-accent-line)!important;border-radius:9px!important;color:var(--vf-e-text)!important}
+  body.vf-role-designed .permGroup>b{display:block!important;color:var(--vf-e-accent2)!important;margin-bottom:5px!important;font-size:10px!important;text-transform:uppercase!important;letter-spacing:.5px!important}
+  body.vf-role-designed .permItem{display:inline-flex!important;align-items:center!important;gap:4px!important;margin:2px 8px 2px 0!important;color:var(--vf-e-text)!important;font-size:10px!important;white-space:normal!important}
+  body.vf-role-designed .vf-subadmin-control-panel{background:var(--vf-e-surface-soft)!important;border:1px solid var(--vf-e-line)!important}
+  body.vf-role-designed .vf-subadmin-control-panel h3{color:var(--vf-e-text)!important}
+  body.vf-role-designed .vf-service-group{background:var(--vf-e-accent-soft)!important;border:1px solid var(--vf-e-accent-line)!important;border-radius:9px!important;padding:9px!important}
+  body.vf-role-designed [id^="user-row-"][style*="background"]{background:var(--vf-e-success-soft)!important;outline-color:var(--vf-e-success)!important}
+
+  /* Diseños: colección nueva visible primero y elegante */
+  body.vf-role-designed .vf212-design-intro{background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;color:var(--vf-e-on-accent)!important;border:0!important;box-shadow:0 10px 24px var(--vf-e-accent-shadow)!important}
+  body.vf-role-designed .vf212-design-intro h1,body.vf-role-designed .vf212-design-intro p,body.vf-role-designed .vf212-design-intro b{color:var(--vf-e-on-accent)!important}
+  body.vf-role-designed .vf183-design-grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important;gap:12px!important}
+  body.vf-role-designed .vf183-design-card{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-top:4px solid var(--vf183-accent,var(--vf-e-accent))!important;border-radius:14px!important;padding:13px!important;box-shadow:0 6px 18px rgba(23,42,58,.06)!important}
+  body.vf-role-designed .vf183-design-card b{color:var(--vf-e-text)!important;font-size:14px!important}
+  body.vf-role-designed .vf183-design-card .small{color:var(--vf-e-muted)!important}
+  body.vf-role-designed .vf183-design-swatch{height:33px!important;border:1px solid var(--vf-e-line)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)!important}
+  body.vf-role-designed .vf212-active-design{background:var(--vf-e-success-soft)!important;color:var(--vf-e-success)!important;border:1px solid var(--vf-e-success-line)!important;border-radius:8px!important;padding:6px 8px!important;margin-top:8px!important}
+  body.vf-role-designed .design-preset-card{background:var(--vf-e-surface)!important;color:var(--vf-e-text)!important;border:1px solid var(--vf-e-line)!important;border-radius:13px!important;box-shadow:0 5px 15px rgba(23,42,58,.05)!important}
+  body.vf-role-designed .design-preset-card:hover,body.vf-role-designed .design-preset-on{border-color:var(--vf-e-accent)!important;box-shadow:0 0 0 3px var(--vf-e-accent-soft)!important}
+
+  /* Reemplazo de colores antiguos fijos */
+  body.vf-role-designed .main [style*="background:#2a2410"],body.vf-role-designed .main [style*="background:#2a1215"],body.vf-role-designed .main [style*="background:#241b08"],body.vf-role-designed .main [style*="background:#0b2118"],body.vf-role-designed .main [style*="background:#241706"],body.vf-role-designed .main [style*="background:#171005"],body.vf-role-designed .main [style*="background:#1b1030"],body.vf-role-designed .main [style*="background:#0f2a1a"],body.vf-role-designed .main [style*="background:#0f172a"],body.vf-role-designed .main [style*="background:#0b1220"]{background:var(--vf-e-surface-soft)!important;color:var(--vf-e-text)!important;border-color:var(--vf-e-line)!important}
+  body.vf-role-designed .main [style*="color:#fde68a"],body.vf-role-designed .main [style*="color:#86efac"],body.vf-role-designed .main [style*="color:#fbbf24"],body.vf-role-designed .main [style*="color:#94a3b8"],body.vf-role-designed .main [style*="color:#64748b"]{color:var(--vf-e-muted)!important}
+
+  @media(max-width:1180px){
+    body.vf-role-designed .main{padding:14px!important}
+    body.vf-role-designed .vf156-analytics-grid{grid-template-columns:1fr!important}
+    body.vf-role-designed .vf156-analytics-grid>aside{max-width:none!important}
+  }
+  @media(max-width:760px){
+    body.vf-role-designed .main{padding:10px!important}
+    body.vf-role-designed .vf156-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    body.vf-role-designed .vf156-chart-row,body.vf-role-designed .vf156-summary-grid{grid-template-columns:1fr!important}
+    body.vf-role-designed .vf183-design-grid{grid-template-columns:1fr!important}
+  }
+  `;document.head.appendChild(style)
+}
+const vf212BaseApplyRoleInterfaceTheme=applyRoleInterfaceTheme;
+applyRoleInterfaceTheme=function(){
+  vf212BaseApplyRoleInterfaceTheme();
+  const d=vf183ActiveAdminDesign();
+  const main=vf186Hex(d.main,'#F4F7FA'),card=vf186Hex(d.card,'#FFFFFF'),side=vf186Hex(d.side,'#EFF6FB'),text=vf186Hex(d.text,'#172A3A'),soft=vf186Hex(d.soft,'#607286'),line=vf186Hex(d.border,'#D3DFE9'),accent=vf186Hex(d.accent,'#1D6FA5'),accent2=vf186Hex(d.accent2,'#174F7A'),onAccent=vf186Hex(d.buttonText,'#FFFFFF');
+  const vars={bg:main,nav:side,surface:card,surfaceAlt:vf186Mix(card,side,.28),surfaceSoft:vf186Mix(card,main,.58),input:vf186Mix(card,main,.38),text,muted:soft,line,accent,accent2,onAccent,accentSoft:vf186Mix(card,accent,.11),accentLine:vf186Mix(line,accent,.34),accentShadow:'rgba(23,79,122,.18)',success:'#16794D',successSoft:vf186Mix(card,'#16794D',.10),successLine:vf186Mix(line,'#16794D',.30),danger:'#C23C4B',dangerSoft:vf186Mix(card,'#C23C4B',.09),dangerLine:vf186Mix(line,'#C23C4B',.30),warning:'#9A5A00',warningSoft:vf186Mix(card,'#9A5A00',.09),radius:Math.max(10,Number(d.borderRadius||16))+'px'};
+  for(const [k,v] of Object.entries(vars))vf212SetVar(k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),v);
+  vf212EnsureElegantSystemStyle();
+};
+vf212EnsureElegantSystemStyle();
+
+function vf212DesignCardHtml(x,d){
+  const active=String(d.adminDesign?.id)===String(x.id);
+  return `<div class="vf183-design-card" style="--vf183-accent:${x.accent};--vf183-card:${x.card}"><b>${vf152Esc(x.name)}</b><div class="small">${x.scope==='master'?'Master':x.scope==='subadmin'?'Subadministradores':'Master y subadministradores'} · ${x.builtIn?'Plantilla incluida':'Personalizada'}</div><div class="vf183-design-swatch"><i style="background:${x.side}"></i><i style="background:${x.main}"></i><i style="background:${x.card}"></i><i style="background:${x.accent}"></i><i style="background:${x.accent2}"></i></div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn smallbtn" onclick="vf183AssignDesignMaster('${vf152Esc(x.id)}')">Usar en Master</button><button class="btn smallbtn ghost" onclick="state.vf183DesignEditId='${vf152Esc(x.id)}';render()">Editar</button>${!x.builtIn?`<button class="btn smallbtn danger" onclick="vf183DeleteDesign('${vf152Esc(x.id)}')">Eliminar</button>`:''}</div>${active?'<div class="vf212-active-design"><b>✓ Diseño activo en esta sesión</b></div>':''}</div>`
+}
+vf183DesignManagerHtml=function(d){
+  if(!isSuperAdmin())return '<div class="card">Solo el Master puede administrar y asignar diseños.</div>';
+  const list=vf183DesignList();const elegant=list.filter(x=>String(x.id||'').startsWith('sistema-')).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));const classic=list.filter(x=>!String(x.id||'').startsWith('sistema-'));
+  const editId=state.vf183DesignEditId||'';const edit=vf183DesignById(editId)||{id:'',name:'Nueva plantilla',scope:'subadmin',accent:'#1D6FA5',accent2:'#174F7A',side:'#EFF6FB',main:'#F4F7FA',card:'#FFFFFF',soft:'#607286',text:'#172A3A',border:'#D3DFE9',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245};
+  const elegantCards=elegant.map(x=>vf212DesignCardHtml(x,d)).join('');const classicCards=classic.map(x=>vf212DesignCardHtml(x,d)).join('');
+  return `<div class="card vf212-design-intro"><h1>🎨 Colección elegante H27</h1><p>Estos diseños aplican una combinación completa y uniforme al menú, dashboard, usuarios, tablas, formularios y botones. El fondo, las tarjetas y las letras usan tonos diferentes para mantener contraste y comodidad visual.</p><b>El diseño del Administrador y el diseño del APK continúan siendo independientes.</b></div><div class="card"><h2>Nuevos diseños elegantes</h2><p class="small">Aparecen primero para que pueda encontrarlos fácilmente.</p><div class="vf183-design-grid">${elegantCards}</div></div><details class="card"><summary><b>Diseños clásicos anteriores</b></summary><div class="vf183-design-grid" style="margin-top:12px">${classicCards}</div></details><div class="card"><h2>${edit.id?'Editar plantilla':'Crear plantilla nueva'}</h2><div class="vf183-design-form"><label>Nombre<input id="vf183DesignName" class="inp" value="${vf152Esc(edit.name)}"></label><label>Disponible para<select id="vf183DesignScope" class="inp"><option value="master" ${edit.scope==='master'?'selected':''}>Master</option><option value="subadmin" ${edit.scope==='subadmin'?'selected':''}>Subadministradores</option><option value="both" ${edit.scope==='both'?'selected':''}>Ambos</option></select></label>${vf183DesignInput('Color principal','vf183DesignAccent','color',edit.accent)}${vf183DesignInput('Color secundario','vf183DesignAccent2','color',edit.accent2)}${vf183DesignInput('Barra lateral','vf183DesignSide','color',edit.side)}${vf183DesignInput('Fondo principal','vf183DesignMain','color',edit.main)}${vf183DesignInput('Tarjetas','vf183DesignCard','color',edit.card)}${vf183DesignInput('Texto','vf183DesignText','color',edit.text)}${vf183DesignInput('Texto suave','vf183DesignSoft','color',edit.soft)}${vf183DesignInput('Bordes','vf183DesignBorder','color',edit.border)}${vf183DesignInput('Texto de botones','vf183DesignButtonText','color',edit.buttonText)}${vf183DesignInput('Radio de bordes','vf183DesignRadius','number',edit.borderRadius,'min="4" max="36"')}${vf183DesignInput('Radio de botones','vf183DesignButtonRadius','number',edit.buttonRadius,'min="2" max="30"')}${vf183DesignInput('Escala %','vf183DesignScale','number',edit.uiScale,'min="80" max="125"')}${vf183DesignInput('Ancho menú','vf183DesignNavWidth','number',edit.navWidth,'min="205" max="330"')}<label>Texto del logo<input id="vf183DesignLogoText" class="inp" value="${vf152Esc(edit.logoText||'LIZLOTTERY')}"></label><label class="vf183-source-wide">URL del logo o data:image<input id="vf183DesignLogoUrl" class="inp" value="${vf152Esc(edit.logoUrl||'')}" placeholder="https://.../logo.png"></label><label class="vf183-source-wide">Imagen de fondo<input id="vf183DesignBackground" class="inp" value="${vf152Esc(edit.backgroundImage||'')}" placeholder="https://.../fondo.jpg"></label></div><div class="row" style="margin-top:12px"><button class="btn" onclick="vf183SaveDesign('${vf152Esc(edit.id||'')}')">${edit.id?'Guardar cambios':'Crear diseño'}</button><button class="btn ghost" onclick="state.vf183DesignEditId='';render()">Nueva plantilla</button></div></div>`;
+};
+const vf212BaseAfterContentRender=vf157AfterContentRender;
+vf157AfterContentRender=function(pos){vf212BaseAfterContentRender(pos);setTimeout(()=>{applyRoleInterfaceTheme();vf212EnsureElegantSystemStyle()},20)};
+// ==================== FIN LIZLOTTERY H27 ====================

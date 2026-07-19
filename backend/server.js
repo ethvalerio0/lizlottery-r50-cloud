@@ -17,7 +17,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H11_REGEX_UUID_IMPRESION_CORREGIDO
 // LIZLOTTERY_R50_H12_HORARIOS_SYNC_2S_LOGIN_FLEXIBLE
 // LIZLOTTERY_R50_H13_RECONEXION_UI_VISIBLE_ANGUILLA_UNICA
-// LIZLOTTERY_R50_H26_DISENOS_INTEGRADOS_CONTRASTE_POS_RECUPERADO
+// LIZLOTTERY_R50_H27_REDISENO_ELEGANTE_COLORES_ARMONICOS
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -32,8 +32,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.211';
-const BUILD_ID = 'LIZLOTTERY-R50-H26-DISENOS-INTEGRADOS-CONTRASTE-POS-RECUPERADO';
+const BUILD_VERSION = '1.0.212';
+const BUILD_ID = 'LIZLOTTERY-R50-H27-REDISENO-ELEGANTE-COLORES-ARMONICOS';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3536,7 +3536,7 @@ const ADMIN_SERVICE_DEFS=[
   {key:'remote_block',perm:'apk:remote-block',label:'Bloqueo remoto APK',group:'Permisos extra',tab:null},
 ];
 
-const ADMIN_DESIGN_TEMPLATE_VERSION=1;
+const ADMIN_DESIGN_TEMPLATE_VERSION=2;
 const DEFAULT_ADMIN_DESIGN_TEMPLATES=[
   {id:'master-noche',name:'Master Noche Azul',scope:'master',builtIn:true,accent:'#38bdf8',accent2:'#2563eb',side:'#071426',main:'#07111f',card:'#101d34',soft:'#dbeafe',text:'#eef6ff',border:'#28415f',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245},
   {id:'master-claro',name:'Master Ejecutivo Claro',scope:'master',builtIn:true,accent:'#2563eb',accent2:'#1d4ed8',side:'#eaf1ff',main:'#f5f8ff',card:'#ffffff',soft:'#0f172a',text:'#0f172a',border:'#bfdbfe',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245},
@@ -3546,13 +3546,14 @@ const DEFAULT_ADMIN_DESIGN_TEMPLATES=[
   {id:'sub-petroleo',name:'Subadministrador Azul Petróleo',scope:'subadmin',builtIn:true,accent:'#06b6d4',accent2:'#0e7490',side:'#06242c',main:'#041a20',card:'#0b303a',soft:'#cffafe',text:'#ecfeff',border:'#0e7490',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:238},
   {id:'sub-grafito',name:'Subadministrador Grafito',scope:'subadmin',builtIn:true,accent:'#94a3b8',accent2:'#475569',side:'#10141c',main:'#0b0f16',card:'#18202d',soft:'#e2e8f0',text:'#f8fafc',border:'#475569',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:10,buttonRadius:8,uiScale:100,navWidth:238}
 
-  ,{id:'sistema-azul-cielo',name:'Claro · Azul Cielo',scope:'both',builtIn:true,accent:'#2475A8',accent2:'#185E8C',side:'#DCEEFF',main:'#F4FAFF',card:'#FFFFFF',soft:'#4E6D82',text:'#17324A',border:'#B7D5E8',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-verde-menta',name:'Claro · Verde Menta',scope:'both',builtIn:true,accent:'#226F54',accent2:'#1F6B51',side:'#DDF4EA',main:'#F2FBF7',card:'#FFFFFF',soft:'#52766B',text:'#173B32',border:'#B8DCCF',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-lavanda',name:'Claro · Lavanda',scope:'both',builtIn:true,accent:'#7760B1',accent2:'#5A458F',side:'#EAE4F8',main:'#F8F5FC',card:'#FFFFFF',soft:'#716585',text:'#372C4E',border:'#D4C9E8',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-arena-crema',name:'Claro · Arena Crema',scope:'both',builtIn:true,accent:'#94602F',accent2:'#805024',side:'#F3E8D4',main:'#FCF8F1',card:'#FFFFFF',soft:'#786652',text:'#493827',border:'#DFCBAE',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-turquesa',name:'Claro · Turquesa Suave',scope:'both',builtIn:true,accent:'#207777',accent2:'#1A6767',side:'#D9F1EF',main:'#F1FAF9',card:'#FFFFFF',soft:'#56777A',text:'#173D40',border:'#B4D9D6',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-rosa-perla',name:'Claro · Rosa Perla',scope:'both',builtIn:true,accent:'#A44F6D',accent2:'#8E405E',side:'#F5E1E8',main:'#FFF7FA',card:'#FFFFFF',soft:'#7A6370',text:'#4B2D39',border:'#E4C3CF',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-blanco-contraste',name:'Claro · Blanco con Contraste',scope:'both',builtIn:true,accent:'#3D728C',accent2:'#28566C',side:'#E7EDF2',main:'#F4F6F8',card:'#FFFFFF',soft:'#5B6D79',text:'#243642',border:'#CBD5DC',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245}
+  ,{id:'sistema-azul-cielo',name:'Elegante · Azul Ejecutivo',scope:'both',builtIn:true,accent:'#1D6FA5',accent2:'#174F7A',side:'#EFF6FB',main:'#F4F7FA',card:'#FFFFFF',soft:'#607286',text:'#172A3A',border:'#D3DFE9',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
+  ,{id:'sistema-verde-menta',name:'Elegante · Menta Premium',scope:'both',builtIn:true,accent:'#1F7A5A',accent2:'#145C44',side:'#EDF7F2',main:'#F5F8F6',card:'#FFFFFF',soft:'#5F756B',text:'#19372C',border:'#D3E4DB',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
+  ,{id:'sistema-lavanda',name:'Elegante · Lavanda Suave',scope:'both',builtIn:true,accent:'#6C5BB8',accent2:'#4E3E91',side:'#F1EEF9',main:'#F7F6FA',card:'#FFFFFF',soft:'#716B80',text:'#312B42',border:'#DDD7EC',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
+  ,{id:'sistema-arena-crema',name:'Elegante · Arena Natural',scope:'both',builtIn:true,accent:'#9A5B2A',accent2:'#73411D',side:'#F5F0E8',main:'#FAF8F4',card:'#FFFFFF',soft:'#74685B',text:'#3C332C',border:'#E4D9CA',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
+  ,{id:'sistema-turquesa',name:'Elegante · Turquesa Profesional',scope:'both',builtIn:true,accent:'#157A78',accent2:'#0F5A59',side:'#EAF6F5',main:'#F3F8F8',card:'#FFFFFF',soft:'#5C7475',text:'#183536',border:'#D1E5E3',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
+  ,{id:'sistema-rosa-perla',name:'Elegante · Rosa Perla',scope:'both',builtIn:true,accent:'#A23F68',accent2:'#782D4D',side:'#F8EEF2',main:'#FBF8FA',card:'#FFFFFF',soft:'#78656E',text:'#402D36',border:'#E8D6DE',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
+  ,{id:'sistema-blanco-contraste',name:'Elegante · Blanco Perla',scope:'both',builtIn:true,accent:'#2E637A',accent2:'#1E485A',side:'#F6F8FA',main:'#F2F5F7',card:'#FFFFFF',soft:'#60717D',text:'#1F303B',border:'#D8E0E6',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:15,buttonRadius:10,uiScale:100,navWidth:245}
+  ,{id:'sistema-gris-moderno',name:'Elegante · Gris Moderno',scope:'both',builtIn:true,accent:'#475569',accent2:'#273444',side:'#EEF1F4',main:'#F5F6F8',card:'#FFFFFF',soft:'#66717C',text:'#202A34',border:'#D6DCE2',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245}
 ];
 const LEGACY_ADMIN_THEME_DESIGN={violeta:'sub-violeta',esmeralda:'sub-esmeralda',naranja:'sub-naranja',petroleo:'sub-petroleo',master:'master-noche'};
 function adminDesignText(value,max=200){return String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max)}
@@ -3578,7 +3579,7 @@ function ensureAdminDesignSettings(db){
   const incoming=Array.isArray(db.settings.adminDesignTemplates)?db.settings.adminDesignTemplates:[];
   const byId=new Map();
   for(const def of DEFAULT_ADMIN_DESIGN_TEMPLATES) byId.set(def.id,normalizeAdminDesignTemplate(def,def));
-  for(const raw of incoming){const fallback=byId.get(String(raw?.id||''))||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES[2];const item=normalizeAdminDesignTemplate(raw,fallback);if(item.id)byId.set(item.id,item)}
+  for(const raw of incoming){const id=String(raw?.id||'');const builtIn=DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id===id);const fallback=byId.get(id)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES[2];const source=builtIn&&Number(raw?.version||0)<ADMIN_DESIGN_TEMPLATE_VERSION?{...raw,...builtIn,id:builtIn.id,builtIn:true,createdAt:raw?.createdAt||builtIn.createdAt||null,createdBy:raw?.createdBy||builtIn.createdBy||''}:raw;const item=normalizeAdminDesignTemplate(source,fallback);if(item.id)byId.set(item.id,item)}
   db.settings.adminDesignTemplates=[...byId.values()];
   const masterId=String(db.settings.masterAdminDesignId||'master-noche');
   db.settings.masterAdminDesignId=db.settings.adminDesignTemplates.some(x=>x.id===masterId)?masterId:'master-noche';
