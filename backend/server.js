@@ -14,6 +14,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H5_JUGADAS_UNICAS_SUMA_MONTOS_MULTILOTERIA
 // LIZLOTTERY_R50_H8_SUBADMIN_ESPACIO_INDEPENDIENTE
 // LIZLOTTERY_R50_H9_CONEXION_SILENCIOSA_ANTIFRAUDE
+// LIZLOTTERY_R50_H11_REGEX_UUID_IMPRESION_CORREGIDO
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -27,8 +28,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.200';
-const BUILD_ID = 'LIZLOTTERY-R50-H10-UUID-COMPATIBILIDAD-IMPRESION';
+const BUILD_VERSION = '1.0.201';
+const BUILD_ID = 'LIZLOTTERY-R50-H11-REGEX-UUID-IMPRESION-CORREGIDO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2206,13 +2207,14 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H9 = `<script id="vf199-network-antifraud-ru
 (function(){
   'use strict';
   if(window.__vf199NetworkAntiFraud)return;window.__vf199NetworkAntiFraud=true;
-  var lossTimer=0,paused=false,pending={};
-  try{pending=JSON.parse(sessionStorage.getItem('vf199_pending_tx')||'{}')||{};}catch(e){pending={};}
-  function save(){try{sessionStorage.setItem('vf199_pending_tx',JSON.stringify(pending));}catch(e){}}
+  var lossTimer=0,paused=false,pending={},txStore=null;
+  try{txStore=window.localStorage||window.sessionStorage;}catch(e){txStore=null;}
+  try{pending=txStore?JSON.parse(txStore.getItem('vf201_pending_tx')||'{}')||{}:{};}catch(e){pending={};}
+  function save(){try{if(txStore)txStore.setItem('vf201_pending_tx',JSON.stringify(pending));}catch(e){}}
   function uuid(){if(window.crypto&&typeof crypto.randomUUID==='function')return crypto.randomUUID();var a=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256);a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;return Array.from(a).map(function(v,i){return (i===4||i===6||i===8||i===10?'-':'')+v.toString(16).padStart(2,'0');}).join('');}
   function stable(v){if(v===null||v===undefined)return null;if(Array.isArray(v))return v.map(stable);if(typeof v==='object'){var o={};Object.keys(v).sort().forEach(function(k){if(['client_tx_id','clientTxId','clientSaleId','createdAt','clientTime','deviceTime','timestamp','retryCount'].indexOf(k)<0)o[k]=stable(v[k]);});return o;}return v;}
   function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
-  function ticketPath(url){try{return /^\/api\/(?:v1\/)?tickets$/.test(new URL(String(url),location.href).pathname);}catch(e){return false;}}
+  function ticketPath(url){try{var pathname=new URL(String(url),location.href).pathname;return pathname==='/api/tickets'||pathname==='/api/v1/tickets';}catch(e){return false;}}
   function validUuid(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'').trim());}
   function prepare(body){var obj=typeof body==='string'?JSON.parse(body||'{}'):Object.assign({},body||{});var key=hash(JSON.stringify(stable(obj)));var candidates=[obj.client_tx_id,obj.clientTxId,obj.clientSaleId,pending[key]];var id='';for(var i=0;i<candidates.length;i++){if(validUuid(candidates[i])){id=String(candidates[i]).trim().toLowerCase();break;}}if(!id){id=uuid();pending[key]=id;save();}obj.client_tx_id=id;obj.clientTxId=id;obj.clientSaleId=id;return {body:JSON.stringify(obj),key:key,id:id};}
   function settle(prepared,response){if(!prepared)return;try{var status=Number(response&&response.status||0);if((status>=200&&status<300)||(status>=400&&status<500&&status!==425)){delete pending[prepared.key];save();}}catch(e){}}
