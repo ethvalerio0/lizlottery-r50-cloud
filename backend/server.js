@@ -31,8 +31,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.206';
-const BUILD_ID = 'LIZLOTTERY-R50-SADMIN-WEB-MOVIL-INDEPENDIENTE-V1';
+const BUILD_VERSION = '1.0.207';
+const BUILD_ID = 'LIZLOTTERY-R50-SADMIN-MENU-USUARIOS-COMPACTO-V2';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2447,6 +2447,44 @@ body.vf-sadmin-mobile .vf-sadmin-login .inp{margin-top:11px!important;scroll-mar
 body.vf-sadmin-mobile .vf-sadmin-login .btn{width:100%!important;margin-top:12px!important}
 body.vf-sadmin-mobile .vf-sadmin-login-note{color:var(--sadmin-muted);font-size:13px;line-height:1.5}
 body.vf-sadmin-mobile .vf-sadmin-access-badge{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:rgba(79,70,229,.18);border:1px solid rgba(129,140,248,.42);font-size:11px;font-weight:800;letter-spacing:.35px;color:#c7d2fe;margin:10px 0 4px}
+
+/* SADMIN V2: menu legible y navegación móvil estable */
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav{display:block!important;overflow-y:auto!important;overflow-x:hidden!important;padding:12px 10px 18px!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav-section{display:grid!important;gap:4px!important;margin:0 0 14px!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav-section>span{display:block!important;padding:0 9px 5px!important;font-size:9px!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button{display:flex!important;width:100%!important;min-width:0!important;justify-content:flex-start!important;padding:10px 11px!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav .vf159-nav-label{display:inline!important;visibility:visible!important;opacity:1!important;white-space:normal!important;font-size:13px!important;line-height:1.2!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav .vf159-nav-icon{display:inline-grid!important;place-items:center!important;flex:0 0 24px!important}
+
+/* Bancas: controles de licencia, estado y eliminación más compactos */
+body.vf-sadmin-mobile .main.tab-bancas .vf155-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;min-width:188px!important}
+body.vf-sadmin-mobile .main.tab-bancas .vf155-actions .btn{min-height:30px!important;padding:5px 7px!important;border-radius:8px!important;font-size:11px!important;line-height:1.15!important;margin:0!important}
+body.vf-sadmin-mobile .main.tab-bancas .vf155-actions .vf155-delete-complete{grid-column:1/-1!important}
+body.vf-sadmin-mobile .main.tab-bancas table.table th,body.vf-sadmin-mobile .main.tab-bancas table.table td{padding:7px 6px!important;font-size:12px!important}
+
+/* Usuarios registrados: tarjetas completas sin desplazamiento lateral */
+body.vf-sadmin-mobile .vf-sadmin-users-card{overflow:visible!important}
+body.vf-sadmin-mobile .vf-sadmin-users-help{margin:-4px 0 12px!important;color:var(--sadmin-muted)!important}
+body.vf-sadmin-mobile .vf-sadmin-users-list{width:100%!important;overflow:visible!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table,body.vf-sadmin-mobile .vf-sadmin-users-table tbody{display:block!important;width:100%!important;overflow:visible!important;white-space:normal!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:first-child{display:none!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child){display:block!important;width:100%!important;margin:0 0 12px!important;padding:10px!important;border:1px solid var(--sadmin-line)!important;border-radius:14px!important;background:rgba(7,17,31,.5)!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td{display:block!important;width:100%!important;min-width:0!important;padding:9px 0!important;border:0!important;border-bottom:1px solid rgba(159,179,200,.16)!important;border-radius:0!important;background:transparent!important;white-space:normal!important;overflow-wrap:anywhere!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:last-child{border-bottom:0!important;padding-bottom:0!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:before{display:block!important;margin-bottom:5px!important;color:#7dd3fc!important;font-size:10px!important;font-weight:900!important;letter-spacing:.55px!important;text-transform:uppercase!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(1):before{content:'Banca'}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(2):before{content:'Usuario'}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(3):before{content:'Estado'}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(4):before{content:'Permisos y configuración'}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(5):before{content:'Acceso y sesión'}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:nth-child(6):before{content:'Acciones'}
+body.vf-sadmin-mobile .vf-sadmin-users-table .permGroups{max-width:100%!important;overflow:visible!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table .permGroups .card{padding:10px!important;margin:7px 0!important;border-radius:12px!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table .permGroups [style*="grid-template-columns"]{display:grid!important;grid-template-columns:1fr!important;gap:6px!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table .permGroups label{display:flex!important;align-items:flex-start!important;gap:7px!important;white-space:normal!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table .permGroups input[type="checkbox"]{flex:0 0 auto!important;margin-top:2px!important}
+body.vf-sadmin-mobile .vf-sadmin-users-table>tbody>tr:not(:first-child)>td:last-child .btn{display:inline-flex!important;width:auto!important;min-height:32px!important;padding:6px 8px!important;margin:3px 3px 3px 0!important;font-size:11px!important;border-radius:8px!important}
+
 @media(max-width:420px){body.vf-sadmin-mobile .grid{grid-template-columns:1fr!important}body.vf-sadmin-mobile #vf184ModuleTitle{max-width:46vw!important}}
 @media(min-width:901px){body.vf-sadmin-mobile .side.vf184-sidebar{transform:none!important;position:fixed!important}body.vf-sadmin-mobile .vf184-workspace{padding-left:280px!important}body.vf-sadmin-mobile .vf-sadmin-backdrop{display:none!important}}
 </style>`;
@@ -2471,6 +2509,12 @@ const SADMIN_MOBILE_RUNTIME = `<script id="vf-sadmin-runtime">
       var nav=ev.target&&ev.target.closest?ev.target.closest('.vf184-nav button,.vf184-logout-btn'):null;
       if(nav)closeMenu();
     },true);
+    document.addEventListener('pointerup',function(ev){
+      var nav=ev.target&&ev.target.closest?ev.target.closest('.vf184-nav button'):null;
+      if(nav)setTimeout(closeMenu,0);
+    },true);
+    window.addEventListener('hashchange',closeMenu);
+    window.addEventListener('popstate',closeMenu);
     document.addEventListener('focusin',function(ev){
       var field=ev.target;
       if(field&&/^(INPUT|SELECT|TEXTAREA)$/.test(field.tagName)){

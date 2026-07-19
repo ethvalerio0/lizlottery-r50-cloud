@@ -3,7 +3,7 @@
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
-const ADMIN_BUILD_VERSION='1.0.206-sadmin-web-movil-v1';
+const ADMIN_BUILD_VERSION='1.0.207-sadmin-web-movil-v2';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
@@ -523,7 +523,7 @@ async function login(){
   // Login del panel: siempre se identifica como WEB para no caer en validaciones de APK/dispositivo.
   const previousToken=token;
   token='';
-  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:VF_SADMIN_MODE?'sadmin-web':'web',apkVersion:VF_SADMIN_MODE?'WEB-SADMIN-1.0.206':'WEB-ADMIN-1.0.130'})});
+  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:VF_SADMIN_MODE?'sadmin-web':'web',apkVersion:VF_SADMIN_MODE?'WEB-SADMIN-1.0.207':'WEB-ADMIN-1.0.130'})});
   if(!r.ok){ token=previousToken; return alert(r.message||'No se pudo iniciar sesión'); }
   if(VF_SADMIN_MODE&&!((Number(r.user?.roleId)===3)||String(r.role?.code||'').toLowerCase()==='subadmin')){
     token=previousToken;
@@ -1236,6 +1236,7 @@ async function refreshEquiposTab(){
 }
 let adminNavRequestId=0;
 async function go(t){
+  if(VF_SADMIN_MODE&&document.body)document.body.classList.remove('vf-sadmin-menu-open');
   const target=resolveAdminTab(t);
   state.tab=target;
   state._resetScrollOnNextRender=true;
@@ -1466,7 +1467,7 @@ if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>$
   <p id="newUserPasswordHint" class="small" style="color:#86efac"><b>PIN vendedor:</b> solamente números, mínimo 4 dígitos y sin límite de 10. Para administradores se conserva la contraseña fuerte.<br><b>Seguridad V144:</b> ninguna cuenta se crea automáticamente. Cada alta exige confirmación manual y una autorización de un solo uso del servidor.</p>
   <p class="small">Escriba el nombre de la banca arriba del usuario. Si la banca no existe, se crea automáticamente al guardar.${isSuperAdmin()?' Para Sub Administrador marque los servicios del panel que podrá usar.':''} Para activar equipos Sunmi use <b>★ Activar equipos</b>.</p>
 </div>
-<div class="card"><h2>Usuarios registrados</h2><table class="table"><tr><th>Bancas</th><th>Usuario</th><th>Estado</th><th>${isSuperAdmin()?'Permisos / Servicios':'Permisos granulares'}</th><th>Acceso / Sesión</th><th>Acciones</th></tr>${d.users.map(u=>{const branchIds=(u.branchIds&&u.branchIds.length?u.branchIds:[u.branchId]).map(Number);const mainBranchId=branchIds[0]||u.branchId||1;const mainBranch=(d.branches.find(b=>Number(b.id)===Number(mainBranchId))||{});const branchDisplay=mainBranch.name||('Banca '+mainBranchId);const sessions=(d.sessions||[]).filter(s=>Number(s.userId)===Number(u.id));const dev=(d.devices||[]).find(x=>Number(x.id)===Number(u.lastDeviceId)||x.code===u.lastDeviceCode);return `<tr${userRowHighlight(u)}><td><label class="small">Nombre banca</label><input id="userBranchName_${u.id}" class="inp" value="${branchNameEsc(branchDisplay)}" placeholder="Nombre manual de la banca" data-branch-id="${mainBranchId}"><button type="button" class="btn smallbtn" style="margin-top:4px" onclick="saveUserBranchName(${u.id})">Guardar banca</button></td><td><b>${u.name}</b><br><span class="small">${u.username}</span><br><span class="small">Rol: ${(d.roles.find(r=>Number(r.id)===Number(u.roleId))||{}).name||u.roleId}</span>${managedByLabel(u,d)}</td><td>${u.active&&!u.blocked?'Activo':'Sin acceso'}<br><span class="small">${u.blocked?'Bloqueado':'No bloqueado'}</span></td><td class="permGroups">${userPermColumnHtml(u,d)}</td><td><span class="small">Último acceso:<br><b>${u.lastLoginAt||'Sin acceso'}</b></span><br><span class="small">Dispositivo:<br><b>${u.lastDeviceCode||dev?.code||'—'}</b></span><br><button class="btn smallbtn" onclick="showUserSessions(${u.id})">Historial sesiones</button><div id="sessions_${u.id}" class="small"></div></td><td>${userActionButtons(u)}</td></tr>`}).join('')}</table></div>`);
+<div class="card vf-sadmin-users-card"><h2>Usuarios registrados</h2><p class="small vf-sadmin-users-help">Vista móvil simplificada: cada usuario aparece como una tarjeta completa, sin desplazamiento lateral.</p><div class="vf-sadmin-users-list"><table class="table vf-sadmin-users-table"><tr><th>Bancas</th><th>Usuario</th><th>Estado</th><th>${isSuperAdmin()?'Permisos / Servicios':'Permisos granulares'}</th><th>Acceso / Sesión</th><th>Acciones</th></tr>${d.users.map(u=>{const branchIds=(u.branchIds&&u.branchIds.length?u.branchIds:[u.branchId]).map(Number);const mainBranchId=branchIds[0]||u.branchId||1;const mainBranch=(d.branches.find(b=>Number(b.id)===Number(mainBranchId))||{});const branchDisplay=mainBranch.name||('Banca '+mainBranchId);const sessions=(d.sessions||[]).filter(s=>Number(s.userId)===Number(u.id));const dev=(d.devices||[]).find(x=>Number(x.id)===Number(u.lastDeviceId)||x.code===u.lastDeviceCode);return `<tr${userRowHighlight(u)}><td><label class="small">Nombre banca</label><input id="userBranchName_${u.id}" class="inp" value="${branchNameEsc(branchDisplay)}" placeholder="Nombre manual de la banca" data-branch-id="${mainBranchId}"><button type="button" class="btn smallbtn" style="margin-top:4px" onclick="saveUserBranchName(${u.id})">Guardar banca</button></td><td><b>${u.name}</b><br><span class="small">${u.username}</span><br><span class="small">Rol: ${(d.roles.find(r=>Number(r.id)===Number(u.roleId))||{}).name||u.roleId}</span>${managedByLabel(u,d)}</td><td>${u.active&&!u.blocked?'Activo':'Sin acceso'}<br><span class="small">${u.blocked?'Bloqueado':'No bloqueado'}</span></td><td class="permGroups">${userPermColumnHtml(u,d)}</td><td><span class="small">Último acceso:<br><b>${u.lastLoginAt||'Sin acceso'}</b></span><br><span class="small">Dispositivo:<br><b>${u.lastDeviceCode||dev?.code||'—'}</b></span><br><button class="btn smallbtn" onclick="showUserSessions(${u.id})">Historial sesiones</button><div id="sessions_${u.id}" class="small"></div></td><td>${userActionButtons(u)}</td></tr>`}).join('')}</table></div></div>`);
 if(state.tab==='lotuser'){
   const lots=d.allLotteries||d.lotteries||[];
   const vendors=(d.users||[]).filter(u=>u.active!==false&&Number(u.roleId)===2);
