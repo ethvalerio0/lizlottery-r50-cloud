@@ -31,8 +31,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.207';
-const BUILD_ID = 'LIZLOTTERY-R50-SADMIN-MENU-USUARIOS-COMPACTO-V2';
+const BUILD_VERSION = '1.0.208';
+const BUILD_ID = 'LIZLOTTERY-R50-H23-RENDIMIENTO-ADAPTATIVO-TEMAS-CLAROS';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2298,6 +2298,7 @@ const POS_H14_SCHEDULE_LOGIN_RUNTIME = `<script id="vf204-schedule-login-runtime
   'use strict';
   if(window.__vf204ScheduleLoginRuntime)return;window.__vf204ScheduleLoginRuntime=true;
   var lotteries=[],pollTimer=0,patchTimer=0;
+  function lowResource(){return /LizLotteryPerformance\/low/i.test(String(navigator.userAgent||''));}
   function norm(value){var text=String(value==null?'':value);return text.normalize?text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim():text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
   function timeFrom(value){var text=norm(value),m=text.match(/\b(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b/);if(!m)return '';var h=Number(m[1]),min=Number(m[2]||0),suffix=m[3];if(suffix==='pm'&&h<12)h+=12;if(suffix==='am'&&h===12)h=0;if(h>23)return '';return String(h).padStart(2,'0')+':'+String(min).padStart(2,'0');}
   function lotteryKey(lottery){var code=String(lottery&&lottery.shortCode||'').trim().toUpperCase(),m=code.match(/^ANG(\d{2})$/);if(m)return 'anguilla:'+m[1]+':00';var name=norm(lottery&&lottery.name||'');if(/\banguill?a\b/.test(name)){var t=timeFrom(name)||String(lottery&&lottery.closeTime||'').slice(0,5);return 'anguilla:'+(t||name);}return code?'code:'+code:'name:'+name;}
@@ -2328,8 +2329,160 @@ const POS_H14_SCHEDULE_LOGIN_RUNTIME = `<script id="vf204-schedule-login-runtime
   style();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){style();dedupeLoginForms();refreshLotteries();patch();},{once:true});else{dedupeLoginForms();refreshLotteries();patch();}
   if(typeof MutationObserver==='function'){new MutationObserver(function(){dedupeLoginForms();patch();}).observe(document.documentElement,{childList:true,subtree:true});}
-  pollTimer=setInterval(refreshLotteries,2000);
+  pollTimer=setInterval(refreshLotteries,lowResource()?5000:2000);
   window.addEventListener('lizlottery:server-restored',refreshLotteries);
+})();
+</script>`;
+
+
+const POS_H23_PERFORMANCE_THEMES_RUNTIME = `<script id="vf208-performance-themes-runtime">
+(function(){
+  'use strict';
+  if(window.__vf208PerformanceThemes)return;
+  window.__vf208PerformanceThemes=true;
+
+  var ua=String(navigator.userAgent||'');
+  var low=/LizLotteryPerformance\/low/i.test(ua);
+  var isAndroid=/LizLotteryAndroid\//i.test(ua);
+  var store=null;
+  try{store=window.localStorage||window.sessionStorage;}catch(e){store=null;}
+
+  var themes={
+    classic:{label:'Clásico H22',bg:'#f8fafc',panel:'#ffffff',card:'#ffffff',text:'#0f172a',muted:'#64748b',line:'#cbd5e1',primary:'#1d4ed8',primary2:'#2563eb',accent:'#dc2626'},
+    sky:{label:'Azul cielo',bg:'#eff8ff',panel:'#f8fcff',card:'#ffffff',text:'#16324f',muted:'#5c7690',line:'#b9d9f3',primary:'#2580c3',primary2:'#55a8df',accent:'#e76f51'},
+    mint:{label:'Verde menta',bg:'#eefbf5',panel:'#f8fffc',card:'#ffffff',text:'#14372b',muted:'#5c7b70',line:'#b9dfd0',primary:'#24896a',primary2:'#55b997',accent:'#dc6b57'},
+    lavender:{label:'Lavanda clara',bg:'#f7f3ff',panel:'#fcfaff',card:'#ffffff',text:'#312650',muted:'#756b8f',line:'#d8cdef',primary:'#7356b6',primary2:'#9b82d0',accent:'#d85f7a'},
+    sand:{label:'Arena crema',bg:'#fff8ec',panel:'#fffdf8',card:'#ffffff',text:'#443421',muted:'#88755d',line:'#ead8bd',primary:'#a56b2f',primary2:'#c9975d',accent:'#c95e52'},
+    turquoise:{label:'Turquesa suave',bg:'#edfafa',panel:'#f8ffff',card:'#ffffff',text:'#173d40',muted:'#5b7f82',line:'#b8dddd',primary:'#248b91',primary2:'#55b7bd',accent:'#d76d54'},
+    rose:{label:'Rosa perla',bg:'#fff3f6',panel:'#fff9fb',card:'#ffffff',text:'#4b2632',muted:'#8c6874',line:'#efcbd5',primary:'#b84f73',primary2:'#d57b98',accent:'#336fa5'},
+    pearl:{label:'Blanco minimalista',bg:'#f5f7f9',panel:'#ffffff',card:'#ffffff',text:'#17202a',muted:'#697580',line:'#d8dee4',primary:'#466579',primary2:'#6f8b9b',accent:'#bb5a4a'}
+  };
+
+  function savedTheme(){
+    var name='classic';
+    try{name=store&&store.getItem('vf208_theme')||'classic';}catch(e){}
+    return themes[name]?name:'classic';
+  }
+
+  function css(){
+    if(document.getElementById('vf208-performance-theme-css'))return;
+    var st=document.createElement('style');
+    st.id='vf208-performance-theme-css';
+    st.textContent=
+      ':root{--vf208-bg:#f8fafc;--vf208-panel:#fff;--vf208-card:#fff;--vf208-text:#0f172a;--vf208-muted:#64748b;--vf208-line:#cbd5e1;--vf208-primary:#1d4ed8;--vf208-primary2:#2563eb;--vf208-accent:#dc2626}'+
+      'html[data-vf208-theme]:not([data-vf208-theme="classic"]) body{background:var(--vf208-bg)!important;color:var(--vf208-text)!important}'+
+      'html[data-vf208-theme]:not([data-vf208-theme="classic"]) :is(main,section,article,.panel,.card,.modal-content,.ticket-preview,.lottery-card,.content-card){border-color:var(--vf208-line)!important}'+
+      'html[data-vf208-theme]:not([data-vf208-theme="classic"]) :is(.panel,.card,.modal-content,.ticket-preview,.content-card){background:var(--vf208-card)!important;color:var(--vf208-text)!important}'+
+      'html[data-vf208-theme]:not([data-vf208-theme="classic"]) :is(input,select,textarea){background:#fff!important;color:var(--vf208-text)!important;border-color:var(--vf208-line)!important}'+
+      'html[data-vf208-theme]:not([data-vf208-theme="classic"]) :is(button,.btn,[role="button"]):not(.danger):not(.btn-danger):not([class*="red"]){border-color:var(--vf208-primary)!important}'+
+      'html[data-vf208-low="1"] *,html[data-vf208-low="1"] *::before,html[data-vf208-low="1"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important}'+
+      'html[data-vf208-low="1"] :is(.card,.panel,.modal,.modal-content,.lottery-card,.ticket-preview){box-shadow:none!important;filter:none!important}'+
+      '#vf208-theme-button{position:fixed;right:8px;top:62px;z-index:2147482000;width:38px;height:38px;border:1px solid rgba(15,23,42,.15);border-radius:12px;background:#fff;color:#334155;box-shadow:0 3px 10px rgba(15,23,42,.15);font:700 17px system-ui;display:flex;align-items:center;justify-content:center}'+
+      '#vf208-theme-panel{position:fixed;right:8px;top:106px;z-index:2147482001;width:min(250px,88vw);padding:10px;border:1px solid #dbe3ea;border-radius:14px;background:#fff;box-shadow:0 12px 30px rgba(15,23,42,.22);display:none;font:600 12px system-ui;color:#26384a}'+
+      '#vf208-theme-panel.vf-open{display:block}#vf208-theme-panel strong{display:block;margin:0 0 8px;font-size:13px}'+
+      '#vf208-theme-panel .vf208-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}'+
+      '#vf208-theme-panel button{min-height:38px;padding:6px 8px;border:1px solid #d8e0e7;border-radius:10px;background:#f8fafc;color:#26384a;text-align:left;font:700 11px system-ui}'+
+      '#vf208-theme-panel button[aria-pressed="true"]{outline:2px solid var(--vf208-primary);background:#eef6ff}'+
+      '#vf208-performance-badge{position:fixed;right:8px;top:8px;z-index:2147481999;padding:5px 8px;border-radius:999px;background:rgba(15,118,110,.92);color:#fff;font:800 10px system-ui;display:none}'+
+      'html[data-vf208-low="1"] #vf208-performance-badge{display:block}';
+    (document.head||document.documentElement).appendChild(st);
+  }
+
+  function applyTheme(name){
+    var t=themes[name]||themes.classic;
+    var root=document.documentElement;
+    root.setAttribute('data-vf208-theme',name);
+    var s=root.style;
+    s.setProperty('--vf208-bg',t.bg);
+    s.setProperty('--vf208-panel',t.panel);
+    s.setProperty('--vf208-card',t.card);
+    s.setProperty('--vf208-text',t.text);
+    s.setProperty('--vf208-muted',t.muted);
+    s.setProperty('--vf208-line',t.line);
+    s.setProperty('--vf208-primary',t.primary);
+    s.setProperty('--vf208-primary2',t.primary2);
+    s.setProperty('--vf208-accent',t.accent);
+    try{if(store)store.setItem('vf208_theme',name);}catch(e){}
+    var buttons=document.querySelectorAll('#vf208-theme-panel [data-vf-theme]');
+    for(var i=0;i<buttons.length;i++)buttons[i].setAttribute('aria-pressed',buttons[i].getAttribute('data-vf-theme')===name?'true':'false');
+    try{window.dispatchEvent(new CustomEvent('lizlottery:theme-changed',{detail:{theme:name}}));}catch(e){}
+  }
+
+  function themeUi(){
+    if(!isAndroid||document.getElementById('vf208-theme-button'))return;
+    var button=document.createElement('button');
+    button.id='vf208-theme-button';
+    button.type='button';
+    button.setAttribute('aria-label','Cambiar diseño');
+    button.textContent='🎨';
+    var panel=document.createElement('div');
+    panel.id='vf208-theme-panel';
+    panel.innerHTML='<strong>Diseño claro</strong><div class="vf208-grid"></div>';
+    var grid=panel.querySelector('.vf208-grid');
+    Object.keys(themes).forEach(function(name){
+      var item=document.createElement('button');
+      item.type='button';
+      item.setAttribute('data-vf-theme',name);
+      item.textContent=themes[name].label;
+      item.addEventListener('click',function(){applyTheme(name);panel.classList.remove('vf-open');});
+      grid.appendChild(item);
+    });
+    button.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();panel.classList.toggle('vf-open');});
+    document.addEventListener('click',function(event){if(event.target!==button&&!panel.contains(event.target))panel.classList.remove('vf-open');});
+    (document.body||document.documentElement).appendChild(button);
+    (document.body||document.documentElement).appendChild(panel);
+    applyTheme(savedTheme());
+  }
+
+  function performance(){
+    if(!low)return;
+    document.documentElement.setAttribute('data-vf208-low','1');
+    window.__vfH23PerformanceMode='low';
+
+    var baseFetch=window.fetch&&window.fetch.bind(window);
+    var inflight={};
+    if(baseFetch){
+      window.fetch=function(input,init){
+        var url=typeof input==='string'?input:(input&&input.url)||'';
+        var options=init||{};
+        var method=String(options.method||'GET').toUpperCase();
+        if(method!=='GET'||/\/api\/health/i.test(url)||/[_?&]vf204=/.test(url))return baseFetch(input,options);
+        var key=method+':'+url;
+        if(inflight[key])return inflight[key].then(function(response){return response.clone();});
+        var promise=baseFetch(input,options).then(function(response){
+          setTimeout(function(){delete inflight[key];},250);
+          return response;
+        },function(error){delete inflight[key];throw error;});
+        inflight[key]=promise;
+        return promise.then(function(response){return response.clone();});
+      };
+    }
+
+    document.addEventListener('visibilitychange',function(){
+      try{
+        if(window.LizLotteryNetworkGuard&&typeof window.LizLotteryNetworkGuard.setPaused==='function'){
+          window.LizLotteryNetworkGuard.setPaused(document.hidden);
+        }
+      }catch(e){}
+    });
+  }
+
+  function start(){
+    css();
+    performance();
+    applyTheme(savedTheme());
+    themeUi();
+    if(low&&!document.getElementById('vf208-performance-badge')){
+      var badge=document.createElement('div');
+      badge.id='vf208-performance-badge';
+      badge.textContent='Rendimiento optimizado';
+      (document.body||document.documentElement).appendChild(badge);
+      setTimeout(function(){if(badge)badge.style.display='none';},3500);
+    }
+  }
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
 })();
 </script>`;
 
@@ -2598,7 +2751,7 @@ function publicAssetOpenedAsDocument(req,pathname){
   if(value.endsWith('.js')) return destination!=='script'&&destination!=='worker'&&destination!=='sharedworker';
   return destination!=='style';
 }
-function serveFile(res, file){
+function serveFile(req, res, file){
   if(fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
   if(!fs.existsSync(file)) return sendPublicNotFound(res);
   const ext=path.extname(file).toLowerCase();
@@ -2634,7 +2787,12 @@ function serveFile(res, file){
       const close=html.toLowerCase().lastIndexOf('</body>');
       html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
     }
-    if(!html.includes('vf205-exact-login-runtime')){
+    if(!html.includes('vf208-performance-themes-runtime')){
+      const close=html.toLowerCase().lastIndexOf('</body>');
+      html=close>=0?html.slice(0,close)+POS_H23_PERFORMANCE_THEMES_RUNTIME+'\n'+html.slice(close):html+POS_H23_PERFORMANCE_THEMES_RUNTIME;
+    }
+    const lizAndroid=/LizLotteryAndroid\//i.test(String(req&&req.headers&&req.headers['user-agent']||''));
+    if(!lizAndroid&&!html.includes('vf205-exact-login-runtime')){
       const close=html.toLowerCase().lastIndexOf('</body>');
       html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
     }
@@ -5668,16 +5826,16 @@ const coreRequestHandler=async(req,res)=>{
     if(!rel||rel.includes('..')) return sendPublicNotFound(res);
     const adminAsset=path.join(ROOT,'admin',rel);
     const rootAsset=path.join(ROOT,rel);
-    if(fs.existsSync(adminAsset)) return serveFile(res,adminAsset);
-    if(fs.existsSync(rootAsset)) return serveFile(res,rootAsset);
+    if(fs.existsSync(adminAsset)) return serveFile(req,res,adminAsset);
+    if(fs.existsSync(rootAsset)) return serveFile(req,res,rootAsset);
     return sendPublicNotFound(res);
   }
-  if(url.pathname==='/' ) return serveFile(res,path.join(ROOT,'admin','index.html'));
-  if(url.pathname==='/pos'||url.pathname==='/pos/') return serveFile(res,path.join(ROOT,'pos','index.html'));
+  if(url.pathname==='/' ) return serveFile(req,res,path.join(ROOT,'admin','index.html'));
+  if(url.pathname==='/pos'||url.pathname==='/pos/') return serveFile(req,res,path.join(ROOT,'pos','index.html'));
   if(url.pathname==='/favicon.ico'){res.writeHead(204);return res.end();}
-  if(url.pathname.startsWith('/admin/')) return serveFile(res,path.join(ROOT,url.pathname));
-  if(url.pathname.startsWith('/pos/')) return serveFile(res,path.join(ROOT,url.pathname));
-  if(url.pathname.startsWith('/shared/')) return serveFile(res,path.join(ROOT,url.pathname));
+  if(url.pathname.startsWith('/admin/')) return serveFile(req,res,path.join(ROOT,url.pathname));
+  if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
+  if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
   if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
