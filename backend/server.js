@@ -12,6 +12,8 @@ const http = require('http');
 // LIZLOTTERY_R50_H3_HORARIOS_RESULTADOS_TIEMPO_REAL
 // LIZLOTTERY_R50_H4_PERSISTENCIA_DISPOSITIVOS_PIN_SERVIDOR_BLOQUEADO
 // LIZLOTTERY_R50_H5_JUGADAS_UNICAS_SUMA_MONTOS_MULTILOTERIA
+// LIZLOTTERY_R50_H8_SUBADMIN_ESPACIO_INDEPENDIENTE
+// LIZLOTTERY_R50_H9_CONEXION_SILENCIOSA_ANTIFRAUDE
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -25,8 +27,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.197';
-const BUILD_ID = 'LIZLOTTERY-R50-H7-PREVIA-UNICA-MULTILOTERIA';
+const BUILD_VERSION = '1.0.199';
+const BUILD_ID = 'LIZLOTTERY-R50-H9-SUBADMIN-ANTIFRAUDE-IDEMPOTENCIA';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -943,6 +945,7 @@ function ensureDb() {
     };
     console.warn('[SEGURIDAD R47] Base nueva creada. Usuario Master: admin · Contraseña inicial: '+BOOTSTRAP_ADMIN_PASSWORD);
     ensureSubAdminRole(db);
+    ensureSubAdminWorkspaceIsolation(db);
     ensureAdminDesignSettings(db);
     ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
@@ -974,7 +977,7 @@ function ensureDb() {
     });
     db.sessions ||= [];
     migrateStoredSessions(db);
-    db.users = (db.users||[]).map(u=>{const merged={blocked:false, branchId:1, branchIds:u.branchIds||[u.branchId||1], tempPassword:u.tempPassword||'', lastLoginAt:u.lastLoginAt||null, lastDeviceCode:u.lastDeviceCode||'', lastDeviceId:u.lastDeviceId||null, managedByUserId:u.managedByUserId??null, adminGrants:Array.isArray(u.adminGrants)?u.adminGrants:[], adminServiceKeys:normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId), adminTheme:normalizeSubAdminTheme(u.adminTheme), deviceLimit:normalizeSubAdminDeviceLimit(u.deviceLimit,-1), workspaceSettings:normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}), modulePermissions:normalizeModulePermissions(u.modulePermissions||{}), superPalePairs:normalizeSuperPalePairs(u.superPalePairs||[]), superPaleBlockedPairs:normalizeSuperPalePairs(u.superPaleBlockedPairs||[]), createdAt:now(), ...u}; delete merged.pin; delete merged.activationPin; merged.modulePermissions=normalizeModulePermissions(merged.modulePermissions); merged.superPalePairs=normalizeSuperPalePairs(merged.superPalePairs||[]); merged.superPaleBlockedPairs=normalizeSuperPalePairs(merged.superPaleBlockedPairs||[]); if(Number(merged.roleId)===3){ merged.adminServiceKeys=normalizeSubAdminServiceKeys(merged.adminServiceKeys,merged.adminGrants,merged.roleId); merged.adminGrants=permissionsForSubAdminServiceKeys(merged.adminServiceKeys); } return merged;});
+    db.users = (db.users||[]).map(u=>{const merged={blocked:false, branchId:1, branchIds:u.branchIds||[u.branchId||1], tempPassword:u.tempPassword||'', lastLoginAt:u.lastLoginAt||null, lastDeviceCode:u.lastDeviceCode||'', lastDeviceId:u.lastDeviceId||null, managedByUserId:u.managedByUserId??null, adminGrants:Array.isArray(u.adminGrants)?u.adminGrants:[], adminServiceKeys:normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId), adminTheme:normalizeSubAdminTheme(u.adminTheme), deviceLimit:normalizeSubAdminDeviceLimit(u.deviceLimit,-1), vendorLimit:normalizeSubAdminCountLimit(u.vendorLimit,-1), branchLimit:normalizeSubAdminCountLimit(u.branchLimit,-1), workspaceLotteryOverrides:normalizeWorkspaceLotteryOverrides(db,u.workspaceLotteryOverrides||{}), workspaceSettings:normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}), modulePermissions:normalizeModulePermissions(u.modulePermissions||{}), superPalePairs:normalizeSuperPalePairs(u.superPalePairs||[]), superPaleBlockedPairs:normalizeSuperPalePairs(u.superPaleBlockedPairs||[]), createdAt:now(), ...u}; delete merged.pin; delete merged.activationPin; merged.modulePermissions=normalizeModulePermissions(merged.modulePermissions); merged.superPalePairs=normalizeSuperPalePairs(merged.superPalePairs||[]); merged.superPaleBlockedPairs=normalizeSuperPalePairs(merged.superPaleBlockedPairs||[]); if(Number(merged.roleId)===3){ merged.adminServiceKeys=normalizeSubAdminServiceKeys(merged.adminServiceKeys,merged.adminGrants,merged.roleId); merged.adminGrants=permissionsForSubAdminServiceKeys(merged.adminServiceKeys); } return merged;});
     db.branches = (db.branches||[]).map(b=>({address:'',phone:'',canPayOtherBranches:false,licenseActive:b.licenseActive!==false,licenseExpiresAt:b.licenseExpiresAt||null,licenseKey:b.licenseKey||'',managedByUserId:b.managedByUserId??null,workspaceSettings:normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}),createdAt:now(),...b}));
     db.devices ||= [{ id: 1, name:'POS Principal', code:'POS-001', branchId:1, userId:1, type:'POS', model:'POS Web', androidVersion:'', androidId:'', imei:'', ip:'', apkVersion:'WEB-1.0.65', authorized:true, blocked:false, linked:true, activatedAt:null, lastSeenAt:null, createdAt:now() }];
     const legacyGhostDeviceCodes=new Set(['SUNMI-010','SUNMI-012','SUNMI-015','TEST-ABC123']); // H4: referencia histórica; ningún dispositivo se elimina automáticamente.
@@ -988,6 +991,7 @@ function ensureDb() {
     db.settings.ticketPrintFontSize = normalizeTicketPrintFontSize(db.settings.ticketPrintFontSize);
     db.settings.ticketFontSizes = normalizeTicketFontSizes(db.settings);
     ensureSubAdminRole(db);
+    ensureSubAdminWorkspaceIsolation(db);
     ensureAdminDesignSettings(db);
     ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
@@ -1017,6 +1021,7 @@ function atomicWriteTextFile(file,text){
 const DURABLE_STATE_SCHEMA='lizlottery';
 const DURABLE_STATE_TABLE='runtime_state';
 const DURABLE_BACKUP_TABLE='runtime_state_backups';
+const TICKET_IDEMPOTENCY_TABLE='ticket_idempotency';
 const DURABLE_STATE_KEY='primary';
 let durablePool=null;
 let durableReady=false;
@@ -1194,6 +1199,22 @@ async function initializeDurableState(){
     )
   `);
   await durablePool.query(`CREATE INDEX IF NOT EXISTS runtime_state_backups_key_created_idx ON ${DURABLE_STATE_SCHEMA}.${DURABLE_BACKUP_TABLE}(state_key,created_at DESC)`);
+  await durablePool.query(`
+    CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE}(
+      client_tx_id UUID PRIMARY KEY,
+      request_hash TEXT NOT NULL,
+      user_id BIGINT NOT NULL,
+      branch_id BIGINT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      http_status INTEGER,
+      ticket_id TEXT,
+      ticket_code TEXT,
+      response_json JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await durablePool.query(`CREATE INDEX IF NOT EXISTS ticket_idempotency_user_created_idx ON ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE}(user_id,created_at DESC)`);
 
   ensureDb();
   const localState=readDb();
@@ -1278,6 +1299,102 @@ function writeDb(db, opts={}){
     context.expectedChecksum=durableChecksum(compactJson);
   }
   return {revision:Number(db.meta.dataRevision||0),checksum:durableChecksum(compactJson)};
+}
+
+function sleepMs(ms){return new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(ms||0))))}
+function isUuidV4(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'').trim())}
+function canonicalJson(value){
+  if(value===null||value===undefined)return null;
+  if(Array.isArray(value))return value.map(canonicalJson);
+  if(typeof value==='object'){
+    const out={};
+    for(const key of Object.keys(value).sort()){
+      if(['client_tx_id','clientTxId','clientSaleId','createdAt','clientTime','deviceTime','timestamp','retryCount'].includes(key))continue;
+      out[key]=canonicalJson(value[key]);
+    }
+    return out;
+  }
+  if(typeof value==='number')return Number.isFinite(value)?Number(value):0;
+  if(typeof value==='boolean')return value;
+  return String(value);
+}
+function clientTxInfo(req,body={}){
+  const entries=[
+    ['client_tx_id',body.client_tx_id],['clientTxId',body.clientTxId],['clientSaleId',body.clientSaleId],
+    ['Idempotency-Key',req.headers['idempotency-key']],['X-Client-Tx-Id',req.headers['x-client-tx-id']]
+  ].map(([source,value])=>({source,value:String(value||'').trim()})).filter(x=>x.value);
+  const unique=[...new Set(entries.map(x=>x.value.toLowerCase()))];
+  if(unique.length>1)return {ok:false,code:'CLIENT_TX_ID_MISMATCH',message:'Los identificadores de la intención de venta no coinciden'};
+  const value=entries[0]?.value||'';
+  if(!value)return {ok:false,code:'CLIENT_TX_ID_REQUIRED',message:'La venta requiere client_tx_id UUID v4 para evitar tickets duplicados'};
+  if(!isUuidV4(value))return {ok:false,code:'CLIENT_TX_ID_INVALID',message:'client_tx_id debe ser un UUID v4 válido'};
+  return {ok:true,value:value.toLowerCase()};
+}
+function ticketIntentHash(auth,body={}){
+  const plays=Array.isArray(body.plays)?body.plays.map(normalizePlay).map(p=>({
+    lotteryId:Number(p.lotteryId||0),linkedLotteryId:Number(p.linkedLotteryId||p.lotteryId2||0),
+    type:String(p.type||'directo').toLowerCase(),number:String(p.number||'').replace(/\D/g,''),amount:Number(Number(p.amount||0).toFixed(2))
+  })).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):[];
+  const payload=canonicalJson({
+    userId:Number(auth?.user?.id||0),branchId:Number(auth?.user?.branchId||body.branchId||0),
+    customerName:String(body.customerName||body.customer||'').trim(),customerPhone:String(body.customerPhone||body.phone||'').trim(),plays
+  });
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+async function readTicketTx(clientTxId){
+  if(!durableReady||!durablePool||durableLeaseLost)return null;
+  const result=await durablePool.query(`SELECT client_tx_id,request_hash,user_id,branch_id,status,http_status,ticket_id,ticket_code,response_json,created_at,updated_at FROM ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE} WHERE client_tx_id=$1`,[clientTxId]);
+  return result.rows?.[0]||null;
+}
+async function reserveTicketTx(clientTxId,requestHash,userId,branchId){
+  if(!durableReady||!durablePool||durableLeaseLost)return {reserved:true,mode:'json-lock'};
+  const inserted=await durablePool.query(
+    `INSERT INTO ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE}(client_tx_id,request_hash,user_id,branch_id,status) VALUES($1,$2,$3,$4,'PENDING') ON CONFLICT DO NOTHING RETURNING client_tx_id`,
+    [clientTxId,requestHash,Number(userId),Number(branchId)||null]
+  );
+  if(inserted.rowCount===1)return {reserved:true,mode:'postgres'};
+  let row=await readTicketTx(clientTxId);
+  if(!row)return {reserved:false,error:{status:503,body:{ok:false,code:'IDEMPOTENCY_STATE_UNAVAILABLE',message:'No fue posible consultar el estado de la venta. Intente nuevamente con el mismo identificador.'}}};
+  if(Number(row.user_id)!==Number(userId)||String(row.request_hash)!==String(requestHash))return {reserved:false,error:{status:409,body:{ok:false,code:'CLIENT_TX_ID_COLLISION',message:'Este client_tx_id ya fue usado para otra intención de venta'}}};
+  if(String(row.status)==='COMPLETE'||String(row.status)==='REJECTED')return {reserved:false,replay:row};
+  const deadline=Date.now()+8000;
+  while(Date.now()<deadline){
+    await sleepMs(120);
+    row=await readTicketTx(clientTxId);
+    if(row&&(String(row.status)==='COMPLETE'||String(row.status)==='REJECTED'))return {reserved:false,replay:row};
+  }
+  const stale=await durablePool.query(
+    `UPDATE ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE} SET request_hash=$2,user_id=$3,branch_id=$4,updated_at=NOW() WHERE client_tx_id=$1 AND status='PENDING' AND updated_at < NOW()-INTERVAL '2 minutes' RETURNING client_tx_id`,
+    [clientTxId,requestHash,Number(userId),Number(branchId)||null]
+  );
+  if(stale.rowCount===1)return {reserved:true,mode:'postgres-stale-recovery'};
+  return {reserved:false,error:{status:425,body:{ok:false,code:'TICKET_REQUEST_IN_PROGRESS',message:'La venta todavía se está confirmando. Reintente con el mismo client_tx_id.',retryAfterMs:1200}}};
+}
+async function finalizeTicketTx(clientTxId,status,httpStatus,response,ticket=null){
+  if(!durableReady||!durablePool||durableLeaseLost)return;
+  await durablePool.query(
+    `UPDATE ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE} SET status=$2,http_status=$3,ticket_id=$4,ticket_code=$5,response_json=$6::jsonb,updated_at=NOW() WHERE client_tx_id=$1`,
+    [clientTxId,String(status),Number(httpStatus||0),ticket?String(ticket.id||''):null,ticket?String(ticket.code||''):null,JSON.stringify(response||{})]
+  );
+}
+async function releaseTicketTx(clientTxId,requestHash,userId){
+  if(!durableReady||!durablePool||durableLeaseLost)return;
+  await durablePool.query(`DELETE FROM ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE} WHERE client_tx_id=$1 AND request_hash=$2 AND user_id=$3 AND status='PENDING'`,[clientTxId,requestHash,Number(userId)]);
+}
+function ticketFromTxReplay(db,row){
+  if(!row)return null;
+  return (db.tickets||[]).find(t=>String(t.clientTxId||t.client_tx_id||t.clientSaleId||'').toLowerCase()===String(row.client_tx_id||'').toLowerCase()||String(t.id)===String(row.ticket_id||'')||String(t.code)===String(row.ticket_code||''))||null;
+}
+function replayTicketTxResponse(db,row){
+  const status=String(row?.status||'');
+  const stored=row?.response_json&&typeof row.response_json==='object'?row.response_json:{};
+  if(status==='COMPLETE'){
+    const ticket=ticketFromTxReplay(db,row);
+    const data=ticket?{...ticket,thermal:ticketThermal(ticket,db),displayPlays:collapseTicketPlaysForDisplay(ticket.plays||[])}:(stored.data||null);
+    return {status:200,body:{...stored,ok:true,data,idempotent:true,duplicateRequest:true,recovered:true,message:'Venta ya registrada; se devolvió el ticket existente'}};
+  }
+  const httpStatus=Math.max(400,Math.min(499,Number(row?.http_status||stored?._httpStatus||409)));
+  return {status:httpStatus,body:{...stored,ok:false,idempotent:true,replayed:true}};
 }
 
 function backupDirPath(){
@@ -1368,7 +1485,26 @@ function wsStats(){
     total: list.length,
     pos: list.filter(c=>isPosLikeClientType(c.clientType)).length,
     admin: list.filter(c=>c.clientType==='admin').length,
-    clients: list.map(c=>({ clientType:c.clientType, userId:c.userId, username:c.username, deviceCode:c.deviceCode, branchId:c.branchId, connectedAt:c.connectedAt }))
+    clients: list.map(c=>({ clientType:c.clientType, userId:c.userId, username:c.username, deviceCode:c.deviceCode, branchId:c.branchId, ownerUserId:c.ownerUserId||null, connectedAt:c.connectedAt }))
+  };
+}
+function wsClientOwnerId(db,client){
+  if(!client) return null;
+  if(client.ownerUserId) return Number(client.ownerUserId);
+  const user=(db.users||[]).find(u=>Number(u.id)===Number(client.userId));
+  const owner=subAdminOwnerForUser(db,user)||subAdminOwnerForBranch(db,client.branchId);
+  return owner?Number(owner.id):null;
+}
+function wsStatsForAuth(db,auth){
+  if(!auth||isSuperAdmin(auth)) return wsStats();
+  const owner=isSubAdmin(auth)?auth.user:subAdminOwnerForUser(db,auth.user);
+  const ownerId=Number(owner?.id||0);
+  const list=[...wsClients].filter(c=>c.authenticated&&c.ws.readyState===1&&ownerId&&wsClientOwnerId(db,c)===ownerId);
+  return {
+    total:list.length,
+    pos:list.filter(c=>isPosLikeClientType(c.clientType)).length,
+    admin:list.filter(c=>c.clientType==='admin').length,
+    clients:list.map(c=>({clientType:c.clientType,userId:c.userId,username:c.username,deviceCode:c.deviceCode,branchId:c.branchId,connectedAt:c.connectedAt}))
   };
 }
 
@@ -1394,14 +1530,39 @@ function wsNotifyPos(type, payload, branchId){
   wsBroadcast(type, payload, c=>isPosLikeClientType(c.clientType) && (!branchId || Number(c.branchId)===Number(branchId)));
 }
 function wsNotifyAdmins(type, payload){
-  wsBroadcast(type, payload, c=>c.clientType==='admin');
+  let db=null;try{db=readDb()}catch{}
+  const explicitOwner=Number(payload?.workspaceOwnerId||payload?.ownerUserId||payload?.managedByUserId||0);
+  let inferredOwner=explicitOwner;
+  if(!inferredOwner&&db){
+    if(payload?.userId){
+      const user=(db.users||[]).find(u=>Number(u.id)===Number(payload.userId));
+      inferredOwner=Number((subAdminOwnerForUser(db,user)||{}).id||0);
+    }
+    if(!inferredOwner&&payload?.branchId) inferredOwner=Number((subAdminOwnerForBranch(db,payload.branchId)||{}).id||0);
+    if(!inferredOwner&&payload?.id&&String(type||'').startsWith('device')){
+      const device=(db.devices||[]).find(d=>Number(d.id)===Number(payload.id));
+      inferredOwner=Number((subAdminOwnerForDevice(db,device)||{}).id||0);
+    }
+  }
+  wsBroadcast(type,payload,c=>{
+    if(c.clientType!=='admin') return false;
+    if(!db) return !inferredOwner;
+    const user=(db.users||[]).find(u=>Number(u.id)===Number(c.userId));
+    if(user&&isSuperAdminRole(db,user.roleId)) return true;
+    if(!inferredOwner) return false;
+    return wsClientOwnerId(db,c)===inferredOwner;
+  });
 }
 function wsEmitSyncRefresh(branchId,dbSnapshot=null,extra={}){
   let live=dbSnapshot;
   if(!live){try{live=readDb()}catch{live=null}}
   const syncStatus=resultSyncStatus(live);
   const payload={reason:'sync:refresh',serverTime:now(),dataRevision:dataRevisionOf(live),settingsRevision:settingsRevisionOf(live),resultRevision:resultRevisionOf(live),lastResultSyncAt:live?.settings?.lastResultSyncAt||null,nextResultSyncAt:syncStatus.nextSyncAt,lastResultSyncError:syncStatus.lastError,lastResultSourceUsed:syncStatus.lastSourceUsed,resultSync:syncStatus,...(extra||{})};
-  wsNotifyPos('sync:refresh', payload, branchId);
+  const ownerId=Number(extra?.workspaceOwnerId||0);
+  if(ownerId&&live){
+    const branches=new Set((live.branches||[]).filter(b=>Number(b.managedByUserId)===ownerId).map(b=>Number(b.id)));
+    wsBroadcast('sync:refresh',payload,c=>isPosLikeClientType(c.clientType)&&branches.has(Number(c.branchId)));
+  }else wsNotifyPos('sync:refresh', payload, branchId);
   wsNotifyAdmins('sync:refresh', payload);
 }
 function wsEmitForceLogout(target){
@@ -2041,6 +2202,35 @@ function resetTicketsAfterResultRemoval(db, removed){
   return {reset,recalculated};
 }
 const POS_UNIQUE_PLAYS_RUNTIME_H7 = "<script id=\"vf197-unique-multilottery-preview-runtime\">\n(function(){\n  'use strict';\n  if(window.__vf197UniqueMultiLotteryPreview)return;\n  window.__vf197UniqueMultiLotteryPreview=true;\n\n  var pendingEdit=null;\n  var patchTimer=0;\n\n  function digits(value){return String(value==null?'':value).replace(/\\D/g,'');}\n  function typeOf(play){return String(play&&play.type||'directo').toLowerCase();}\n  function linkedId(play){return Number(play&&(play.linkedLotteryId||play.lotteryId2)||0);}\n  function amount(value){var n=Number(value||0);return Number.isFinite(n)?Math.round(n*100)/100:0;}\n  function money(value){return amount(value).toFixed(2);}\n  function esc(value){return String(value==null?'':value).replace(/[&<>\"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch];});}\n  function typeLabel(type){\n    try{if(typeof typeName==='function')return String(typeName(type));}catch(error){}\n    return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[type]||type;\n  }\n  function formattedNumber(play){\n    var type=typeOf(play),raw=digits(play&&(play.number||play.rawNumber));\n    if(type==='pale'||type==='superpale'){raw=raw.padStart(4,'0').slice(-4);return raw.slice(0,2)+'-'+raw.slice(2);}\n    if(type==='tripleta'){raw=raw.padStart(6,'0').slice(-6);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4);}\n    if(type==='pega4'){raw=raw.padStart(8,'0').slice(-8);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6);}\n    return raw.padStart(2,'0').slice(-2);\n  }\n  function internalKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    var lotteryId=Number(play&&play.lotteryId||0);\n    if(type==='superpale'){\n      var pair=[lotteryId,linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return lotteryId+'|'+type+'|'+number;\n  }\n  function visibleKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    if(type==='superpale'){\n      var pair=[Number(play&&play.lotteryId||0),linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return type+'|'+number;\n  }\n  function mergeInternalPlays(){\n    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;\n    var merged=[],map=new Map();\n    plays.forEach(function(original){\n      if(!original)return;\n      var play=Object.assign({},original),key=internalKey(play),previous=map.get(key);\n      if(!previous){play.amount=amount(play.amount);map.set(key,play);merged.push(play);return;}\n      previous.amount=amount(previous.amount)+amount(play.amount);\n      if(!previous.lottery&&play.lottery)previous.lottery=play.lottery;\n      if(!previous.linkedLottery&&play.linkedLottery)previous.linkedLottery=play.linkedLottery;\n    });\n    plays.splice.apply(plays,[0,plays.length].concat(merged));\n  }\n  function visibleGroups(){\n    var groups=[],map=new Map();\n    if(typeof plays==='undefined'||!Array.isArray(plays))return groups;\n    plays.forEach(function(play,index){\n      if(!play)return;\n      var key=visibleKey(play),group=map.get(key);\n      if(!group){\n        group={key:key,type:typeOf(play),number:formattedNumber(play),rows:[],byLottery:new Map()};\n        map.set(key,group);groups.push(group);\n      }\n      group.rows.push({play:play,index:index});\n      var lid=String(Number(play.lotteryId||0))+'+'+String(linkedId(play)||0);\n      group.byLottery.set(lid,amount(group.byLottery.get(lid)||0)+amount(play.amount));\n    });\n    return groups;\n  }\n  function groupAmount(group){\n    var values=Array.from(group.byLottery.values()).map(amount);\n    if(!values.length)return 0;\n    var first=values[0];\n    var equal=values.every(function(v){return Math.abs(v-first)<0.009;});\n    return equal?first:first;\n  }\n  function groupLine(group,index){\n    return (index+1)+'. '+String(typeLabel(group.type)).toUpperCase()+' | '+group.number+' | RD$ '+money(groupAmount(group));\n  }\n  function syncPendingEdit(){\n    if(!pendingEdit||typeof plays==='undefined'||!Array.isArray(plays))return;\n    var primary=plays[pendingEdit.primaryIndex];\n    if(!primary)return;\n    var current=typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount);\n    if(current===pendingEdit.before)return;\n    pendingEdit.targets.forEach(function(target){\n      var candidate=plays[target.index];\n      if(!candidate||Number(candidate.lotteryId||0)!==target.lotteryId||linkedId(candidate)!==target.linkedLotteryId){\n        candidate=plays.find(function(p){return Number(p&&p.lotteryId||0)===target.lotteryId&&linkedId(p)===target.linkedLotteryId&&typeOf(p)===pendingEdit.oldType&&digits(p.number||p.rawNumber)===pendingEdit.oldNumber;});\n      }\n      if(!candidate)return;\n      candidate.type=primary.type;\n      candidate.number=primary.number;\n      candidate.rawNumber=primary.rawNumber||primary.number;\n      candidate.amount=amount(primary.amount);\n    });\n    pendingEdit=null;\n  }\n  function armEdit(group,primaryIndex){\n    var primary=typeof plays!=='undefined'&&Array.isArray(plays)?plays[primaryIndex]:null;\n    if(!primary)return;\n    pendingEdit={\n      primaryIndex:primaryIndex,\n      before:typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount),\n      oldType:typeOf(primary),oldNumber:digits(primary.number||primary.rawNumber),\n      targets:group.rows.map(function(row){return {index:row.index,lotteryId:Number(row.play.lotteryId||0),linkedLotteryId:linkedId(row.play)};})\n    };\n    setTimeout(function(){pendingEdit=null;},120000);\n  }\n  function removeGroup(group){\n    if(typeof plays==='undefined'||!Array.isArray(plays))return;\n    for(var i=plays.length-1;i>=0;i--)if(visibleKey(plays[i])===group.key)plays.splice(i,1);\n    try{if(typeof draw==='function')draw();}catch(error){}\n    try{if(typeof refreshSavePrintPreviewIfOpen==='function')refreshSavePrintPreviewIfOpen();}catch(error){}\n    try{if(typeof show==='function')show('Jugada eliminada de todas las loterías seleccionadas');}catch(error){}\n    schedulePreviewPatch();\n  }\n  function renderUniqueList(){\n    var box=document.getElementById('playsBox');\n    var groups=visibleGroups();\n    window.__vf197VisiblePlayGroups=groups.map(function(group){return group.key;});\n    if(box){\n      if(!groups.length)box.innerHTML='Sin jugadas';\n      else box.innerHTML=groups.map(function(group,index){\n        return '<div class=\"play vf197-unique-play\" data-vf197-group=\"'+index+'\">'+\n          '<span>'+esc(groupLine(group,index))+'</span>'+\n          '<button class=\"xbtn\" type=\"button\" onclick=\"vf197DeleteVisiblePlay('+index+',event)\">×</button></div>';\n      }).join('');\n    }\n    var detail=document.getElementById('detailBox');\n    if(detail)detail.innerHTML=groups.map(function(group,index){return esc(groupLine(group,index));}).join('<br>');\n  }\n  window.vf197DeleteVisiblePlay=function(index,event){\n    try{if(event){event.preventDefault();event.stopPropagation();}}catch(error){}\n    var group=visibleGroups()[Number(index)];if(group)removeGroup(group);\n  };\n\n  function buttonText(button){return String(button&&button.textContent||'').trim().toLowerCase();}\n  function findPreviewRoot(){\n    var nodes=document.querySelectorAll('h1,h2,h3,h4,strong,b,span,div');\n    for(var i=0;i<nodes.length;i++){\n      var own=String(nodes[i].textContent||'').trim();\n      if(own.indexOf('Vista previa editable del ticket')<0)continue;\n      var root=nodes[i];\n      for(var depth=0;depth<9&&root;depth++,root=root.parentElement){\n        var txt=String(root.textContent||'');\n        if(txt.indexOf('Guardar / Imprimir')>=0&&txt.indexOf('Cambiar lotería')>=0)return root;\n      }\n    }\n    return null;\n  }\n  function findActionRow(button,root){\n    var node=button&&button.parentElement;\n    for(var depth=0;depth<6&&node&&node!==root;depth++,node=node.parentElement){\n      var buttons=node.querySelectorAll('button');\n      var hasEdit=false,hasDelete=false;\n      for(var i=0;i<buttons.length;i++){var t=buttonText(buttons[i]);if(t==='editar')hasEdit=true;if(t==='eliminar')hasDelete=true;}\n      if(hasEdit&&hasDelete&&String(node.textContent||'').indexOf('RD$')>=0)return node;\n    }\n    return null;\n  }\n  function indexFromRow(row,fallback){\n    var buttons=row.querySelectorAll('button');\n    for(var i=0;i<buttons.length;i++){\n      var raw=String(buttons[i].getAttribute('onclick')||'');\n      var match=raw.match(/\\((?:\\s*)?(\\d+)/);\n      if(match)return Number(match[1]);\n    }\n    return fallback;\n  }\n  function prepareActionRow(row,group,groupIndex,primaryIndex){\n    var buttons=Array.prototype.slice.call(row.querySelectorAll('button'));\n    var edit=buttons.find(function(b){return buttonText(b)==='editar';});\n    var del=buttons.find(function(b){return buttonText(b)==='eliminar';});\n    if(!edit||!del)return;\n    if(!edit.__vf197EditBound){\n      edit.addEventListener('click',function(){armEdit(group,primaryIndex);},{capture:true});\n      edit.__vf197EditBound=true;\n    }\n    if(!del.__vf197DeleteBound){\n      del.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();removeGroup(group);},{capture:true});\n      del.__vf197DeleteBound=true;\n    }\n    var line=groupLine(group,groupIndex);\n    if(row.getAttribute('data-vf197-line')===line)return;\n    row.setAttribute('data-vf197-line',line);\n    while(row.firstChild)row.removeChild(row.firstChild);\n    var label=document.createElement('div');\n    label.className='vf197-preview-label';\n    label.textContent=line;\n    label.style.fontWeight='800';\n    label.style.fontSize='1em';\n    label.style.lineHeight='1.25';\n    label.style.minWidth='0';\n    var actions=document.createElement('div');\n    actions.className='vf197-preview-actions';\n    actions.style.display='flex';actions.style.gap='8px';actions.style.alignItems='center';\n    actions.appendChild(edit);actions.appendChild(del);\n    row.style.display='grid';row.style.gridTemplateColumns='minmax(0,1fr) auto';row.style.alignItems='center';row.style.gap='10px';\n    row.appendChild(label);row.appendChild(actions);\n  }\n  function updateVisibleCount(root,count){\n    var nodes=root.querySelectorAll('div,span,strong,b');\n    for(var i=0;i<nodes.length;i++){\n      var txt=String(nodes[i].textContent||'').trim();\n      if(/^\\d+\\s+jugadas?$/i.test(txt))nodes[i].textContent=count+' '+(count===1?'jugada':'jugadas');\n    }\n  }\n  function sectionType(line){\n    var value=String(line||'').toUpperCase();\n    if(value.indexOf('SUPER PALE')>=0||value.indexOf('SÚPER PALÉ')>=0)return 'superpale';\n    if(value.indexOf('TRIPLETA')>=0)return 'tripleta';\n    if(value.indexOf('PEGA 4')>=0)return 'pega4';\n    if(value.indexOf('DIRECTO')>=0)return 'directo';\n    if(value.indexOf('PALE')>=0||value.indexOf('PALÉ')>=0)return 'pale';\n    return '';\n  }\n  function sectionHeader(type){return '======= '+String(typeLabel(type)).toUpperCase()+' =======';}\n  function rewriteReceiptText(original,groups){\n    var lines=String(original||'').replace(/\\r/g,'').split('\\n');\n    var first=-1;\n    for(var i=0;i<lines.length;i++){if(sectionType(lines[i])){first=i;break;}}\n    if(first<0)return original;\n    var suffixStart=lines.length;\n    for(var j=first+1;j<lines.length;j++){\n      if(/^\\s*(TOTAL\\b|Total:|QR\\/CODIGO|ESTADO:|GRACIAS\\b)/i.test(lines[j])){suffixStart=j;break;}\n    }\n    var prefix=lines.slice(0,first);\n    var suffix=lines.slice(suffixStart);\n    var types=[];\n    groups.forEach(function(g){if(types.indexOf(g.type)<0)types.push(g.type);});\n    var body=[];\n    types.forEach(function(type){\n      var same=groups.filter(function(g){return g.type===type;});\n      if(!same.length)return;\n      body.push(sectionHeader(type));\n      same.forEach(function(g){body.push('   '+g.number+' | RD$ '+money(groupAmount(g)));});\n      body.push('------------------------------');\n    });\n    return prefix.concat(body,suffix).join('\\n').replace(/\\n{3,}/g,'\\n\\n');\n  }\n  function rewriteReceipt(root,groups){\n    var candidates=Array.prototype.slice.call(root.querySelectorAll('pre,textarea,code'));\n    if(!candidates.length){\n      candidates=Array.prototype.slice.call(root.querySelectorAll('div')).filter(function(el){\n        try{var ws=getComputedStyle(el).whiteSpace;return ws&&ws.indexOf('pre')===0;}catch(error){return false;}\n      });\n    }\n    candidates.forEach(function(el){\n      var original=el.tagName==='TEXTAREA'?el.value:String(el.textContent||'');\n      if(original.indexOf('RD$')<0||!sectionType(original))return;\n      var next=rewriteReceiptText(original,groups);\n      if(next===original)return;\n      if(el.tagName==='TEXTAREA')el.value=next;else el.textContent=next;\n    });\n  }\n  function patchEditablePreview(){\n    var root=findPreviewRoot();if(!root)return;\n    var groups=visibleGroups();\n    var editButtons=Array.prototype.slice.call(root.querySelectorAll('button')).filter(function(b){return buttonText(b)==='editar';});\n    var rows=[];\n    editButtons.forEach(function(button){var row=findActionRow(button,root);if(row&&rows.indexOf(row)<0)rows.push(row);});\n    var byGroup=new Map();\n    rows.forEach(function(row,fallback){\n      var index=indexFromRow(row,fallback),play=(typeof plays!=='undefined'&&Array.isArray(plays))?plays[index]:null;\n      if(!play)return;\n      var key=visibleKey(play),entry=byGroup.get(key);\n      if(!entry){entry=[];byGroup.set(key,entry);}entry.push({row:row,index:index});\n    });\n    groups.forEach(function(group,groupIndex){\n      var entries=byGroup.get(group.key)||[];\n      if(!entries.length)return;\n      entries.forEach(function(entry,index){entry.row.style.display=index===0?'':'none';});\n      prepareActionRow(entries[0].row,group,groupIndex,entries[0].index);\n    });\n    updateVisibleCount(root,groups.length);\n    rewriteReceipt(root,groups);\n  }\n  function schedulePreviewPatch(){clearTimeout(patchTimer);patchTimer=setTimeout(patchEditablePreview,20);}\n\n  var originalDraw=typeof window.draw==='function'?window.draw:null;\n  window.draw=function(){\n    syncPendingEdit();\n    mergeInternalPlays();\n    var result;if(originalDraw)result=originalDraw.apply(this,arguments);\n    renderUniqueList();schedulePreviewPatch();return result;\n  };\n  function wrapPreviewFunction(name){\n    var fn=window[name];if(typeof fn!=='function'||fn.__vf197Wrapped)return;\n    var wrapped=function(){var result=fn.apply(this,arguments);schedulePreviewPatch();setTimeout(schedulePreviewPatch,100);return result;};\n    wrapped.__vf197Wrapped=true;window[name]=wrapped;\n  }\n  function wrapKnownPreviewFunctions(){\n    ['openSavePrintPreview','showSavePrintPreview','refreshSavePrintPreviewIfOpen','renderSavePrintPreview','openTicketPreview','showTicketPreview'].forEach(wrapPreviewFunction);\n  }\n  function refresh(){try{wrapKnownPreviewFunctions();if(typeof draw==='function')draw();else renderUniqueList();schedulePreviewPatch();}catch(error){}}\n  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else setTimeout(refresh,0);\n  window.addEventListener('pageshow',refresh);\n  if(typeof MutationObserver==='function'){\n    var observer=new MutationObserver(schedulePreviewPatch);\n    observer.observe(document.documentElement||document.body,{childList:true,subtree:true,characterData:true});\n  }\n  var wrapAttempts=0,wrapTimer=setInterval(function(){wrapKnownPreviewFunctions();if(++wrapAttempts>20)clearInterval(wrapTimer);},250);\n})();\n</script>";
+const POS_NETWORK_ANTIFRAUD_RUNTIME_H9 = `<script id="vf199-network-antifraud-runtime">
+(function(){
+  'use strict';
+  if(window.__vf199NetworkAntiFraud)return;window.__vf199NetworkAntiFraud=true;
+  var lossTimer=0,paused=false,pending={};
+  try{pending=JSON.parse(sessionStorage.getItem('vf199_pending_tx')||'{}')||{};}catch(e){pending={};}
+  function save(){try{sessionStorage.setItem('vf199_pending_tx',JSON.stringify(pending));}catch(e){}}
+  function uuid(){if(window.crypto&&typeof crypto.randomUUID==='function')return crypto.randomUUID();var a=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256);a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;return Array.from(a).map(function(v,i){return (i===4||i===6||i===8||i===10?'-':'')+v.toString(16).padStart(2,'0');}).join('');}
+  function stable(v){if(v===null||v===undefined)return null;if(Array.isArray(v))return v.map(stable);if(typeof v==='object'){var o={};Object.keys(v).sort().forEach(function(k){if(['client_tx_id','clientTxId','clientSaleId','createdAt','clientTime','deviceTime','timestamp','retryCount'].indexOf(k)<0)o[k]=stable(v[k]);});return o;}return v;}
+  function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
+  function ticketPath(url){try{return /^\/api\/(?:v1\/)?tickets$/.test(new URL(String(url),location.href).pathname);}catch(e){return false;}}
+  function prepare(body){var obj=typeof body==='string'?JSON.parse(body||'{}'):Object.assign({},body||{});var key=hash(JSON.stringify(stable(obj)));var id=obj.client_tx_id||obj.clientTxId||obj.clientSaleId||pending[key];if(!id){id=uuid();pending[key]=id;save();}obj.client_tx_id=id;obj.clientTxId=id;obj.clientSaleId=id;return {body:JSON.stringify(obj),key:key,id:id};}
+  function settle(prepared,response){if(!prepared)return;try{var status=Number(response&&response.status||0);if((status>=200&&status<300)||(status>=400&&status<500&&status!==425)){delete pending[prepared.key];save();}}catch(e){}}
+  function overlay(){var el=document.getElementById('vf199-network-guard');if(el)return el;el=document.createElement('div');el.id='vf199-network-guard';el.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,.96);display:none;align-items:center;justify-content:center;color:#fff;font:700 16px system-ui;text-align:center;padding:24px;pointer-events:auto';el.innerHTML='<div><div style="width:34px;height:34px;border:4px solid #334155;border-top-color:#38bdf8;border-radius:50%;margin:0 auto 14px;animation:vf199spin .9s linear infinite"></div><div>Verificando conexión...</div></div>';var style=document.createElement('style');style.textContent='@keyframes vf199spin{to{transform:rotate(360deg)}}';document.head.appendChild(style);document.documentElement.appendChild(el);return el;}
+  function freeze(){if(paused)return;overlay().style.display='flex';document.documentElement.setAttribute('data-vf-network-frozen','1');}
+  function unfreeze(){clearTimeout(lossTimer);var el=document.getElementById('vf199-network-guard');if(el)el.style.display='none';document.documentElement.removeAttribute('data-vf-network-frozen');}
+  var originalFetch=window.fetch.bind(window);
+  async function probe(){try{var r=await originalFetch('/api/health?_vf199='+Date.now(),{cache:'no-store'});if(r.ok){unfreeze();return true;}}catch(e){}return false;}
+  function delayedLoss(){clearTimeout(lossTimer);if(paused)return;lossTimer=setTimeout(async function(){if(paused)return;if(await probe())return;freeze();},4000);}
+  window.LizLotteryNetworkGuard={freeze:freeze,restore:unfreeze,setPaused:function(v){paused=!!v;if(paused){clearTimeout(lossTimer);unfreeze();}else probe().then(function(ok){if(!ok)delayedLoss();});},networkLost:delayedLoss,networkAvailable:function(){clearTimeout(lossTimer);probe().then(function(ok){if(!ok)delayedLoss();});}};
+  var originalAlert=window.alert?window.alert.bind(window):function(){};
+  window.alert=function(message){var text=String(message||'');if(/desconect|sin conex|network|internet|websocket/i.test(text)){delayedLoss();return;}return originalAlert(message);};
+  window.fetch=function(input,init){var url=typeof input==='string'?input:(input&&input.url)||'';var options=Object.assign({},init||{}),prepared=null;if(String(options.method||'GET').toUpperCase()==='POST'&&ticketPath(url)&&typeof options.body==='string'){try{prepared=prepare(options.body);options.body=prepared.body;options.headers=Object.assign({},options.headers||{}, {'Idempotency-Key':prepared.id,'X-Client-Tx-Id':prepared.id});}catch(e){}}
+    return originalFetch(input,options).then(function(response){settle(prepared,response);return response;}).catch(function(error){delayedLoss();throw error;});
+  };
+  if(window.XMLHttpRequest){var X=window.XMLHttpRequest,open=X.prototype.open,send=X.prototype.send;X.prototype.open=function(method,url){this.__vf199Method=method;this.__vf199Url=url;return open.apply(this,arguments);};X.prototype.send=function(body){var prepared=null;if(String(this.__vf199Method||'GET').toUpperCase()==='POST'&&ticketPath(this.__vf199Url)&&typeof body==='string'){try{prepared=prepare(body);body=prepared.body;this.setRequestHeader('Idempotency-Key',prepared.id);this.setRequestHeader('X-Client-Tx-Id',prepared.id);}catch(e){}}if(prepared)this.addEventListener('loadend',function(){settle(prepared,{status:this.status});});return send.call(this,body);};}
+  window.addEventListener('offline',delayedLoss);window.addEventListener('online',function(){window.LizLotteryNetworkGuard.networkAvailable();});
+})();
+</script>`;
 // LIZLOTTERY_R49_H4_PROTECCION_INSPECCION_Y_METADATOS
 function sendPublicNotFound(res){
   res.statusCode=404;
@@ -2083,6 +2273,10 @@ function serveFile(res, file){
       const close=html.toLowerCase().lastIndexOf('</body>');
       html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_H7+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_H7;
     }
+    if(!html.includes('vf199-network-antifraud-runtime')){
+      const close=html.toLowerCase().lastIndexOf('</body>');
+      html=close>=0?html.slice(0,close)+POS_NETWORK_ANTIFRAUD_RUNTIME_H9+'\n'+html.slice(close):html+POS_NETWORK_ANTIFRAUD_RUNTIME_H9;
+    }
     const payload=Buffer.from(html,'utf8');
     headers['Content-Length']=String(payload.length);
     res.writeHead(200,headers);
@@ -2099,7 +2293,7 @@ function posUiVersion(dbInstance){
     return `${meta}-ui${rev}-${Math.floor(st.mtimeMs)}`;
   }catch{ return '1.0.132'; }
 }
-function safeUser(u){ if(!u) return null; const {password,...safe}=u; safe.modulePermissions=normalizeModulePermissions(u.modulePermissions); safe.superPalePairs=normalizeSuperPalePairs(u.superPalePairs||[]); safe.superPaleBlockedPairs=normalizeSuperPalePairs(u.superPaleBlockedPairs||[]); safe.adminGrants=Array.isArray(u.adminGrants)?u.adminGrants.slice():[]; safe.adminServiceKeys=normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId); safe.adminTheme=normalizeSubAdminTheme(u.adminTheme); safe.adminDesignId=String(u.adminDesignId||''); safe.managedByUserId=u.managedByUserId??null; safe.deviceLimit=normalizeSubAdminDeviceLimit(u.deviceLimit,-1); safe.workspaceSettings=normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}); return safe; }
+function safeUser(u){ if(!u) return null; const {password,...safe}=u; safe.modulePermissions=normalizeModulePermissions(u.modulePermissions); safe.superPalePairs=normalizeSuperPalePairs(u.superPalePairs||[]); safe.superPaleBlockedPairs=normalizeSuperPalePairs(u.superPaleBlockedPairs||[]); safe.adminGrants=Array.isArray(u.adminGrants)?u.adminGrants.slice():[]; safe.adminServiceKeys=normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId); safe.adminTheme=normalizeSubAdminTheme(u.adminTheme); safe.adminDesignId=String(u.adminDesignId||''); safe.managedByUserId=u.managedByUserId??null; safe.deviceLimit=normalizeSubAdminDeviceLimit(u.deviceLimit,-1); safe.vendorLimit=normalizeSubAdminCountLimit(u.vendorLimit,-1); safe.branchLimit=normalizeSubAdminCountLimit(u.branchLimit,-1); safe.workspaceLotteryOverrides=cloneJsonObject(u.workspaceLotteryOverrides||{}); safe.workspaceSettings=normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}); return safe; }
 function normalizeAllowedLotteryIds(db,value){
   if(!Array.isArray(value)) return [];
   const valid=new Set((db.lotteries||[]).map(l=>Number(l.id)).filter(Number.isFinite));
@@ -2276,6 +2470,128 @@ function normalizeSubAdminWorkspaceSettings(value){
   }
   return out;
 }
+
+function normalizeSubAdminCountLimit(value,fallback=-1){
+  if(value===undefined||value===null||value==='') return fallback;
+  const parsed=Math.floor(Number(value));
+  if(!Number.isFinite(parsed)) return fallback;
+  return Math.max(-1,parsed);
+}
+function workspaceOwnerIdForRecord(db,record){
+  if(!record) return null;
+  if(record.managedByUserId!==undefined&&record.managedByUserId!==null) return Number(record.managedByUserId)||null;
+  const user=(db.users||[]).find(u=>Number(u.id)===Number(record.userId));
+  if(user){
+    if(isSubAdminRole(db,user.roleId)) return Number(user.id);
+    if(user.managedByUserId!==undefined&&user.managedByUserId!==null) return Number(user.managedByUserId)||null;
+  }
+  const branch=(db.branches||[]).find(b=>Number(b.id)===Number(record.branchId||record.ticketBranchId||record.paidAtBranchId));
+  return branch&&branch.managedByUserId!==undefined&&branch.managedByUserId!==null?Number(branch.managedByUserId)||null:null;
+}
+function subAdminOwnedBranches(db,subadmin){
+  if(!subadmin) return [];
+  return (db.branches||[]).filter(b=>Number(b.managedByUserId)===Number(subadmin.id));
+}
+function createSubAdminWorkspaceBranch(db,subadmin){
+  const id=uid();
+  const clean=String(subadmin?.name||subadmin?.username||'Subadministrador').trim().slice(0,60)||'Subadministrador';
+  const branch={id,name:`Espacio ${clean}`,code:`SA${String(subadmin.id).slice(-6)}`,active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,managedByUserId:Number(subadmin.id),workspaceSettings:{},createdAt:now()};
+  db.branches ||= [];
+  db.branches.push(branch);
+  return branch;
+}
+function ensureSubAdminWorkspaceIsolation(db){
+  db.users ||= []; db.branches ||= []; db.devices ||= []; db.tickets ||= []; db.payments ||= [];
+  for(const subadmin of db.users.filter(u=>isSubAdminRole(db,u.roleId))){
+    subadmin.vendorLimit=normalizeSubAdminCountLimit(subadmin.vendorLimit,-1);
+    subadmin.branchLimit=normalizeSubAdminCountLimit(subadmin.branchLimit,-1);
+    subadmin.deviceLimit=normalizeSubAdminDeviceLimit(subadmin.deviceLimit,-1);
+    subadmin.workspaceLotteryOverrides=normalizeWorkspaceLotteryOverrides(db,subadmin.workspaceLotteryOverrides||{});
+    let owned=subAdminOwnedBranches(db,subadmin);
+    if(!owned.length) owned=[createSubAdminWorkspaceBranch(db,subadmin)];
+    const primary=owned[0];
+    const ownedIds=new Set(owned.map(b=>Number(b.id)));
+    subadmin.branchIds=[...ownedIds];
+    subadmin.branchId=Number(primary.id);
+    for(const vendor of db.users.filter(u=>Number(u.managedByUserId)===Number(subadmin.id)&&Number(u.roleId)===2)){
+      if(!ownedIds.has(Number(vendor.branchId))) vendor.branchId=Number(primary.id);
+      vendor.branchIds=(vendor.branchIds||[]).map(Number).filter(id=>ownedIds.has(id));
+      if(!vendor.branchIds.length) vendor.branchIds=[Number(vendor.branchId)];
+    }
+    for(const device of db.devices){
+      const vendor=db.users.find(u=>Number(u.id)===Number(device.userId));
+      if(Number(device.managedByUserId)===Number(subadmin.id)||Number(vendor?.managedByUserId)===Number(subadmin.id)){
+        device.managedByUserId=Number(subadmin.id);
+        if(vendor) device.branchId=Number(vendor.branchId||primary.id);
+        else if(!ownedIds.has(Number(device.branchId))) device.branchId=Number(primary.id);
+      }
+    }
+    for(const ticket of db.tickets){
+      const vendor=db.users.find(u=>Number(u.id)===Number(ticket.userId));
+      if(Number(vendor?.managedByUserId)===Number(subadmin.id)) ticket.managedByUserId=Number(subadmin.id);
+    }
+    for(const payment of db.payments){
+      const ticket=db.tickets.find(t=>String(t.id)===String(payment.ticketId)||String(t.code)===String(payment.code));
+      if(Number(ticket?.managedByUserId)===Number(subadmin.id)) payment.managedByUserId=Number(subadmin.id);
+    }
+  }
+}
+const SUBADMIN_LOTTERY_OVERRIDE_KEYS=new Set(['active','openTime','closeTime','allowedTypes','maxByNumber','shortCode','shortCodes']);
+function normalizeWorkspaceLotteryOverrides(db,value){
+  const source=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+  const validIds=new Set((db.lotteries||[]).map(l=>Number(l.id)));
+  const out={};
+  for(const [rawId,raw] of Object.entries(source)){
+    const id=Number(rawId);
+    if(!validIds.has(id)||!raw||typeof raw!=='object'||Array.isArray(raw)) continue;
+    const clean={};
+    for(const [key,val] of Object.entries(raw)){
+      if(!SUBADMIN_LOTTERY_OVERRIDE_KEYS.has(key)) continue;
+      if(key==='active') clean.active=val!==false;
+      else if(key==='maxByNumber') clean.maxByNumber=Math.max(0,Number(val)||0);
+      else if(key==='allowedTypes') clean.allowedTypes=Array.isArray(val)?[...new Set(val.map(String).map(x=>x.toLowerCase()).filter(Boolean))]:[];
+      else if(key==='shortCodes'&&val&&typeof val==='object'&&!Array.isArray(val)) clean.shortCodes=cloneJsonObject(val);
+      else clean[key]=String(val??'').trim().slice(0,120);
+    }
+    if(Object.keys(clean).length) out[String(id)]=clean;
+  }
+  return out;
+}
+function effectiveLotteriesForAuth(db,auth,{includeInactive=false}={}){
+  const base=(db.lotteries||[]).map(l=>({...l}));
+  if(!auth||isSuperAdmin(auth)) return includeInactive?base:base.filter(l=>l.active!==false);
+  const owner=isSubAdmin(auth)?auth.user:subAdminOwnerForUser(db,auth.user);
+  if(!owner) return includeInactive?base:base.filter(l=>l.active!==false);
+  const overrides=normalizeWorkspaceLotteryOverrides(db,owner.workspaceLotteryOverrides||{});
+  const rows=base.map(l=>({...l,...(overrides[String(l.id)]||{}),workspaceOwnerId:Number(owner.id),workspaceOverride:!!overrides[String(l.id)]}));
+  return includeInactive?rows:rows.filter(l=>l.active!==false);
+}
+function effectiveLotteryById(db,auth,id){
+  return effectiveLotteriesForAuth(db,auth,{includeInactive:true}).find(l=>Number(l.id)===Number(id))||null;
+}
+function subAdminLimitState(db,auth){
+  if(!auth||!isSubAdmin(auth)) return null;
+  const owner=auth.user;
+  const branches=subAdminOwnedBranches(db,owner);
+  const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===Number(owner.id)&&Number(u.roleId)===2);
+  const branchIds=new Set(branches.map(b=>Number(b.id)));
+  const devices=(db.devices||[]).filter(d=>Number(workspaceOwnerIdForRecord(db,d))===Number(owner.id)||branchIds.has(Number(d.branchId)));
+  const build=(limit,used)=>({limit,used,unlimited:limit<0,remaining:limit<0?null:Math.max(0,limit-used)});
+  return {
+    vendors:build(normalizeSubAdminCountLimit(owner.vendorLimit,-1),vendors.length),
+    branches:build(normalizeSubAdminCountLimit(owner.branchLimit,-1),branches.length),
+    devices:build(normalizeSubAdminDeviceLimit(owner.deviceLimit,-1),devices.filter(deviceConsumesSubAdminSlot).length)
+  };
+}
+function enforceSubAdminCountLimit(db,auth,res,kind){
+  if(!auth||!isSubAdmin(auth)) return true;
+  const state=subAdminLimitState(db,auth)?.[kind];
+  if(!state||state.unlimited||state.used<state.limit) return true;
+  const labels={vendors:'vendedores',branches:'bancas'};
+  send(res,409,{ok:false,code:`SUBADMIN_${String(kind).toUpperCase()}_LIMIT_REACHED`,message:`Límite de ${labels[kind]||kind} alcanzado (${state.used}/${state.limit}). El Master debe aumentar el cupo.`,limitState:state});
+  return false;
+}
+
 function mergeSettingsObjects(base,override){
   const out={...cloneJsonObject(base)};
   for(const [key,val] of Object.entries(normalizeSubAdminWorkspaceSettings(override))){
@@ -2324,7 +2640,7 @@ function effectiveSettingsForDevice(db,device){
   return owner?effectiveSettingsForSubAdmin(db,owner):mergeSettingsObjects(db.settings||{},{});
 }
 function syncLotteriesForAuth(db,auth){
-  let rows=activeLotteries(db);
+  let rows=effectiveLotteriesForAuth(db,auth);
   if(auth?.user&&Number(auth.user.roleId)===2&&userLotteryAccessMode(auth.user)==='selected'){
     const allowed=new Set(userAllowedLotteryIds(db,auth.user).map(Number));
     rows=rows.filter(l=>allowed.has(Number(l.id)));
@@ -2385,16 +2701,13 @@ function scopedSpecialLimits(db,auth){
 }
 function subAdminTerritorySnapshot(db,subadmin){
   if(!subadmin||!isSubAdminRole(db,subadmin.roleId)) return null;
-  const branchIds=new Set((subadmin.branchIds||[subadmin.branchId]).map(Number).filter(Boolean));
-  for(const branch of (db.branches||[])){
-    if(Number(branch.managedByUserId)===Number(subadmin.id)) branchIds.add(Number(branch.id));
-  }
+  const branchIds=new Set(subAdminOwnedBranches(db,subadmin).map(b=>Number(b.id)).filter(Boolean));
   const users=(db.users||[]).filter(u=>Number(u.id)===Number(subadmin.id)||Number(u.managedByUserId)===Number(subadmin.id));
   const userIds=new Set(users.map(u=>Number(u.id)));
   const branches=(db.branches||[]).filter(b=>branchIds.has(Number(b.id)));
-  const devices=(db.devices||[]).filter(d=>branchIds.has(Number(d.branchId))||userIds.has(Number(d.userId)));
-  const tickets=(db.tickets||[]).filter(t=>branchIds.has(Number(t.branchId))||userIds.has(Number(t.userId)));
-  const payments=(db.payments||[]).filter(p=>[p.branchId,p.ticketBranchId,p.paidAtBranchId].some(v=>branchIds.has(Number(v))));
+  const devices=(db.devices||[]).filter(d=>branchIds.has(Number(d.branchId))||userIds.has(Number(d.userId))||Number(d.managedByUserId)===Number(subadmin.id));
+  const tickets=(db.tickets||[]).filter(t=>branchIds.has(Number(t.branchId))||userIds.has(Number(t.userId))||Number(t.managedByUserId)===Number(subadmin.id));
+  const payments=(db.payments||[]).filter(p=>Number(p.managedByUserId)===Number(subadmin.id)||[p.branchId,p.ticketBranchId,p.paidAtBranchId].some(v=>branchIds.has(Number(v))));
   const cashMovements=(db.cashMovements||[]).filter(m=>branchIds.has(Number(m.branchId))||userIds.has(Number(m.userId)));
   const cashSessions=(db.cashSessions||[]).filter(s=>branchIds.has(Number(s.branchId))||userIds.has(Number(s.userId)));
   const dailyClosures=(db.dailyClosures||[]).filter(c=>branchIds.has(Number(c.branchId))||Number(c.managedByUserId)===Number(subadmin.id));
@@ -2408,6 +2721,9 @@ function subAdminTerritorySnapshot(db,subadmin){
     adminServiceKeys:normalizeSubAdminServiceKeys(subadmin.adminServiceKeys,subadmin.adminGrants,subadmin.roleId),
     adminTheme:normalizeSubAdminTheme(subadmin.adminTheme),
     deviceLimit:normalizeSubAdminDeviceLimit(subadmin.deviceLimit,-1),
+    vendorLimit:normalizeSubAdminCountLimit(subadmin.vendorLimit,-1),
+    branchLimit:normalizeSubAdminCountLimit(subadmin.branchLimit,-1),
+    limitState:subAdminLimitState(db,{user:subadmin,role:roleById(db,subadmin.roleId)}),
     workspaceSettings:normalizeSubAdminWorkspaceSettings(subadmin.workspaceSettings||{}),
     branches,
     users:users.map(safeUser),
@@ -2464,7 +2780,14 @@ function enforceSubAdminDeviceLimit(db,auth,res,candidate,options={}){
 }
 function scopedBranchIds(auth){
   if(!auth||isSuperAdmin(auth)) return null;
-  if(isSubAdmin(auth)) return (auth.user.branchIds||[auth.user.branchId]).map(Number).filter(Boolean);
+  if(isSubAdmin(auth)){
+    try{
+      const live=readDb();
+      const owned=(live.branches||[]).filter(b=>Number(b.managedByUserId)===Number(auth.user.id)).map(b=>Number(b.id)).filter(Boolean);
+      if(owned.length) return owned;
+    }catch{}
+    return (auth.user.branchIds||[auth.user.branchId]).map(Number).filter(Boolean);
+  }
   return (auth.user.branchIds||[auth.user.branchId]).map(Number).filter(Boolean);
 }
 function branchInScope(auth,db,branchId){
@@ -2487,13 +2810,15 @@ function userInScope(auth,db,targetUser){
 function filterByBranchScope(auth,list,key='branchId'){
   if(!auth||isSuperAdmin(auth)) return list||[];
   const ids=new Set(scopedBranchIds(auth)||[]);
-  return (list||[]).filter(x=>ids.has(Number(x[key])));
+  const ownerId=isSubAdmin(auth)?Number(auth.user.id):Number(auth.user.managedByUserId||0);
+  return (list||[]).filter(x=>ids.has(Number(x[key]))||(ownerId&&Number(x.managedByUserId)===ownerId));
 }
 
 function filterPaymentsByScope(auth,list){
   if(!auth||isSuperAdmin(auth)) return list||[];
   const ids=new Set(scopedBranchIds(auth)||[]);
-  return (list||[]).filter(p=>[
+  const ownerId=isSubAdmin(auth)?Number(auth.user.id):Number(auth.user.managedByUserId||0);
+  return (list||[]).filter(p=>Number(p.managedByUserId)===ownerId||[
     p.branchId,
     p.ticketBranchId,
     p.paidAtBranchId
@@ -2601,22 +2926,26 @@ function scopedBootstrap(db,auth){
   if(!auth||isSuperAdmin(auth)) return null;
   const branchIds=scopedBranchIds(auth)||[];
   const branchSet=new Set(branchIds.map(Number));
+  const ownerId=isSubAdmin(auth)?Number(auth.user.id):Number(auth.user.managedByUserId||0);
   const users=(db.users||[]).filter(u=>userInScope(auth,db,u));
   const userSet=new Set(users.map(u=>Number(u.id)));
-  const branches=(db.branches||[]).filter(b=>branchSet.has(Number(b.id)));
-  const devices=(db.devices||[]).filter(d=>branchSet.has(Number(d.branchId))||userSet.has(Number(d.userId)));
-  const tickets=(db.tickets||[]).filter(t=>branchSet.has(Number(t.branchId))||userSet.has(Number(t.userId)));
-  const results=(db.results||[]);
+  const owned=(row)=>ownerId&&Number(row?.managedByUserId)===ownerId;
+  const branches=(db.branches||[]).filter(b=>branchSet.has(Number(b.id))||owned(b));
+  const devices=(db.devices||[]).filter(d=>branchSet.has(Number(d.branchId))||userSet.has(Number(d.userId))||owned(d));
+  const tickets=(db.tickets||[]).filter(t=>branchSet.has(Number(t.branchId))||userSet.has(Number(t.userId))||owned(t));
+  const allowedLotteryIds=new Set(effectiveLotteriesForAuth(db,auth,{includeInactive:true}).map(l=>Number(l.id)));
+  const results=(db.results||[]).filter(r=>allowedLotteryIds.has(Number(r.lotteryId)));
   const payments=filterPaymentsByScope(auth,db.payments||[]);
   const sessions=(db.sessions||[]).filter(s=>userSet.has(Number(s.userId)));
-  const audit=(db.audit||[]).filter(a=>users.some(u=>String(u.username)===String(a.user)||String(u.username)===String(a.username)));
-  const cashMovements=(db.cashMovements||[]).filter(m=>branchSet.has(Number(m.branchId))||userSet.has(Number(m.userId)));
-  const cashSessions=(db.cashSessions||[]).filter(s=>branchSet.has(Number(s.branchId))||userSet.has(Number(s.userId)));
+  const names=new Set(users.map(u=>String(u.username||'')));
+  const audit=(db.audit||[]).filter(a=>names.has(String(a.user||a.username||''))||owned(a));
+  const cashMovements=(db.cashMovements||[]).filter(m=>branchSet.has(Number(m.branchId))||userSet.has(Number(m.userId))||owned(m));
+  const cashSessions=(db.cashSessions||[]).filter(x=>branchSet.has(Number(x.branchId))||userSet.has(Number(x.userId))||owned(x));
   const customers=scopedCustomerList(db,auth,tickets);
-  const dailyClosures=(db.dailyClosures||[]).filter(c=>branchSet.has(Number(c.branchId))||Number(c.managedByUserId)===Number(auth.user.id));
-  const printers=(db.printers||[]).filter(p=>branchSet.has(Number(p.branchId)));
+  const dailyClosures=(db.dailyClosures||[]).filter(c=>branchSet.has(Number(c.branchId))||owned(c));
+  const printers=(db.printers||[]).filter(p=>branchSet.has(Number(p.branchId))||owned(p));
   const printerIds=new Set(printers.map(p=>Number(p.id)));
-  const printQueue=(db.printQueue||[]).filter(q=>printerIds.has(Number(q.printerId))||branchSet.has(Number(q.branchId)));
+  const printQueue=(db.printQueue||[]).filter(q=>printerIds.has(Number(q.printerId))||branchSet.has(Number(q.branchId))||owned(q));
   const specialLimits=scopedSpecialLimits(db,auth);
   return {users,branches,devices,tickets,results,payments,sessions,audit,cashMovements,cashSessions,customers,dailyClosures,printers,printQueue,specialLimits};
 }
@@ -2642,7 +2971,7 @@ const ADMIN_SERVICE_DEFS=[
   {key:'validar',perm:'tickets:read',label:'Validar tickets',group:'Ventas',tab:'validar'},
   {key:'premios',perm:'tickets:pay',label:'Premios',group:'Ventas',tab:'premios'},
   {key:'resultados',perm:'results:read',label:'Resultados',group:'Resultados',tab:'resultados'},
-  {key:'fuentes',perm:'resultSources:read',label:'Fuentes resultados',group:'Resultados',tab:'fuentes'},
+  {key:'fuentes',perm:'resultSources:read',label:'Fuentes resultados',group:'Resultados',tab:'fuentes',masterOnly:true},
   {key:'monitoreo',perm:'reports:read',label:'Monitoreo',group:'Reportes',tab:'monitoreo'},
   {key:'reportes',perm:'reports:read',label:'Reportes',group:'Reportes',tab:'reportes'},
   {key:'caja',perm:'payments:read',label:'Caja',group:'Reportes',tab:'caja'},
@@ -2655,7 +2984,7 @@ const ADMIN_SERVICE_DEFS=[
   {key:'impresion',perm:'printers:read',label:'Impresión',group:'Config',tab:'impresion'},
   {key:'syncapk',perm:'sync:admin',label:'Sync APK',group:'Sistema',tab:'syncapk'},
   {key:'clientes',perm:'users:read',label:'Clientes',group:'Ventas',tab:'clientes'},
-  {key:'roles',perm:'roles:read',label:'Ver roles',group:'Sistema',tab:'roles'},
+  {key:'roles',perm:'roles:read',label:'Ver roles',group:'Sistema',tab:'roles',masterOnly:true},
   {key:'users_create',perm:'users:create',label:'Crear usuarios',group:'Permisos extra',tab:null},
   {key:'users_edit',perm:'users:update',label:'Editar/bloquear usuarios',group:'Permisos extra',tab:null},
   {key:'devices_manage',perm:'devices:create',label:'Registrar dispositivos',group:'Permisos extra',tab:null},
@@ -2735,7 +3064,7 @@ function normalizeSubAdminServiceKeys(keys,legacyGrants,roleId=3){
   const legacy=new Set(Array.isArray(legacyGrants)?legacyGrants.map(String):[]);
   const derived=ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly&&legacy.has(String(d.perm))).map(d=>String(d.key));
   if(derived.length) return [...new Set(derived)];
-  if(Number(roleId)===3) return [...valid];
+  if(Number(roleId)===3) return valid.has('dashboard')?['dashboard']:[];
   return [];
 }
 function permissionsForSubAdminServiceKeys(keys){
@@ -2854,6 +3183,10 @@ function resolveOrCreateBranchByName(db,auth,name){
     return Number(found.id);
   }
   if(!hasPerm(auth,'branches:create')) return null;
+  if(isSubAdmin(auth)){
+    const state=subAdminLimitState(db,auth)?.branches;
+    if(state&&!state.unlimited&&state.used>=state.limit) return null;
+  }
   const item={id:uid(),name:n,code:('B'+uid()),active:true,address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,managedByUserId:isSubAdmin(auth)?auth.user.id:null,createdAt:now()};
   db.branches.push(item);
   if(isSubAdmin(auth)){
@@ -3130,14 +3463,29 @@ function requireModule(req,res,db,moduleKey,message){
 function zonedClockParts(timeZone,at=Date.now()){
   try{const parts=new Intl.DateTimeFormat('en-US',{timeZone,hour12:false,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(at));const m={};for(const x of parts){if(x.type!=='literal')m[x.type]=Number(x.value)}return {hour:m.hour||0,minute:m.minute||0,second:m.second||0}}catch{const d=new Date(at);return {hour:d.getHours(),minute:d.getMinutes(),second:d.getSeconds()}}
 }
+function parseClockMilliseconds(value,fallback='00:00'){
+  const raw=String(value||fallback).trim();
+  const parts=raw.split(':').map(Number);
+  const hour=Math.max(0,Math.min(23,Number(parts[0]||0)));
+  const minute=Math.max(0,Math.min(59,Number(parts[1]||0)));
+  const second=Math.max(0,Math.min(59,Number(parts[2]||0)));
+  return ((hour*60+minute)*60+second)*1000;
+}
+function lotteryWindowStatus(lottery,db,atEpochMs=Date.now()){
+  if(!lottery||lottery.active===false)return {open:false,reason:'INACTIVE',serverTimeEpochMs:Number(atEpochMs),openTime:lottery?.openTime||null,closeTime:lottery?.closeTime||null};
+  const z=zonedClockParts(systemTimeZone(db),Number(atEpochMs));
+  const current=((z.hour*60+z.minute)*60+z.second)*1000+(Math.abs(Number(atEpochMs))%1000);
+  const openMs=parseClockMilliseconds(lottery.openTime||'00:00');
+  const closeMs=parseClockMilliseconds(lottery.closeTime||'23:59');
+  const crossesMidnight=openMs>closeMs;
+  const open=crossesMidnight?(current>=openMs||current<closeMs):(current>=openMs&&current<closeMs);
+  let remainingMs=0;
+  if(open){remainingMs=closeMs-current;if(remainingMs<=0)remainingMs+=86400000;}
+  return {open,reason:open?'OPEN':'CLOSED',serverTimeEpochMs:Number(atEpochMs),serverClockMilliseconds:current,openClockMilliseconds:openMs,closeClockMilliseconds:closeMs,openTime:lottery.openTime||'00:00',closeTime:lottery.closeTime||'23:59',crossesMidnight,remainingMs:Math.max(0,remainingMs)};
+}
 function secondsUntilClose(lottery,db){
-  if(!lottery || lottery.active===false) return 0;
-  const z=zonedClockParts(systemTimeZone(db));
-  const current=z.hour*3600+z.minute*60+z.second;
-  const [ch,cm]=String(lottery.closeTime||'23:59').split(':').map(Number);
-  const close=(ch||0)*3600+(cm||0)*60;
-  let diff=close-current; if(diff<=0)diff+=86400;
-  return Math.max(0,Math.floor(diff));
+  const state=lotteryWindowStatus(lottery,db,Date.now());
+  return state.open?Math.max(0,Math.floor(state.remainingMs/1000)):0;
 }
 function countdownLabel(sec){
   sec=Math.max(0, Number(sec||0));
@@ -3177,16 +3525,7 @@ function activeLotteries(db){
   });
 }
 
-function isOpen(lottery,db){
-  if(!lottery || lottery.active===false) return false;
-  const z=zonedClockParts(systemTimeZone(db));
-  const current=String(z.hour).padStart(2,'0')+':'+String(z.minute).padStart(2,'0');
-  const open=lottery.openTime || '00:00';
-  const close=lottery.closeTime || '23:59';
-  // Soporta horarios normales y horarios que cruzan medianoche, siempre en la zona del sistema.
-  if(open <= close) return current >= open && current < close;
-  return current >= open || current < close;
-}
+function isOpen(lottery,db){return lotteryWindowStatus(lottery,db,Date.now()).open}
 
 function detectType(number){
   const n=String(number||'').replace(/[^0-9]/g,'');
@@ -3444,9 +3783,12 @@ function ticketThermal(ticket, db){
   return encodeTicketSections(sections);
 }
 
-function validateTicketPlays(db, auth, b){
+function validateTicketPlays(db, auth, b, options={}){
+  const validationEpochMs=Number(options.atEpochMs||Date.now());
+  const strictSchedule=options.strictSchedule!==false;
   if(!Array.isArray(b.plays)||!b.plays.length) return {error:{status:400,body:{ok:false,message:'El ticket no tiene jugadas'}}};
-  const normalizedPlays=b.plays.map(normalizePlay).map(p=>({...p, lottery:(db.lotteries.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería', linkedLottery:p.linkedLotteryId?((db.lotteries.find(l=>l.id===p.linkedLotteryId)?.name)||p.linkedLottery||''):p.linkedLottery}));
+  const effectiveLotteryRows=effectiveLotteriesForAuth(db,auth,{includeInactive:true});
+  const normalizedPlays=b.plays.map(normalizePlay).map(p=>({...p, lottery:(effectiveLotteryRows.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería', linkedLottery:p.linkedLotteryId?((effectiveLotteryRows.find(l=>l.id===p.linkedLotteryId)?.name)||p.linkedLottery||''):p.linkedLottery}));
   const plays=mergeDuplicateTicketPlays(normalizedPlays);
   const invalid=plays.find(p=>!p.number || !p.amount || p.amount<=0);
   if(invalid) return {error:{status:400,body:{ok:false,message:'Hay una jugada sin número o sin monto válido'}}};
@@ -3470,16 +3812,20 @@ function validateTicketPlays(db, auth, b){
   if(limitError) return {error:{status:400,body:limitError}};
   const superPaleError=validateSuperPalePlays(db, plays, auth.user);
   if(superPaleError) return {error:{status:400,body:superPaleError}};
-  const todayStr=new Date().toISOString().slice(0,10);
+  const todayStr=systemDateKey(validationEpochMs,db);
   for(const p of plays){
-    const lot=db.lotteries.find(l=>l.id===p.lotteryId);
+    const lot=effectiveLotteryRows.find(l=>l.id===p.lotteryId);
     if(!lot || lot.active===false) return {error:{status:400,body:{ok:false,message:'Lotería no disponible'}}};
-    if(limits.blockClosedLotteries && !isOpen(lot,db)) return {error:{status:400,body:{ok:false,message:`La lotería ${lot.name} está cerrada`}}};
     const lotIdsToCheck=[Number(p.lotteryId)]; if(p.linkedLotteryId) lotIdsToCheck.push(Number(p.linkedLotteryId));
     for(const lid of lotIdsToCheck){
+      const effectiveLot=effectiveLotteryRows.find(l=>Number(l.id)===Number(lid));
+      if(!effectiveLot||effectiveLot.active===false)return {error:{status:400,body:{ok:false,code:'LOTTERY_UNAVAILABLE',message:'Lotería no disponible'}}};
+      const windowState=lotteryWindowStatus(effectiveLot,db,validationEpochMs);
+      if((strictSchedule||limits.blockClosedLotteries)&&!windowState.open){
+        return {error:{status:409,body:{ok:false,code:'LOTTERY_CLOSED',message:`La lotería ${effectiveLot.name} está cerrada. La hora válida es únicamente la del servidor.`,lotteryId:Number(effectiveLot.id),lottery:effectiveLot.name,closeTime:windowState.closeTime,serverTimeEpochMs:validationEpochMs,serverTime:formatSystemDateTime(new Date(validationEpochMs).toISOString(),db)}}};
+      }
       if((db.results||[]).some(r=>Number(r.lotteryId)===lid && r.date===todayStr)){
-        const ln=db.lotteries.find(l=>l.id===lid)?.name||lot.name;
-        return {error:{status:400,body:{ok:false,code:'RESULT_PUBLISHED',message:`La lotería ${ln} ya tiene resultado publicado hoy. No se puede vender (anti-fraude).`}}};
+        return {error:{status:409,body:{ok:false,code:'RESULT_PUBLISHED',message:`La lotería ${effectiveLot.name} ya tiene resultado publicado hoy. No se puede vender (anti-fraude).`,serverTimeEpochMs:validationEpochMs}}};
       }
     }
     if(lot.allowedTypes && !lot.allowedTypes.includes(p.type)) return {error:{status:400,body:{ok:false,message:`${lot.name} no permite jugadas tipo ${p.type}`}}};
@@ -3489,7 +3835,7 @@ function validateTicketPlays(db, auth, b){
   }
   const total=plays.reduce((a,p)=>a+Number(p.amount||0),0);
   if(limits.maxTicketAmount && total>Number(limits.maxTicketAmount)) return {error:{status:400,body:{ok:false,message:`Monto máximo por ticket: RD$ ${limits.maxTicketAmount}`}}};
-  return {plays,total};
+  return {plays,total,serverValidatedAtEpochMs:validationEpochMs};
 }
 
 
@@ -4880,7 +5226,7 @@ function systemLogicAnalysis(db){
 }
 function repairSafeSystemLogic(db,auth){
   const before=systemLogicAnalysis(db);let expiredSessions=0,duplicateResultsRemoved=0,sourcesDeactivated=0,ledgerMigrated=0,resultsNormalized=0;const oldSessions=(db.sessions||[]).length;db.sessions=(db.sessions||[]).filter(s=>sessionIsAlive(s));expiredSessions=oldSessions-db.sessions.length;
-  ensureSubAdminRole(db);ensureAdminDesignSettings(db);ensureResultSourceSettings(db);ensureUserPasswordHashes(db);if(!(db.branches||[]).length)db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];
+  ensureSubAdminRole(db);ensureSubAdminWorkspaceIsolation(db);ensureAdminDesignSettings(db);ensureResultSourceSettings(db);ensureUserPasswordHashes(db);if(!(db.branches||[]).length)db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];
   for(const source of (db.resultSources||[])){if(source.active&&source.type!=='dgii-rd'&&!String(source.url||'').trim()){source.active=false;source.lastStatus='CONFIGURACION_INVALIDA';source.lastError='Desactivada por análisis V189: URL ausente';sourcesDeactivated++}}
   // La reparación solo fusiona copias exactamente iguales del mismo sorteo. Nunca mezcla horarios diferentes.
   const seen=new Map(),kept=[];for(const r of (db.results||[])){const key=[resultIdentityKey(r),...resultNumbers(r),String(r.fourth||'')].join('|');if(!seen.has(key)){seen.set(key,r);kept.push(r);continue}const base=seen.get(key);base.sourceIds=uniqueStringList([...(base.sourceIds||[]),...(r.sourceIds||[]),r.sourceId]);base.sourceNames=uniqueStringList([...(base.sourceNames||[]),...(r.sourceNames||[]),r.sourceName]);pushResultHistory(db,r,'DUPLICATE_MERGED_V189',auth?.user?.username||'Master');appendResultLedger(db,r,'MERGED_DUPLICATE',auth?.user?.username||'Master',{keptResultId:base.id});duplicateResultsRemoved++}db.results=kept;
@@ -4923,7 +5269,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,resultSync:resultSyncStatus(db),websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
     if(!runtimeAuth||!isSuperAdmin(runtimeAuth)) return send(res,404,{ok:false,message:'No encontrado'});
@@ -5296,7 +5642,13 @@ const coreRequestHandler=async(req,res)=>{
     const printers=scope?scope.printers:(db.printers||[]);
     const printQueue=scope?scope.printQueue:(db.printQueue||[]);
     const specialLimits=scope?scope.specialLimits:(db.specialLimits||[]);
-    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:resultSyncStatus(db), syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:db.resultSources||[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:db.permissions, roles:db.roles, adminServices:ADMIN_SERVICE_DEFS, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries:activeLotteries(db), tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.length, activeUsers:users.filter(u=>u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:db.lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,independentWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
+    const lotteries=effectiveLotteriesForAuth(db,auth);
+    const visibleRoles=isSuperAdmin(auth)?db.roles:(db.roles||[]).filter(r=>Number(r.id)===2||Number(r.id)===Number(user.roleId));
+    const visiblePermissions=isSuperAdmin(auth)?db.permissions:effectivePerms(auth);
+    const visibleServices=isSuperAdmin(auth)?ADMIN_SERVICE_DEFS:ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly);
+    const syncStatus=resultSyncStatus(db);
+    if(isSubAdmin(auth)){syncStatus.wsClients=wsStatsForAuth(db,auth).total;syncStatus.activeSourceCount=undefined;syncStatus.lastSourceUsed='';}
+    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
   }
   if(url.pathname==='/api/master/subadmins' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -5322,9 +5674,10 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:GRANULAR_PERMISSION_DEFS});
   }
   if(url.pathname==='/api/permissions/admin-services' && req.method==='GET'){
-    return send(res,200,{ok:true,data:ADMIN_SERVICE_DEFS});
+    const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    return send(res,200,{ok:true,data:isSuperAdmin(auth)?ADMIN_SERVICE_DEFS:ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly)});
   }
-  if(url.pathname==='/api/roles' && req.method==='GET') { if(!requirePerm(req,res,db,'roles:read')) return; return send(res,200,{ok:true,data:db.roles,permissions:db.permissions,granular:GRANULAR_PERMISSION_DEFS}); }
+  if(url.pathname==='/api/roles' && req.method==='GET') { const auth=requirePerm(req,res,db,'roles:read'); if(!auth) return; if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede consultar roles globales'}); return send(res,200,{ok:true,data:db.roles,permissions:db.permissions,granular:GRANULAR_PERMISSION_DEFS}); }
   if(url.pathname==='/api/users' && req.method==='GET') { if(!requirePerm(req,res,db,'users:read')) return; const auth=getAuth(req,db); const list=(db.users||[]).filter(u=>userInScope(auth,db,u)); return send(res,200,{ok:true,data:list.map(safeUser)}); }
   if(url.pathname==='/api/users/create-intent' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'users:create'); if(!auth) return;
@@ -5351,22 +5704,33 @@ const coreRequestHandler=async(req,res)=>{
     if(db.users.some(u=>String(u.username||'').toLowerCase()===b.username.toLowerCase())) return send(res,409,{ok:false,message:'Ese usuario ya existe'});
     const targetRoleId=Number(b.roleId||2);
     if(!canAssignRole(auth,db,targetRoleId)) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'No tienes permiso para asignar ese rol'});
-    let branchId=Number(b.branchId||0);
-    if(!branchId&&b.branchName) branchId=resolveOrCreateBranchByName(db,auth,b.branchName)||0;
-    if(!branchId) branchId=Number((scopedBranchIds(auth)||[])[0]||1);
-    if(!assertBranchScope(auth,db,branchId,res)) return;
-    let managedByUserId=null;
-    let adminGrants=[];
-    if(isSubAdmin(auth)){ managedByUserId=auth.user.id; if(targetRoleId!==2) return send(res,403,{ok:false,message:'Solo puede crear vendedores en su perfil'}); }
-    else if(isSubAdminRole(db,targetRoleId)){
-      if(!isSuperAdmin(auth)) return send(res,403,{ok:false,message:'Solo el Master puede crear sub-administradores'});
-      adminGrants=normalizeAdminGrants(b.adminGrants,targetRoleId);
+    const creatingSubAdmin=isSubAdminRole(db,targetRoleId);
+    if(isSubAdmin(auth)&&targetRoleId!==2) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'El subadministrador solo puede crear vendedores'});
+    if(creatingSubAdmin&&!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear subadministradores'});
+    if(isSubAdmin(auth)&&!enforceSubAdminCountLimit(db,auth,res,'vendors')) return;
+    let branchId=0;
+    if(!creatingSubAdmin){
+      branchId=Number(b.branchId||0);
+      if(!branchId&&b.branchName) branchId=resolveOrCreateBranchByName(db,auth,b.branchName)||0;
+      if(!branchId) branchId=Number((scopedBranchIds(auth)||[])[0]||1);
+      if(!assertBranchScope(auth,db,branchId,res)) return;
     }
-    const adminServiceKeys=isSubAdminRole(db,targetRoleId)?normalizeSubAdminServiceKeys(b.adminServiceKeys,b.adminGrants,targetRoleId):[]; if(isSubAdminRole(db,targetRoleId)) adminGrants=permissionsForSubAdminServiceKeys(adminServiceKeys); const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:b.branchIds||[branchId],managedByUserId,adminGrants,adminServiceKeys,adminTheme:isSubAdminRole(db,targetRoleId)?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:isSubAdminRole(db,targetRoleId)?String(b.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'sub-violeta'):db.settings.masterAdminDesignId,deviceLimit:isSubAdminRole(db,targetRoleId)?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,workspaceSettings:isSubAdminRole(db,targetRoleId)?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
+    const managedByUserId=isSubAdmin(auth)?Number(auth.user.id):null;
+    let adminGrants=[];
+    if(creatingSubAdmin) adminGrants=normalizeAdminGrants(b.adminGrants,targetRoleId);
+    const adminServiceKeys=creatingSubAdmin?normalizeSubAdminServiceKeys(b.adminServiceKeys,b.adminGrants,targetRoleId):[];
+    if(creatingSubAdmin) adminGrants=permissionsForSubAdminServiceKeys(adminServiceKeys);
+    const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:branchId?[branchId]:[],managedByUserId,adminGrants,adminServiceKeys,adminTheme:creatingSubAdmin?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:creatingSubAdmin?String(b.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'sub-violeta'):db.settings.masterAdminDesignId,deviceLimit:creatingSubAdmin?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,vendorLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.vendorLimit,-1):-1,branchLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.branchLimit,-1):-1,workspaceLotteryOverrides:{},workspaceSettings:creatingSubAdmin?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
     db.users.push(user);
-    auditAuth(db,'USER_CREATE',user.username,auth,{target:String(user.id),meta:{creationMode:'manual',roleId:targetRoleId,branchId}});
+    if(creatingSubAdmin){
+      const privateBranch=createSubAdminWorkspaceBranch(db,user);
+      user.branchId=Number(privateBranch.id);
+      user.branchIds=[Number(privateBranch.id)];
+      branchId=Number(privateBranch.id);
+    }
+    auditAuth(db,'USER_CREATE',user.username,auth,{target:String(user.id),meta:{creationMode:'manual',roleId:targetRoleId,branchId,independentWorkspace:creatingSubAdmin}});
     writeDb(db);
-    return send(res,201,{ok:true,data:safeUser(user)});
+    return send(res,201,{ok:true,data:safeUser(user),workspace:creatingSubAdmin?{clean:true,branchId}:null});
   }
   const userLotteriesRoute=url.pathname.match(/^\/api\/users\/(\d+)\/lotteries$/);
   if(userLotteriesRoute && req.method==='GET'){
@@ -5399,6 +5763,7 @@ const coreRequestHandler=async(req,res)=>{
   if(userPatch && req.method==='PATCH'){
     const auth=requirePerm(req,res,db,'users:update'); if(!auth) return; const id=Number(userPatch[1]); const u=db.users.find(x=>x.id===id); if(!u) return send(res,404,{ok:false,message:'Usuario no encontrado'}); if(!assertCanManageUser(auth,db,u,res)) return; const b=await readBody(req);
     if(b.roleId!==undefined && !canAssignRole(auth,db,Number(b.roleId))) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'No tienes permiso para asignar ese rol'});
+    if(isSubAdmin(auth)&&Number(u.id)===Number(auth.user.id)&&(b.roleId!==undefined||b.branchId!==undefined||b.branchIds!==undefined)) return send(res,403,{ok:false,code:'WORKSPACE_IDENTITY_LOCKED',message:'El subadministrador no puede cambiar su rol ni salir de su espacio independiente'});
     if(b.branchId!==undefined && !assertBranchScope(auth,db,Number(b.branchId),res)) return;
     if(b.branchIds!==undefined){
       for(const bid of (b.branchIds||[])) if(!assertBranchScope(auth,db,Number(bid),res)) return;
@@ -5422,6 +5787,12 @@ const coreRequestHandler=async(req,res)=>{
       const targetRoleId=Number(b.roleId!==undefined?b.roleId:u.roleId);
       if(!isSuperAdmin(auth)||!isSubAdminRole(db,targetRoleId)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede definir el límite de dispositivos del sub-administrador'});
       u.deviceLimit=normalizeSubAdminDeviceLimit(b.deviceLimit,-1);
+    }
+    if(b.vendorLimit!==undefined||b.branchLimit!==undefined){
+      const targetRoleId=Number(b.roleId!==undefined?b.roleId:u.roleId);
+      if(!isSuperAdmin(auth)||!isSubAdminRole(db,targetRoleId)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede definir los límites del subadministrador'});
+      if(b.vendorLimit!==undefined) u.vendorLimit=normalizeSubAdminCountLimit(b.vendorLimit,-1);
+      if(b.branchLimit!==undefined) u.branchLimit=normalizeSubAdminCountLimit(b.branchLimit,-1);
     }
     if(b.workspaceSettings!==undefined){
       const targetRoleId=Number(b.roleId!==undefined?b.roleId:u.roleId);
@@ -5466,7 +5837,7 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/branches' && req.method==='GET'){ const auth=requirePerm(req,res,db,'branches:read'); if(!auth) return; return send(res,200,{ok:true,data:filterByBranchScope(auth,db.branches||[],'id')}); }
   if(url.pathname==='/api/branches' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'branches:create'); if(!auth) return; const b=await readBody(req); if(!b.name) return send(res,400,{ok:false,message:'Nombre de banca requerido'});
+    const auth=requirePerm(req,res,db,'branches:create'); if(!auth) return; if(!enforceSubAdminCountLimit(db,auth,res,'branches')) return; const b=await readBody(req); if(!b.name) return send(res,400,{ok:false,message:'Nombre de banca requerido'});
     const item={id:uid(),name:b.name,code:b.code||('B'+uid()),active:b.active!==false,address:b.address||'',phone:b.phone||'',commissionPercent:Number(b.commissionPercent||0),canPayOtherBranches:!!b.canPayOtherBranches,managedByUserId:isSubAdmin(auth)?auth.user.id:null,createdAt:now()};
     db.branches.push(item);
     if(isSubAdmin(auth)){
@@ -5539,13 +5910,13 @@ const coreRequestHandler=async(req,res)=>{
       .filter(u=>Number(u.roleId)===2&&u.active!==false&&!u.blocked&&userInScope(auth,db,u))
       .map(safeUser);
     const deviceLimit=subAdminDeviceLimitState(db,auth);
-    return send(res,200,{ok:true,data:{devices,vendors},multiDevicePolicy:{enabled:true,identity:'CRYPTOGRAPHIC_INSTALLATION',sameVendorAllowed:true,repeatedAndroidIdAllowed:true,deviceLimit},ws:wsStats(),pendingLiveMs:DEVICE_PENDING_LIVE_MS,serverTime:now(),source:'SERVER_AUTHORITATIVE'});
+    return send(res,200,{ok:true,data:{devices,vendors},multiDevicePolicy:{enabled:true,identity:'CRYPTOGRAPHIC_INSTALLATION',sameVendorAllowed:true,repeatedAndroidIdAllowed:true,deviceLimit},ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,serverTime:now(),source:'SERVER_AUTHORITATIVE'});
   }
   if(url.pathname==='/api/devices' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:create'); if(!auth) return; const b=await readBody(req);
     if(db.devices.some(d=>String(d.code).toLowerCase()===String(b.code||'').toLowerCase())) return send(res,409,{ok:false,message:'Ese código de dispositivo ya existe'});
     const hasHw=!!normalizeHardwareId(b.androidId);
-    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId:Number(b.branchId||1),userId:b.userId?Number(b.userId):null,type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:b.authorized!==false,blocked:!!b.blocked,linked:hasHw?b.linked!==false:false,activatedAt:hasHw?now():null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
+    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId:Number(b.branchId||1),userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:b.authorized!==false,blocked:!!b.blocked,linked:hasHw?b.linked!==false:false,activatedAt:hasHw?now():null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
     if(!assertBranchScope(auth,db,item.branchId,res)) return;
     if(!enforceSubAdminDeviceLimit(db,auth,res,item)) return;
     if(hasHw) ensureDeviceEnrollmentCode(item);
@@ -5759,8 +6130,9 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:item});
   }
   if(url.pathname==='/api/devices/live' && req.method==='GET'){
-    if(!requirePerm(req,res,db,'devices:read')) return;
-    return send(res,200,{ok:true,data:devicesLiveStatus(db),ws:wsStats(),pendingLiveMs:DEVICE_PENDING_LIVE_MS,staleEnrollMs:DEVICE_STALE_ENROLL_MS});
+    const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
+    const allowedIds=new Set(filterByBranchScope(auth,db.devices||[]).map(d=>Number(d.id)));
+    return send(res,200,{ok:true,data:devicesLiveStatus(db).filter(d=>allowedIds.has(Number(d.id))),ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,staleEnrollMs:DEVICE_STALE_ENROLL_MS});
   }
   if(url.pathname==='/api/devices/purge-stale' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
@@ -5803,13 +6175,24 @@ const coreRequestHandler=async(req,res)=>{
     audit(db,'ANGUILLA_CATALOG_SYNC',`Creadas ${result.created} · actualizadas ${result.updated}`,auth.user.username,{backup:backup.name,total:result.total});writeDb(db);wsEmitSyncRefresh();
     return send(res,200,{ok:true,message:'Catálogo completo de Anguilla actualizado',data:result,backup:{name:backup.name,sha256:backup.sha256},lotteries:activeLotteries(db).filter(l=>String(l.group||'').toLowerCase()==='anguilla')});
   }
-  if(url.pathname==='/api/lotteries' && req.method==='GET') return send(res,200,{ok:true,data:activeLotteries(db)});
+  if(url.pathname==='/api/lotteries' && req.method==='GET'){const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});return send(res,200,{ok:true,data:effectiveLotteriesForAuth(db,auth)});}
   if(url.pathname==='/api/lotteries' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'lotteries:create'); if(!auth) return; const b=await readBody(req); if(!b.name) return send(res,400,{ok:false,message:'Nombre de lotería requerido'}); const item={id:uid(),name:b.name,group:b.group||'Dominicanas',active:b.active!==false,openTime:b.openTime||'08:00',closeTime:b.closeTime||'20:00',allowedTypes:b.allowedTypes||['directo','pale','superpale','tripleta'],maxByNumber:Number(b.maxByNumber||0),createdAt:now()}; db.lotteries.push(item); audit(db,'LOTTERY_CREATE',item.name,auth.user.username); writeDb(db); return send(res,201,{ok:true,data:item});
+    const auth=requirePerm(req,res,db,'lotteries:create'); if(!auth) return; if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear loterías globales'}); const b=await readBody(req); if(!b.name) return send(res,400,{ok:false,message:'Nombre de lotería requerido'}); const item={id:uid(),name:b.name,group:b.group||'Dominicanas',active:b.active!==false,openTime:b.openTime||'08:00',closeTime:b.closeTime||'20:00',allowedTypes:b.allowedTypes||['directo','pale','superpale','tripleta'],maxByNumber:Number(b.maxByNumber||0),createdAt:now()}; db.lotteries.push(item); audit(db,'LOTTERY_CREATE',item.name,auth.user.username); writeDb(db); return send(res,201,{ok:true,data:item});
   }
   const lotteryPatch=url.pathname.match(/^\/api\/lotteries\/(\d+)$/);
   if(lotteryPatch && req.method==='PATCH'){
-    const auth=requirePerm(req,res,db,'lotteries:update'); if(!auth) return; const item=db.lotteries.find(x=>x.id===Number(lotteryPatch[1])); if(!item) return send(res,404,{ok:false,message:'Lotería no encontrada'}); const b=await readBody(req); ['name','group','active','openTime','closeTime','allowedTypes','maxByNumber'].forEach(k=>{if(b[k]!==undefined)item[k]=k==='maxByNumber'?Number(b[k]):b[k]}); if(b.allowedTypes && Array.isArray(b.allowedTypes) && !b.allowedTypes.includes('superpale')){ db.settings.superPalePairs=(db.settings.superPalePairs||[]).filter(p=>Number(p.a??p[0])!==Number(item.id) && Number(p.b??p[1])!==Number(item.id)); } audit(db,'LOTTERY_UPDATE',item.name,auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:item});
+    const auth=requirePerm(req,res,db,'lotteries:update'); if(!auth) return; const globalItem=db.lotteries.find(x=>x.id===Number(lotteryPatch[1])); if(!globalItem) return send(res,404,{ok:false,message:'Lotería no encontrada'}); const b=await readBody(req);
+    if(isSubAdmin(auth)){
+      const owner=auth.user; owner.workspaceLotteryOverrides=normalizeWorkspaceLotteryOverrides(db,owner.workspaceLotteryOverrides||{});
+      const current={...(owner.workspaceLotteryOverrides[String(globalItem.id)]||{})};
+      for(const key of SUBADMIN_LOTTERY_OVERRIDE_KEYS){if(b[key]!==undefined)current[key]=b[key];}
+      owner.workspaceLotteryOverrides[String(globalItem.id)]=current;
+      owner.workspaceLotteryOverrides=normalizeWorkspaceLotteryOverrides(db,owner.workspaceLotteryOverrides);
+      auditAuth(db,'SUBADMIN_LOTTERY_OVERRIDE',globalItem.name,auth,{target:String(globalItem.id),meta:{privateWorkspace:true,changes:Object.keys(b)}});
+      writeDb(db);wsEmitSyncRefresh(null,db,{workspaceOwnerId:owner.id});
+      return send(res,200,{ok:true,data:effectiveLotteryById(db,auth,globalItem.id),privateWorkspace:true,message:'Cambio guardado únicamente en su espacio independiente'});
+    }
+    const item=globalItem; ['name','group','active','openTime','closeTime','allowedTypes','maxByNumber','shortCode','shortCodes'].forEach(k=>{if(b[k]!==undefined)item[k]=k==='maxByNumber'?Number(b[k]):b[k]}); if(b.allowedTypes && Array.isArray(b.allowedTypes) && !b.allowedTypes.includes('superpale')){ db.settings.superPalePairs=(db.settings.superPalePairs||[]).filter(p=>Number(p.a??p[0])!==Number(item.id) && Number(p.b??p[1])!==Number(item.id)); } audit(db,'LOTTERY_UPDATE',item.name,auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:item});
   }
   if(lotteryPatch && req.method==='DELETE'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede eliminar loterías'});
@@ -5825,7 +6208,14 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,message:'Lotería eliminada. Los tickets y resultados históricos se conservaron.',backup:{name:backup.name,sha256:backup.sha256},data:{id,name:item.name,userAssignments,pairs,limits,sources,aliases,historicalTickets:(db.tickets||[]).filter(t=>(t.plays||[]).some(p=>Number(p.lotteryId)===id||Number(p.linkedLotteryId||p.lotteryId2||0)===id)).length,historicalResults:(db.results||[]).filter(r=>Number(r.lotteryId)===id).length}});
   }
   if(url.pathname==='/api/schedules/apply-all' && req.method==='PATCH'){
-    const auth=requirePerm(req,res,db,'schedules:update'); if(!auth) return; const b=await readBody(req); db.lotteries.forEach(l=>{ if(b.openTime) l.openTime=b.openTime; if(b.closeTime) l.closeTime=b.closeTime; }); audit(db,'SCHEDULE_APPLY_ALL',`${b.openTime||''}-${b.closeTime||''}`,auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:activeLotteries(db)});
+    const auth=requirePerm(req,res,db,'schedules:update'); if(!auth) return; const b=await readBody(req);
+    if(isSubAdmin(auth)){
+      auth.user.workspaceLotteryOverrides=normalizeWorkspaceLotteryOverrides(db,auth.user.workspaceLotteryOverrides||{});
+      for(const l of (db.lotteries||[])){const row={...(auth.user.workspaceLotteryOverrides[String(l.id)]||{})};if(b.openTime)row.openTime=b.openTime;if(b.closeTime)row.closeTime=b.closeTime;auth.user.workspaceLotteryOverrides[String(l.id)]=row;}
+      auth.user.workspaceLotteryOverrides=normalizeWorkspaceLotteryOverrides(db,auth.user.workspaceLotteryOverrides);
+      auditAuth(db,'SUBADMIN_SCHEDULE_APPLY_ALL',`${b.openTime||''}-${b.closeTime||''}`,auth,{meta:{privateWorkspace:true}});writeDb(db);wsEmitSyncRefresh(null,db,{workspaceOwnerId:auth.user.id});return send(res,200,{ok:true,data:effectiveLotteriesForAuth(db,auth),privateWorkspace:true});
+    }
+    db.lotteries.forEach(l=>{ if(b.openTime) l.openTime=b.openTime; if(b.closeTime) l.closeTime=b.closeTime; }); audit(db,'SCHEDULE_APPLY_ALL',`${b.openTime||''}-${b.closeTime||''}`,auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:activeLotteries(db)});
   }
   if(url.pathname==='/api/devices/ping' && req.method==='POST'){
     const auth=getAuth(req,db);
@@ -5851,30 +6241,54 @@ const coreRequestHandler=async(req,res)=>{
     const displayPlays=collapseTicketPlaysForDisplay(v.plays);
     return send(res,200,{ok:true,data:{code:ticket.code,thermal:ticketThermal(ticket,db),total:v.total,playCount:displayPlays.length,plays:v.plays,displayPlays}});
   }
-  if(url.pathname==='/api/tickets' && req.method==='POST'){
+  if((url.pathname==='/api/tickets'||url.pathname==='/api/v1/tickets') && req.method==='POST'){
     const auth=requirePermModule(req,res,db,'sales:create','vender','No tienes permiso para vender'); if(!auth) return;
     const b=await readBody(req);
-    const clientSaleId=String(b.clientSaleId||'').trim().slice(0,120);
-    if(clientSaleId){
-      const existing=(db.tickets||[]).find(t=>String(t.clientSaleId||'')===clientSaleId);
-      if(existing){
-        if(Number(existing.userId)!==Number(auth.user.id)) return send(res,409,{ok:false,code:'CLIENT_SALE_ID_COLLISION',message:'Identificador de venta ya utilizado por otro usuario'});
-        existing.thermal=ticketThermal(existing,db);
-        return send(res,200,{ok:true,data:existing,duplicateRequest:true,recovered:true,message:'Venta ya registrada anteriormente; se recuperó el ticket existente'});
-      }
-    }
-    if(b.offline && !userCan(auth.user,auth.role,'offline')) return denyModule(res,'No tienes permiso para vender offline');
-    if(b.offline && !sessionOfflineAllowed(auth.session)) return send(res,403,{ok:false,code:'OFFLINE_EXPIRED',message:'Tiempo offline vencido. Debes reconectar para vender.'});
-    if(b.offline && offlinePolicyMinutes(db.settings)===0) return send(res,403,{ok:false,code:'OFFLINE_DISABLED',message:'Venta offline no permitida por el administrador.'});
-    const v=validateTicketPlays(db, auth, b);
-    if(v.error) return send(res,v.error.status,v.error.body);
-    const {plays,total}=v;
+    const tx=clientTxInfo(req,b);
+    if(!tx.ok)return send(res,400,{ok:false,code:tx.code,message:tx.message});
+    const clientTxId=tx.value;
+    const requestHash=ticketIntentHash(auth,b);
     const branchId=Number(auth.user.branchId||b.branchId||1);
-    const customer=upsertCustomer(db,b); const ticket={id:uid(),code:generateTicketCode(db),clientSaleId:clientSaleId||null,branchId,userId:auth.user.id,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now()};
-    ticket.thermal=ticketThermal(ticket,db);
-    db.tickets.unshift(ticket); refreshCustomerTotals(db); audit(db,'TICKET_CREATE',`${ticket.code} RD$ ${ticket.total}`,auth.user.username); writeDb(db); wsEmitTicket('created', ticket); return send(res,201,{ok:true,data:{...ticket,displayPlays:collapseTicketPlaysForDisplay(ticket.plays)}});
+    const existing=(db.tickets||[]).find(t=>String(t.clientTxId||t.client_tx_id||t.clientSaleId||'').toLowerCase()===clientTxId);
+    if(existing){
+      if(Number(existing.userId)!==Number(auth.user.id)||String(existing.clientRequestHash||requestHash)!==String(requestHash))return send(res,409,{ok:false,code:'CLIENT_TX_ID_COLLISION',message:'Este client_tx_id ya fue usado para otra intención de venta'});
+      existing.thermal=ticketThermal(existing,db);
+      return send(res,200,{ok:true,data:{...existing,displayPlays:collapseTicketPlaysForDisplay(existing.plays||[])},idempotent:true,duplicateRequest:true,recovered:true,message:'Venta ya registrada; se recuperó el ticket existente'});
+    }
+    const reservation=await reserveTicketTx(clientTxId,requestHash,auth.user.id,branchId);
+    if(reservation.error)return send(res,reservation.error.status,reservation.error.body);
+    if(reservation.replay){const replay=replayTicketTxResponse(db,reservation.replay);return send(res,replay.status,replay.body);}
+    let persisted=false;
+    const rejectTx=async(status,body)=>{await finalizeTicketTx(clientTxId,'REJECTED',status,{...body,_httpStatus:status});return send(res,status,body)};
+    try{
+      if(b.offline && !userCan(auth.user,auth.role,'offline')) return await rejectTx(403,{ok:false,code:'OFFLINE_PERMISSION_DENIED',message:'No tienes permiso para vender offline'});
+      if(b.offline && !sessionOfflineAllowed(auth.session)) return await rejectTx(403,{ok:false,code:'OFFLINE_EXPIRED',message:'Tiempo offline vencido. Debes reconectar para vender.'});
+      if(b.offline && offlinePolicyMinutes(db.settings)===0) return await rejectTx(403,{ok:false,code:'OFFLINE_DISABLED',message:'Venta offline no permitida por el administrador.'});
+      const serverAcceptedAtEpochMs=Date.now();
+      const v=validateTicketPlays(db,auth,b,{strictSchedule:true,atEpochMs:serverAcceptedAtEpochMs});
+      if(v.error)return await rejectTx(v.error.status,{...v.error.body,client_tx_id:clientTxId});
+      const {plays,total}=v;
+      const workspaceOwner=subAdminOwnerForUser(db,auth.user);
+      b.managedByUserId=workspaceOwner?Number(workspaceOwner.id):null;
+      const customer=upsertCustomer(db,b);
+      const ticket={id:uid(),code:generateTicketCode(db),clientTxId,client_tx_id:clientTxId,clientSaleId:clientTxId,clientRequestHash:requestHash,branchId,userId:auth.user.id,managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),serverAcceptedAtEpochMs,clockSource:'SERVER'};
+      ticket.thermal=ticketThermal(ticket,db);
+      db.tickets.unshift(ticket);
+      refreshCustomerTotals(db);
+      audit(db,'TICKET_CREATE',`${ticket.code} RD$ ${ticket.total} · tx ${clientTxId}`,auth.user.username,{clientTxId,serverAcceptedAtEpochMs});
+      const write=writeDb(db);
+      const persistence=await verifyDurableStateWrite(write.revision,write.checksum);
+      const context=requestPersistenceContext.getStore();if(context)context.persistenceRequested=false;
+      persisted=true;
+      const response={ok:true,data:{...ticket,displayPlays:collapseTicketPlaysForDisplay(ticket.plays)},idempotent:false,client_tx_id:clientTxId,serverTimeEpochMs:serverAcceptedAtEpochMs,persistence};
+      await finalizeTicketTx(clientTxId,'COMPLETE',201,response,ticket);
+      wsEmitTicket('created',ticket);
+      return send(res,201,response);
+    }catch(error){
+      if(!persisted){try{await releaseTicketTx(clientTxId,requestHash,auth.user.id)}catch{}}
+      throw error;
+    }
   }
-
   // V156 — Vista previa exclusiva de Premios. No depende del permiso de Monitoreo.
   const prizeTicketPreview=url.pathname.match(/^\/api\/prizes\/tickets\/([^\/]+)\/preview$/);
   if(prizeTicketPreview && req.method==='GET'){
@@ -6547,37 +6961,33 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'sales:create'); if(!auth) return;
     const b=await readBody(req);
     const received={tickets:0,errors:[]};
-    if(Array.isArray(b.tickets)){
-      for(const incoming of b.tickets){
-        try{
-          const incomingClientSaleId=String(incoming.clientSaleId||'').trim().slice(0,120);
-          if((incoming.localId && db.tickets.some(t=>t.localId && String(t.localId)===String(incoming.localId))) || (incomingClientSaleId && db.tickets.some(t=>String(t.clientSaleId||'')===incomingClientSaleId))) continue;
-          const plays=(incoming.plays||[]).map(normalizePlay).map(p=>({...p, lottery:(db.lotteries.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería'}));
-          if(!plays.length) continue;
-          const total=plays.reduce((a,p)=>a+Number(p.amount||0),0);
-          const ticket={id:uid(),localId:incoming.localId||'',clientSaleId:incomingClientSaleId||null,code:(String(incoming.code||'').trim()||generateTicketCode(db)),branchId:Number(auth.user.branchId||incoming.branchId||1),userId:auth.user.id,customerName:incoming.customerName||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:incoming.createdAt||now(),updatedAt:now(),source:'SYNC'};
-          ticket.thermal=ticketThermal(ticket,db); db.tickets.unshift(ticket); received.tickets++;
-        }catch(e){ received.errors.push(String(e.message||e)); }
-      }
+    if(Array.isArray(b.tickets)&&b.tickets.length){
+      return send(res,409,{ok:false,code:'OFFLINE_BATCH_TICKETS_DISABLED',message:'Por seguridad anti-fraude, los tickets no se aceptan por lotes offline. Cada venta debe enviarse a /api/v1/tickets con el mismo client_tx_id en cada reintento.',serverTimeEpochMs:Date.now()});
     }
-    db.settings.lastSyncAt=now(); audit(db,'SYNC_PUSH',`Tickets recibidos: ${received.tickets}`,auth.user.username); writeDb(db); return send(res,200,{ok:true,data:received});
+    db.settings.lastSyncAt=now(); writeDb(db,{bumpRevision:false}); return send(res,200,{ok:true,data:received});
   }
 
 
 
   if(url.pathname==='/api/system/status' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'reports:read'); if(!auth) return;
-    const onlineDevices=(db.devices||[]).filter(d=>d.lastSeenAt && (Date.now()-new Date(d.lastSeenAt).getTime()) < 1000*60*5);
+    const scope=scopedBootstrap(db,auth);
+    const devices=scope?scope.devices:(db.devices||[]);
+    const tickets=scope?scope.tickets:(db.tickets||[]);
+    const users=scope?scope.users:(db.users||[]);
+    const branches=scope?scope.branches:(db.branches||[]);
+    const lotteries=effectiveLotteriesForAuth(db,auth);
+    const onlineDevices=devices.filter(d=>d.lastSeenAt && (Date.now()-new Date(d.lastSeenAt).getTime()) < 1000*60*5);
     return send(res,200,{ok:true,data:{
-      project:db.meta,
+      project:isSuperAdmin(auth)?db.meta:{name:'LIZLOTTERY',version:BUILD_VERSION,workspace:'independent'},
       serverTime:now(),
-      databaseFile:DB_FILE,
-      tickets:db.tickets.length,
-      users:db.users.length,
-      branches:db.branches.length,
-      lotteries:db.lotteries.length,
+      tickets:tickets.length,
+      users:users.filter(u=>Number(u.id)!==Number(auth.user.id)).length,
+      branches:branches.length,
+      lotteries:lotteries.length,
       onlineDevices:onlineDevices.length,
-      offlineSalesEnabled:!!db.settings.offlineSalesEnabled,
+      ws:wsStatsForAuth(db,auth),
+      offlineSalesEnabled:!!effectiveSettingsForAuth(db,auth).offlineSalesEnabled,
       requireAuthorizedDevice:!!db.settings.requireAuthorizedDevice,
       lastSyncAt:db.settings.lastSyncAt||null
     }});
@@ -7347,7 +7757,7 @@ async function startRuntimeServer(){
     startPostRestoreSchedulers();
     console.log(`LOTERIAS DOMINICANAS v${BUILD_VERSION} en ${runtimeScheme}://${HOST}:${PORT}`);
     console.log(`[V175] env=${RUNTIME_ENV} · forceHttps=${FORCE_HTTPS} · trustProxy=${TRUST_PROXY} · mutationLock=${MUTATION_LOCK_ENABLED} · publicUrl=${PUBLIC_URL||'(no configurada)'}`);
-    console.log(`[R50 H6][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
+    console.log(`[R50 H9][DURABLE] almacenamiento=${durableReady?'PostgreSQL permanente':'JSON local'} · pendiente=${durablePendingJson!==null}`);
     if(RUNTIME_ENV==='production'&&!FORCE_HTTPS&&runtimeScheme!=='https')console.warn('[R48][TLS] Producción está funcionando sin VF_FORCE_HTTPS. Se conserva HTTP por compatibilidad local; active HTTPS/WSS antes de publicar fuera de la red privada.');
   });
 }
@@ -7427,10 +7837,12 @@ wss.on('connection', (ws, req)=>{
   client.authenticated = true;
   client.userId = auth.user.id;
   client.username = auth.user.username;
+  client.roleId = auth.user.roleId;
+  client.ownerUserId = Number((isSubAdmin(auth)?auth.user:subAdminOwnerForUser(db,auth.user))?.id||0)||null;
   const wsDevice=deviceCode?findDeviceByCode(db,deviceCode):null;
   client.branchId = Number(wsDevice?.branchId||auth.user.branchId || (auth.user.branchIds||[])[0] || 1);
   wsSend(client, 'connected', { ok:true, clientType, userId:client.userId, deviceCode, branchId:client.branchId, serverTime:now(), version:db.meta?.version||BUILD_VERSION, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:resultSyncStatus(db), recoveryPull:'/api/sync/pull', activationUi:apkActivationUiPolicy(), ...apkActivationUiPolicy() });
-  wsNotifyAdmins('client:join', { clientType, userId:client.userId, username:client.username, deviceCode });
+  wsNotifyAdmins('client:join', { clientType, userId:client.userId, username:client.username, deviceCode, branchId:client.branchId, workspaceOwnerId:client.ownerUserId });
 
   ws.on('message',(raw)=>{
     client.lastPongAt=Date.now();
@@ -7451,7 +7863,7 @@ wss.on('connection', (ws, req)=>{
 
   ws.on('close', ()=>{
     wsClients.delete(client);
-    wsNotifyAdmins('client:leave', { clientType, userId:client.userId, username:client.username, deviceCode });
+    wsNotifyAdmins('client:leave', { clientType, userId:client.userId, username:client.username, deviceCode, branchId:client.branchId, workspaceOwnerId:client.ownerUserId });
   });
 });
 
@@ -7507,7 +7919,7 @@ function startPostRestoreSchedulers(){
   localBackupTimer=setInterval(runAutoBackup,1000*60*60*6);localBackupTimer.unref?.();
   durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H3][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);durableBackupTimer.unref?.();
   const startupTimer=setTimeout(()=>runAutoImport().catch(error=>console.error('[AUTO-IMPORT H3] Recuperación inicial:',String(error?.message||error))),1000);startupTimer.unref?.();
-  console.log('[R50 H6] Restauración PostgreSQL confirmada; vista única multilotería, suma de montos y sincronización listas.');
+  console.log('[R50 H8] Restauración PostgreSQL confirmada; espacios independientes, permisos y límites listos.');
 }
 // R50 H3 programa la primera sincronización después de restaurar PostgreSQL y abrir el servidor.
 
