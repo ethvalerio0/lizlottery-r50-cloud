@@ -27,8 +27,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.199';
-const BUILD_ID = 'LIZLOTTERY-R50-H9-SUBADMIN-ANTIFRAUDE-IDEMPOTENCIA';
+const BUILD_VERSION = '1.0.200';
+const BUILD_ID = 'LIZLOTTERY-R50-H10-UUID-COMPATIBILIDAD-IMPRESION';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -1323,12 +1323,12 @@ function clientTxInfo(req,body={}){
     ['client_tx_id',body.client_tx_id],['clientTxId',body.clientTxId],['clientSaleId',body.clientSaleId],
     ['Idempotency-Key',req.headers['idempotency-key']],['X-Client-Tx-Id',req.headers['x-client-tx-id']]
   ].map(([source,value])=>({source,value:String(value||'').trim()})).filter(x=>x.value);
-  const unique=[...new Set(entries.map(x=>x.value.toLowerCase()))];
-  if(unique.length>1)return {ok:false,code:'CLIENT_TX_ID_MISMATCH',message:'Los identificadores de la intención de venta no coinciden'};
-  const value=entries[0]?.value||'';
-  if(!value)return {ok:false,code:'CLIENT_TX_ID_REQUIRED',message:'La venta requiere client_tx_id UUID v4 para evitar tickets duplicados'};
-  if(!isUuidV4(value))return {ok:false,code:'CLIENT_TX_ID_INVALID',message:'client_tx_id debe ser un UUID v4 válido'};
-  return {ok:true,value:value.toLowerCase()};
+  const validEntries=entries.filter(x=>isUuidV4(x.value));
+  const uniqueValid=[...new Set(validEntries.map(x=>x.value.toLowerCase()))];
+  if(uniqueValid.length>1)return {ok:false,code:'CLIENT_TX_ID_MISMATCH',message:'Los identificadores UUID de la intención de venta no coinciden'};
+  if(uniqueValid.length===1)return {ok:true,value:uniqueValid[0]};
+  if(entries.length)return {ok:false,code:'CLIENT_TX_ID_INVALID',message:'client_tx_id debe ser un UUID v4 válido'};
+  return {ok:false,code:'CLIENT_TX_ID_REQUIRED',message:'La venta requiere client_tx_id UUID v4 para evitar tickets duplicados'};
 }
 function ticketIntentHash(auth,body={}){
   const plays=Array.isArray(body.plays)?body.plays.map(normalizePlay).map(p=>({
@@ -2213,7 +2213,8 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H9 = `<script id="vf199-network-antifraud-ru
   function stable(v){if(v===null||v===undefined)return null;if(Array.isArray(v))return v.map(stable);if(typeof v==='object'){var o={};Object.keys(v).sort().forEach(function(k){if(['client_tx_id','clientTxId','clientSaleId','createdAt','clientTime','deviceTime','timestamp','retryCount'].indexOf(k)<0)o[k]=stable(v[k]);});return o;}return v;}
   function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
   function ticketPath(url){try{return /^\/api\/(?:v1\/)?tickets$/.test(new URL(String(url),location.href).pathname);}catch(e){return false;}}
-  function prepare(body){var obj=typeof body==='string'?JSON.parse(body||'{}'):Object.assign({},body||{});var key=hash(JSON.stringify(stable(obj)));var id=obj.client_tx_id||obj.clientTxId||obj.clientSaleId||pending[key];if(!id){id=uuid();pending[key]=id;save();}obj.client_tx_id=id;obj.clientTxId=id;obj.clientSaleId=id;return {body:JSON.stringify(obj),key:key,id:id};}
+  function validUuid(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'').trim());}
+  function prepare(body){var obj=typeof body==='string'?JSON.parse(body||'{}'):Object.assign({},body||{});var key=hash(JSON.stringify(stable(obj)));var candidates=[obj.client_tx_id,obj.clientTxId,obj.clientSaleId,pending[key]];var id='';for(var i=0;i<candidates.length;i++){if(validUuid(candidates[i])){id=String(candidates[i]).trim().toLowerCase();break;}}if(!id){id=uuid();pending[key]=id;save();}obj.client_tx_id=id;obj.clientTxId=id;obj.clientSaleId=id;return {body:JSON.stringify(obj),key:key,id:id};}
   function settle(prepared,response){if(!prepared)return;try{var status=Number(response&&response.status||0);if((status>=200&&status<300)||(status>=400&&status<500&&status!==425)){delete pending[prepared.key];save();}}catch(e){}}
   function overlay(){var el=document.getElementById('vf199-network-guard');if(el)return el;el=document.createElement('div');el.id='vf199-network-guard';el.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,.96);display:none;align-items:center;justify-content:center;color:#fff;font:700 16px system-ui;text-align:center;padding:24px;pointer-events:auto';el.innerHTML='<div><div style="width:34px;height:34px;border:4px solid #334155;border-top-color:#38bdf8;border-radius:50%;margin:0 auto 14px;animation:vf199spin .9s linear infinite"></div><div>Verificando conexión...</div></div>';var style=document.createElement('style');style.textContent='@keyframes vf199spin{to{transform:rotate(360deg)}}';document.head.appendChild(style);document.documentElement.appendChild(el);return el;}
   function freeze(){if(paused)return;overlay().style.display='flex';document.documentElement.setAttribute('data-vf-network-frozen','1');}
