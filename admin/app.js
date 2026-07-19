@@ -1,12 +1,13 @@
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
 // LIZLOTTERY_R50_H8_SUBADMIN_ESPACIO_INDEPENDIENTE_UI
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
-const ADMIN_BUILD_VERSION='1.0.199-r50-h9-subadmin-antifraude';
+// LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
+const ADMIN_BUILD_VERSION='1.0.202-r50-h12-horarios-sync-login';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H9-SUBADMIN-ANTIFRAUDE-IDEMPOTENCIA';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H12-HORARIOS-SYNC-2S-LOGIN-FLEXIBLE';
 let vf172Runtime=null;
 let token=sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''; try{if(token)sessionStorage.setItem('vf_token',token);localStorage.removeItem('vf_token')}catch{}
 const ADMIN_TAB_KEY='vf_admin_tab';
@@ -1584,7 +1585,7 @@ ${d.lotteries.map(l=>`<div class="card vf155-lottery-card" style="margin:8px 0">
 </div><button class="btn" onclick="saveLotteryShortCodes(${l.id})">Guardar abreviaturas</button></div></div>`).join('')}
 </div>
 ${tableActions(d.lotteries,['id','name','group','openTime','closeTime','isOpen','active'],'lottery')}`);
-if(state.tab==='horarios')return layout(`<h1>Horarios manuales</h1><div class="card row"><input id="allOpen" class="inp" type="text" inputmode="numeric" value="08:00 AM" placeholder="08:00 AM"><input id="allClose" class="inp" type="text" inputmode="numeric" value="08:00 PM" placeholder="08:00 PM"><button class="btn" onclick="applySchedules()">Aplicar a todas</button></div><div class="grid">${d.lotteries.map(l=>`<div class="card"><h3>${l.name}</h3><p>Estado: <b>${l.isOpen?'ABIERTA':'CERRADA'}</b></p><p>Apertura: <input class="inp" id="op${l.id}" type="text" inputmode="numeric" value="${formatAdminClock12(l.openTime)}" placeholder="08:00 AM"></p><p>Cierre: <input class="inp" id="cl${l.id}" type="text" inputmode="numeric" value="${formatAdminClock12(l.closeTime)}" placeholder="08:00 PM"></p><button class="btn" onclick="updateLottery(${l.id})">Guardar horario</button></div>`).join('')}</div>`);
+if(state.tab==='horarios')return layout(`<h1>Horarios manuales</h1><div class="card vf202-schedule-all"><label>Apertura general<input id="allOpen" class="inp vf202-time-input" type="time" step="60" value="08:00"></label><label>Cierre general<input id="allClose" class="inp vf202-time-input" type="time" step="60" value="20:00"></label><button class="btn" onclick="applySchedules()">Aplicar a todas</button></div><div class="grid vf202-schedule-grid">${d.lotteries.map(l=>`<div class="card vf202-schedule-card ${l.isOpen?'vf202-open':'vf202-closed'}"><div class="vf202-schedule-head"><h3>${l.name}</h3><span class="vf202-schedule-state">${l.isOpen?'ABIERTA':'CERRADA'}</span></div><div class="vf202-schedule-times"><label>Apertura<input class="inp vf202-time-input" id="op${l.id}" type="time" step="60" value="${String(l.openTime||'08:00').slice(0,5)}"></label><label>Cierre<input class="inp vf202-time-input" id="cl${l.id}" type="time" step="60" value="${String(l.closeTime||'20:00').slice(0,5)}"></label></div><button class="btn vf202-save-schedule" onclick="updateLottery(${l.id})">Guardar horario</button></div>`).join('')}</div>`);
 if(state.tab==='ventas')return layout(`<h1>Ventas</h1><div class="card"><div class="row"><select id="lottery" class="inp">${d.lotteries.filter(l=>l.active).map(l=>`<option value="${l.id}">${l.name}</option>`).join('')}</select><input id="customer" class="inp" placeholder="Cliente opcional"><input id="num" class="inp" placeholder="Número"><input id="amount" class="inp" placeholder="Monto" type="number"><select id="ptype" class="inp"><option value="auto">Auto</option><option value="directo">Directo</option><option value="pale">Palé</option><option value="superpale">Súper Palé</option><option value="tripleta">Tripleta</option></select><button class="btn" onclick="addPlay()">Agregar</button><button class="btn" onclick="saveTicket()">Guardar Ticket</button><button class="btn danger" onclick="plays=[];playsView()">Limpiar</button></div><div id="plays" class="card small">Sin jugadas</div></div>`);
 if(state.tab==='ventasgeneral')return layout(`<h1>Ventas por banca / usuario</h1>
 <div class="card sales-admin-filter"><p class="small">Consulta qué vendió cada banca o usuario de forma independiente por día o rango de fechas.</p><div class="row"><div><label class="small">Desde</label><input id="asgFrom" class="inp" type="date" value="${adminToday()}"></div><div><label class="small">Hasta</label><input id="asgTo" class="inp" type="date" value="${adminToday()}"></div><div><label class="small">Banca</label><select id="asgBranch" class="inp"><option value="all">Todas las bancas</option>${d.branches.map(b=>`<option value="${b.id}">${branchNameEsc(b.name||b.code||b.id)}</option>`).join('')}</select></div><div><label class="small">Usuario</label><select id="asgUser" class="inp"><option value="all">Todos los usuarios</option>${d.users.map(u=>`<option value="${u.id}">${branchNameEsc(u.username||u.name||u.id)}</option>`).join('')}</select></div><button class="btn" onclick="loadAdminSalesBreakdown()">Buscar ventas</button></div></div><div id="adminSalesGeneralBox" class="card">Pulse Buscar ventas.</div>`);
@@ -2160,7 +2161,7 @@ async function updateLottery(id){
   });
 
   if(!r.ok)return alert(r.message);
-  refresh();
+  await refresh();
 }
 async function saveLotteryTypes(id){const types=['directo','pale','superpale','tripleta','pega4'].filter(t=>document.getElementById('lot'+id+'_'+t)?.checked); const r=await api('/api/lotteries/'+id,{method:'PATCH',body:JSON.stringify({allowedTypes:types})}); if(!r.ok)return alert(r.message||'Error'); alert('Tipos guardados para la lotería'); refresh()}
 async function saveLotteryShortCodes(id){const main=(document.getElementById('lot'+id+'_shortCode')?.value||'').trim(); const shortCodes={directo:(document.getElementById('lot'+id+'_sc_directo')?.value||main).trim(),pale:(document.getElementById('lot'+id+'_sc_pale')?.value||main).trim(),tripleta:(document.getElementById('lot'+id+'_sc_tripleta')?.value||main).trim(),pega4:(document.getElementById('lot'+id+'_sc_pega4')?.value||main).trim()}; Object.keys(shortCodes).forEach(k=>{if(!shortCodes[k]) delete shortCodes[k]}); const body={shortCode:main||shortCodes.directo||'',shortCodes}; const r=await api('/api/lotteries/'+id,{method:'PATCH',body:JSON.stringify(body)}); if(!r.ok)return alert(r.message||'Error'); alert('Abreviaturas guardadas'); refresh()}
@@ -2191,7 +2192,7 @@ async function applySchedules(){
   });
 
   if(!r.ok)return alert(r.message);
-  refresh();
+  await refresh();
 }
 async function toggle(type,id){if(type==='branch') await api('/api/branches/'+id,{method:'PATCH',body:JSON.stringify({active:false})}); if(type==='device') await api('/api/devices/'+id,{method:'PATCH',body:JSON.stringify({blocked:true})}); if(type==='lottery') await api('/api/lotteries/'+id,{method:'PATCH',body:JSON.stringify({active:false})}); refresh()}
 let plays=[];function addPlay(){const l=state.data.lotteries.find(x=>x.id==lottery.value);plays.push({lotteryId:l.id,lottery:l.name,number:num.value,amount:Number(amount.value||0),type:ptype.value==='auto'?undefined:ptype.value});playsView()}function playsView(){document.getElementById('plays').innerHTML=plays.map((p,i)=>`${i+1}. ${p.lottery} - ${p.type||'auto'} - ${p.number} - RD$ ${p.amount}`).join('<br>')||'Sin jugadas'}
@@ -3195,7 +3196,7 @@ const vf193OldRender=render;render=function(){const out=vf193OldRender();setTime
 function vf193AfterRender(){vf193Pill();vf193InstallCountdowns()}
 function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;const s=vf193Sync();p.classList.toggle('vf193-online',adminWsConnected);p.classList.toggle('vf193-offline',!adminWsConnected);p.innerHTML=adminWsConnected?'<i></i> Servidor conectado':'<i></i> Servidor desconectado · reconectando';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
 function vf193Clock(sec){sec=Math.max(0,Math.floor(Number(sec||0)));return `${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor((sec%3600)/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`}
-function vf193InstallCountdowns(){if(state.tab!=='horarios')return;const cards=[...document.querySelectorAll('.main.tab-horarios .grid>.card')],lots=state.data?.lotteries||[];cards.forEach((card,i)=>{const lot=lots[i];if(!lot)return;let box=card.querySelector('.vf193-countdown');if(!box){box=document.createElement('div');box.className='vf193-countdown';const p=[...card.querySelectorAll('p')].find(x=>String(x.textContent||'').includes('Estado:'));p?.insertAdjacentElement('afterend',box)}const sec=Math.max(0,Number(lot.remainingSeconds||0));box.dataset.end=lot.isOpen?String(Date.now()+sec*1000):'0';box.innerHTML=lot.isOpen?`Cierra en: <b>${vf193Clock(sec)}</b>`:'Estado del contador: <b>Cerrada</b>'})}
+function vf193InstallCountdowns(){if(state.tab!=='horarios')return;const cards=[...document.querySelectorAll('.main.tab-horarios .vf202-schedule-grid>.vf202-schedule-card')],lots=state.data?.lotteries||[];cards.forEach((card,i)=>{const lot=lots[i];if(!lot)return;let box=card.querySelector('.vf193-countdown');if(!box){box=document.createElement('div');box.className='vf193-countdown';const anchor=card.querySelector('.vf202-schedule-head');anchor?.insertAdjacentElement('afterend',box)}const sec=Math.max(0,Number(lot.remainingSeconds||0));box.dataset.end=lot.isOpen?String(Date.now()+sec*1000):'0';box.innerHTML=lot.isOpen?`Cierra en: <b>${vf193Clock(sec)}</b>`:'Estado del contador: <b>Cerrada</b>'})}
 setInterval(()=>{document.querySelectorAll('.vf193-countdown[data-end]').forEach(box=>{const end=Number(box.dataset.end||0);if(!end)return;const sec=Math.max(0,Math.ceil((end-Date.now())/1000));const b=box.querySelector('b');if(b)b.textContent=vf193Clock(sec);if(sec===0&&Date.now()-vf193LastTransitionRefreshAt>5000){vf193LastTransitionRefreshAt=Date.now();void vf159BackgroundSync()}});vf193Pill()},1000);
 function vf193Safe(){const e=document.activeElement;return !state.vf156ModalOpen&&!(e&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName))}
 function vf193QueueRender(){if(!vf193Safe())return;clearTimeout(vf193StableRenderTimer);vf193StableRenderTimer=setTimeout(()=>{if(!vf193Safe())return;const m=document.querySelector('.main'),y=m?.scrollTop||window.scrollY||0;render();requestAnimationFrame(()=>{const n=document.querySelector('.main');if(n)n.scrollTop=y;else window.scrollTo(0,y)})},180)}
@@ -3208,3 +3209,24 @@ vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdSta
 // ==================== LIZLOTTERY R50 H4 · PERSISTENCIA, PIN Y SERVIDOR BLOQUEADO ====================
 
 // R50 H6: el POS muestra una sola fila por jugada aunque existan varias loterías; el backend conserva el detalle interno.
+
+
+// ==================== LIZLOTTERY R50 H12 · HORARIOS COMPACTOS ====================
+(function(){
+  if(document.getElementById('vf202ScheduleCss'))return;
+  const st=document.createElement('style');st.id='vf202ScheduleCss';
+  st.textContent=`.main.tab-horarios .vf202-schedule-all{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px}.main.tab-horarios .vf202-schedule-all label,.main.tab-horarios .vf202-schedule-times label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;color:#cbd5e1}.main.tab-horarios .vf202-time-input{width:132px!important;max-width:132px!important;min-width:112px!important;height:38px!important;padding:6px 9px!important;font-size:14px!important}.main.tab-horarios .vf202-schedule-grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important;gap:10px!important}.main.tab-horarios .vf202-schedule-card{padding:12px!important}.main.tab-horarios .vf202-schedule-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.main.tab-horarios .vf202-schedule-head h3{margin:0;font-size:15px}.main.tab-horarios .vf202-schedule-state{font-size:10px;font-weight:900;padding:4px 7px;border-radius:999px}.main.tab-horarios .vf202-open .vf202-schedule-state{background:#14532d;color:#bbf7d0}.main.tab-horarios .vf202-closed .vf202-schedule-state{background:#7f1d1d;color:#fecaca}.main.tab-horarios .vf202-schedule-times{display:flex;gap:8px;flex-wrap:wrap}.main.tab-horarios .vf202-save-schedule{margin-top:10px;padding:8px 12px!important;font-size:12px!important}.main.tab-horarios .vf193-countdown{font-size:11px!important;padding:6px 8px!important;margin:0 0 8px!important}@media(max-width:600px){.main.tab-horarios .vf202-schedule-all{display:grid;grid-template-columns:1fr 1fr}.main.tab-horarios .vf202-schedule-all .btn{grid-column:1/-1}.main.tab-horarios .vf202-time-input{width:100%!important;max-width:none!important}.main.tab-horarios .vf202-schedule-times{display:grid;grid-template-columns:1fr 1fr}}`;
+  document.head.appendChild(st);
+})();
+// ==================== FIN R50 H12 UI ====================
+
+const vf202OldBackgroundSync=vf159BackgroundSync;
+vf159BackgroundSync=async function(){
+  const before=(state.data?.lotteries||[]).map(l=>String(l.id)+':'+String(l.isOpen)).join('|');
+  const out=await vf202OldBackgroundSync();
+  const after=(state.data?.lotteries||[]).map(l=>String(l.id)+':'+String(l.isOpen)).join('|');
+  if(state.tab==='horarios'&&before!==after)vf193QueueRender();
+  return out;
+};
+
+
