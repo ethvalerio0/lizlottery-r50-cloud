@@ -2,15 +2,19 @@
 // LIZLOTTERY_R50_H8_SUBADMIN_ESPACIO_INDEPENDIENTE_UI
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
-const ADMIN_BUILD_VERSION='1.0.202-r50-h12-horarios-sync-login';
+// LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
+const ADMIN_BUILD_VERSION='1.0.206-sadmin-web-movil-v1';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H12-HORARIOS-SYNC-2S-LOGIN-FLEXIBLE';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-SADMIN-WEB-MOVIL-INDEPENDIENTE-V1';
 let vf172Runtime=null;
-let token=sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''; try{if(token)sessionStorage.setItem('vf_token',token);localStorage.removeItem('vf_token')}catch{}
-const ADMIN_TAB_KEY='vf_admin_tab';
+const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
+const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
+const ADMIN_TAB_KEY=VF_SADMIN_MODE?'vf_sadmin_tab':'vf_admin_tab';
+if(VF_SADMIN_MODE){document.documentElement.classList.add('vf-sadmin-mobile-root');document.title='Sadmin';}
+let token=sessionStorage.getItem(ADMIN_TOKEN_KEY)||localStorage.getItem(ADMIN_TOKEN_KEY)||''; try{if(token)sessionStorage.setItem(ADMIN_TOKEN_KEY,token);localStorage.removeItem(ADMIN_TOKEN_KEY)}catch{}
 const ADMIN_NAV_TABS=['dashboard','subadmins','seguridad','equipos','control','usuarios','lotuser','superpale','roles','bancas','dispositivos','loterias','horarios','ventas','ventasgeneral','tickets','validar','clientes','resultados','fuentes','premios','monitoreo','caja','cierre','reportes','auditoria','impresion','ticketdiseno','compatibilidad','syncapk','limites','diseno','ajustes'];
 function loadSavedAdminTab(){
   try{
@@ -113,7 +117,7 @@ async function api(path,opt={}){
   const reqOpt={...opt,cache:'no-store',headers}; delete reqOpt.__vf163Internal;
   try{
     const r=await fetch(path,reqOpt); let j={}; try{j=await r.json()}catch{}
-    if(r.status===401){sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token'); token=''; state.user=null; state.role=null; state.data=null;}
+    if(r.status===401){sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY); token=''; state.user=null; state.role=null; state.data=null;}
     if(!r.ok&&j.ok!==false) j={ok:false,message:j.message||('Error servidor ('+r.status+')'),...j};
     const cleanPath=String(path||'').split('?')[0];
     if(cleanPath==='/api/bootstrap'&&j?.ok!==false){
@@ -480,12 +484,18 @@ async function boot(){
   try{
     state.data=await api('/api/bootstrap?_='+Date.now());
     if(!state.data||!state.data.user){
-      sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token');token='';
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);token='';
       state.user=null;state.data=null;
       render();
       return;
     }
     state.user=state.data.user; state.role=state.data.role;
+    if(VF_SADMIN_MODE&&!((Number(state.user?.roleId)===3)||String(state.role?.code||'').toLowerCase()==='subadmin')){
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);token='';
+      state.user=null;state.role=null;state.data=null;render();
+      alert('Sadmin es exclusivo para usuarios Subadministradores.');
+      return;
+    }
     if(Array.isArray(state.data.adminServices)) state.adminServiceDefs=state.data.adminServices;
     const g=await api('/api/permissions/granular'); if(g.ok&&g.data) state.granularDefs=g.data;
     setAdminTab(state.tab);
@@ -493,13 +503,13 @@ async function boot(){
     if(LIVE_DEVICE_TABS.includes(state.tab)) await refreshLiveDevices();
     connectAdminWs(); startDeviceLivePoll(); render();
   }catch(e){
-    sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token');token='';state.user=null;state.data=null;
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);token='';state.user=null;state.data=null;
     render();
     alert('No se pudo cargar el panel. Verifique que el servidor esté corriendo (node backend/server.js).\n\n'+((e&&e.message)||'Error de conexión'));
   }
 }
 function clearAdminSession(){
-  sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token');
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);
   localStorage.removeItem(ADMIN_TAB_KEY);
   token='';
   state.user=null; state.role=null; state.data=null; state.tab='dashboard';
@@ -513,14 +523,18 @@ async function login(){
   // Login del panel: siempre se identifica como WEB para no caer en validaciones de APK/dispositivo.
   const previousToken=token;
   token='';
-  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:'web',apkVersion:'WEB-ADMIN-1.0.130'})});
+  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:VF_SADMIN_MODE?'sadmin-web':'web',apkVersion:VF_SADMIN_MODE?'WEB-SADMIN-1.0.206':'WEB-ADMIN-1.0.130'})});
   if(!r.ok){ token=previousToken; return alert(r.message||'No se pudo iniciar sesión'); }
+  if(VF_SADMIN_MODE&&!((Number(r.user?.roleId)===3)||String(r.role?.code||'').toLowerCase()==='subadmin')){
+    token=previousToken;
+    return alert('Acceso exclusivo para Subadministradores. Use el panel principal para otros roles.');
+  }
   token=r.token;
-  sessionStorage.setItem('vf_token',token);
+  sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
   state.user=r.user; state.role=r.role;
   await boot();
 }
-async function logout(){await api('/api/auth/logout',{method:'POST'}); const defs=state.granularDefs; sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token'); localStorage.removeItem(ADMIN_TAB_KEY); token=''; state={user:null,role:null,tab:'dashboard',data:null,adminServiceDefs:[],granularDefs:defs||[]}; if(location.hash) history.replaceState(null,'',location.pathname+location.search); render()}
+async function logout(){await api('/api/auth/logout',{method:'POST'}); const defs=state.granularDefs; sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY); localStorage.removeItem(ADMIN_TAB_KEY); token=''; state={user:null,role:null,tab:'dashboard',data:null,adminServiceDefs:[],granularDefs:defs||[]}; if(location.hash) history.replaceState(null,'',location.pathname+location.search); render()}
 
 let vf152MonitorOpenSeq=0;
 function vf152Esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -1010,7 +1024,7 @@ function layout(content){
   const pageHtml=`<div class="vf184-page-enter">${content}</div>`;
   if(!stableShell){
     const groups=vf184NavGroupHtml(nav,navLabels);
-    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">LIZLOTTERY V5</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span class="vf184-live-pill"><i></i> Sistema conectado</span><button class="vf184-icon-btn" onclick="refresh()" title="Actualizar">↻</button><button class="vf184-user-chip" onclick="go('ajustes')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
+    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span class="vf184-live-pill"><i></i> Sistema conectado</span><button class="vf184-icon-btn" onclick="refresh()" title="Actualizar">↻</button><button class="vf184-user-chip" onclick="go('ajustes')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
     wrap=document.querySelector('#app .wrap');side=wrap?.querySelector('.side');main=wrap?.querySelector('.main');if(wrap)wrap.dataset.vf157ShellSignature=signature;vf184RestoreSidebar();bindAdminMenu();
   }else{
     main.className=`main tab-${state.tab}`;if(main.innerHTML!==pageHtml)main.innerHTML=pageHtml;const title=document.getElementById('vf184ModuleTitle');if(title)title.textContent=vf184TabTitle(state.tab);vf157UpdateNavActive();
@@ -1314,7 +1328,24 @@ let deviceLiveTimer=null;
 function startDeviceLivePoll(){clearInterval(deviceLiveTimer); const ms=state.tab==='equipos'?5000:12000; deviceLiveTimer=setInterval(async()=>{if(!state.user||!LIVE_DEVICE_TABS.includes(state.tab))return; if(state.tab==='equipos'){const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok===false)return; state.data=next; if(next?.user)state.user=next.user; const snap=await refreshLiveDevices(); if(!snap?.ok)return; queueEquiposRender(); return} await refreshLiveDevices(); /* V159: sin render automático */},ms)}
 function stopDeviceLivePoll(){clearInterval(deviceLiveTimer); deviceLiveTimer=null}
 async function purgeStaleDevices(){if(!confirm('¿Eliminar equipos sin autorizar que llevan más de 15 min sin conexión?'))return; const r=await api('/api/devices/purge-stale',{method:'POST',body:'{}'}); if(!r.ok)return alert(r.message); alert(r.message||'Limpieza completada'); await refresh()}
-function loginView(){document.body.classList.remove('vf-role-subadmin','vf-role-master');el(`<div class="login card"><h1>LOTERIAS DOMINICANAS</h1><p class="small">Panel de acceso seguro</p><input id="u" class="inp" placeholder="Usuario" autocomplete="username"><br><br><input id="p" class="inp" placeholder="Clave" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"><br><br><button class="btn" onclick="login()">Entrar</button><br><br><button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión bloqueada</button><p class="small" style="margin-top:12px;color:#94a3b8">Acceso protegido. Contacte al Administrador Master si necesita asistencia.</p></div>`)}
+function loginView(){
+  document.body.classList.remove('vf-role-subadmin','vf-role-master');
+  if(VF_SADMIN_MODE){
+    document.body.classList.add('vf-sadmin-mobile');
+    return el(`<div class="vf-sadmin-login-shell"><div class="login card vf-sadmin-login">
+      <img class="vf-sadmin-brand-icon" src="/sadmin/icon-192.png" alt="Sadmin">
+      <h1>Sadmin</h1>
+      <div class="vf-sadmin-access-badge">◈ ACCESO SUBADMINISTRADOR</div>
+      <p class="vf-sadmin-login-note">Panel web móvil independiente. Acceda con el usuario y contraseña asignados por el Administrador Master.</p>
+      <input id="u" class="inp" placeholder="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <input id="p" class="inp" placeholder="Contraseña" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+      <button class="btn" onclick="login()">Iniciar sesión</button>
+      <button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión guardada</button>
+      <p class="vf-sadmin-login-note" style="margin:13px 0 0">Solo abre los módulos y datos autorizados para su espacio independiente.</p>
+    </div></div>`);
+  }
+  el(`<div class="login card"><h1>LOTERIAS DOMINICANAS</h1><p class="small">Panel de acceso seguro</p><input id="u" class="inp" placeholder="Usuario" autocomplete="username"><br><br><input id="p" class="inp" placeholder="Clave" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"><br><br><button class="btn" onclick="login()">Entrar</button><br><br><button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión bloqueada</button><p class="small" style="margin-top:12px;color:#94a3b8">Acceso protegido. Contacte al Administrador Master si necesita asistencia.</p></div>`);
+}
 async function vf172LoadRuntime(){const r=await api('/api/runtime?_='+Date.now());if(r?.ok){vf172Runtime=r.data;render()}else alert(r?.message||'No se pudo leer el estado de producción')}
 let vf174Observability=null,vf174Diagnostics=null,vf174Checklist=null,vf174Alerts=[];
 let vf175ReleaseAcceptance=null,vf175PrintDiagnostics=null;
@@ -2540,6 +2571,13 @@ window.go=go;
 window.vf151OpenDevicesModule=vf151OpenDevicesModule;
 window.logout=logout;
 window.bindAdminMenu=bindAdminMenu;
+
+const vfSadminOriginalBrandHtml=adminBrandHtml;
+adminBrandHtml=function(){
+  if(!VF_SADMIN_MODE)return vfSadminOriginalBrandHtml();
+  return `<div class="brand vf185-brand"><img class="vf-sadmin-brand-icon" src="/sadmin/icon-192.png" alt="Sadmin"><div class="vf183-brand-title">Sadmin</div><span class="vf185-brand-sub">Panel web móvil</span><div class="vf185-brand-role">SUBADMINISTRADOR</div></div>`;
+};
+
 if(token) boot(); else render();
 window.addEventListener('hashchange',()=>{if(!state.user)return; const t=loadSavedAdminTab(); if(t&&t!==state.tab) go(t)});
 
@@ -2599,7 +2637,7 @@ async function vf170RestoreAudit(archiveId){const password=prompt('Contraseña M
 async function vf170OpenRecoveryCenter(){const list=await api('/api/backups?_='+Date.now());if(!list.ok)return alert(list.message||'No se pudieron cargar backups');const status=await api('/api/recovery/status?_='+Date.now());const rows=list.data||[];let host=document.getElementById('vf170RecoveryModalHost');if(!host){host=document.createElement('div');host.id='vf170RecoveryModalHost';document.body.appendChild(host)}const st=status.data||{};host.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf170CloseRecoveryCenter()"><div class="vf155-modal-window" style="max-width:1050px"><div class="vf155-modal-head"><div><span class="small">V170 · RECUPERACIÓN OPERATIVA</span><h2>🧰 Centro de recuperación</h2></div><button class="vf155-modal-x" onclick="vf170CloseRecoveryCenter()">×</button></div><div class="grid"><div class="card"><small>Backups</small><div class="kpi">${Number(st.backups||rows.length)}</div></div><div class="card"><small>Auditoría archivada</small><div class="kpi">${Number(st.auditArchive||0)}</div></div><div class="card"><small>Tickets eliminados archivados</small><div class="kpi">${Number(st.deletedTicketsArchive||0)}</div></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" onclick="createManualBackup();vf170CloseRecoveryCenter()">💾 Crear backup</button></div><div class="vf155-table-scroll"><table class="table"><tr><th>Backup</th><th>Fecha</th><th>Tamaño</th><th>Integridad</th><th>JSON</th><th>Acciones</th></tr>${rows.map(x=>`<tr><td>${vf152Esc(x.name)}</td><td>${fmtDt(x.createdAt)}</td><td>${Math.round(Number(x.size||0)/1024)} KB</td><td>${x.integrityStatus==='OK'?'✅ OK':x.integrityStatus==='MISMATCH'?'❌ MISMATCH':'⚠️ Legacy'}</td><td>${x.validJson?'✅':'❌'}</td><td><button class="btn smallbtn ghost" onclick="vf170PreviewBackup('${encodeURIComponent(x.name)}')">👁</button> <button class="btn smallbtn danger" onclick="vf170RestoreBackup('${encodeURIComponent(x.name)}')" ${x.validJson?'':'disabled'}>↩️ Restaurar</button></td></tr>`).join('')||'<tr><td colspan="6">Sin backups.</td></tr>'}</table></div><div class="vf155-modal-actions"><button class="btn ghost" onclick="vf170CloseRecoveryCenter()">Cerrar</button></div></div></div>`;document.body.classList.add('vf155-modal-open');}
 function vf170CloseRecoveryCenter(){const h=document.getElementById('vf170RecoveryModalHost');if(h)h.innerHTML='';document.body.classList.remove('vf155-modal-open');}
 async function vf170PreviewBackup(encoded){const name=decodeURIComponent(encoded);const r=await api('/api/backups/'+encodeURIComponent(name)+'/preview');if(!r.ok)return alert(r.message||'No se pudo previsualizar');const x=r.data||{},s=x.summary||{};alert('Backup: '+name+'\nIntegridad: '+(x.integrityStatus||'—')+'\nSHA256: '+(x.sha256||'—')+'\nTickets: '+Number(s.tickets||0)+'\nUsuarios: '+Number(s.users||0)+'\nPagos: '+Number(s.payments||0)+'\nResultados: '+Number(s.results||0));}
-async function vf170RestoreBackup(encoded){const name=decodeURIComponent(encoded);const password=prompt('RESTAURACIÓN SEGURA\n\nEscriba la contraseña Master:');if(password===null)return;if(!confirm('¿Restaurar '+name+'?\n\nSe creará un backup previo y se cerrarán todas las sesiones.'))return;const r=await api('/api/backups/'+encodeURIComponent(name)+'/restore',{method:'POST',body:JSON.stringify({password})});if(!r.ok)return alert(r.message||'No se pudo restaurar');alert('✅ Base restaurada. Backup previo: '+(r.data?.preRestoreBackup||'—')+'\nDebe iniciar sesión nuevamente.');sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token');location.reload();}
+async function vf170RestoreBackup(encoded){const name=decodeURIComponent(encoded);const password=prompt('RESTAURACIÓN SEGURA\n\nEscriba la contraseña Master:');if(password===null)return;if(!confirm('¿Restaurar '+name+'?\n\nSe creará un backup previo y se cerrarán todas las sesiones.'))return;const r=await api('/api/backups/'+encodeURIComponent(name)+'/restore',{method:'POST',body:JSON.stringify({password})});if(!r.ok)return alert(r.message||'No se pudo restaurar');alert('✅ Base restaurada. Backup previo: '+(r.data?.preRestoreBackup||'—')+'\nDebe iniciar sesión nuevamente.');sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);location.reload();}
 
 function vf155ShowThermalModal(title,thermal,note=''){
   let host=document.getElementById('vf155ThermalModalHost');if(!host){host=document.createElement('div');host.id='vf155ThermalModalHost';document.body.appendChild(host)}
@@ -3161,7 +3199,7 @@ window.repairApkAccess=repairApkAccess;
     overlay.textContent='Sesión protegida. Inicie sesión nuevamente.';
     document.documentElement.appendChild(overlay);
     try{await api('/api/auth/logout',{method:'POST'})}catch{}
-    try{sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token')}catch{}
+    try{sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY)}catch{}
     token='';
     try{state.user=null;state.role=null;state.data=null}catch{}
     setTimeout(()=>location.reload(),350);
