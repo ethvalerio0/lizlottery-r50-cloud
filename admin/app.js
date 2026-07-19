@@ -3,12 +3,12 @@
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
-const ADMIN_BUILD_VERSION='1.0.212-h27-rediseno-elegante-colores-armonicos';
+const ADMIN_BUILD_VERSION='1.0.213-h28-temporadas-sunmi-temas-limpios';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H27-REDISENO-ELEGANTE-COLORES-ARMONICOS';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H28-TEMPORADAS-SUNMI-TEMAS-LIMPIOS';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -2436,6 +2436,8 @@ const APK_DESIGN_PRESETS={
  ,claro_rosa_perla:{posTheme:'claro_rosa_perla',presetName:'Elegante · Rosa Perla',label:'Elegante · Rosa Perla',desc:'Rosa discreto · detalles refinados',swatches:['#FBF8FA','#A23F68','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#A23F68',bgColor:'#FBF8FA',cardColor:'#FFFFFF',textColor:'#402D36',keyColor:'#F0DFE6',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:17,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:14,ticketPrintFontSize:24,showSubTitle:true}
  ,claro_blanco_contraste:{posTheme:'claro_blanco_contraste',presetName:'Elegante · Blanco Perla',label:'Elegante · Blanco Perla',desc:'Blanco definido · letras siempre visibles',swatches:['#F2F5F7','#2E637A','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#2E637A',bgColor:'#F2F5F7',cardColor:'#FFFFFF',textColor:'#1F303B',keyColor:'#E1E8EC',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:15,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
  ,claro_gris_moderno:{posTheme:'claro_gris_moderno',presetName:'Elegante · Gris Moderno',label:'Elegante · Gris Moderno',desc:'Gris premium · máxima claridad',swatches:['#F5F6F8','#475569','#FFFFFF'],brandTitle:'LOTERIAS DOMINICANAS',primaryColor:'#475569',bgColor:'#F5F6F8',cardColor:'#FFFFFF',textColor:'#202A34',keyColor:'#E2E7EB',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:14,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
+ ,temporada_navidad:{posTheme:'temporada_navidad',presetName:'Temporada · Navidad',label:'Temporada · Navidad',desc:'Rojo vino · verde pino · dorado suave',swatches:['#FAF8F3','#971E32','#17563A','#B58A32'],brandTitle:'LOTERIAS DOMINICANAS · NAVIDAD',primaryColor:'#971E32',bgColor:'#FAF8F3',cardColor:'#FFFFFF',textColor:'#2E2925',keyColor:'#E5EDE7',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:16,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:13,ticketPrintFontSize:24,showSubTitle:true}
+ ,temporada_ano_nuevo:{posTheme:'temporada_ano_nuevo',presetName:'Temporada · Año Nuevo',label:'Temporada · Año Nuevo',desc:'Azul noche · dorado champán · plateado',swatches:['#F7F8FA','#142E4A','#806013','#D4DCE5'],brandTitle:'LOTERIAS DOMINICANAS · AÑO NUEVO',primaryColor:'#806013',bgColor:'#F7F8FA',cardColor:'#FFFFFF',textColor:'#18283A',keyColor:'#E3E8EE',uiScale:100,keyboardHeight:56,keyboardFontSize:22,buttonSpacing:8,previewHeight:130,borderRadius:15,inputHeight:44,maxWidth:430,lotteryColumns:2,buttonFontSize:15,keyRoundness:12,ticketPrintFontSize:24,showSubTitle:true}
 };
 function designPresetPayload(id){const p=APK_DESIGN_PRESETS[id]; if(!p)return null; const body={...p}; delete body.label; delete body.desc; delete body.swatches; return body}
 function designPresetsGridHtml(settings){
@@ -3290,7 +3292,7 @@ vf159BackgroundSync=async function(){
   return out;
 };
 
-// LIZLOTTERY_R50_H27_ELEGANT_VISUAL_SYSTEM
+// LIZLOTTERY_R50_H28_SEASONAL_AND_CLEAN_SUNMI_THEMES
 
 
 // ==================== LIZLOTTERY H27 · REDISEÑO ELEGANTE Y ARMÓNICO ====================
@@ -3459,3 +3461,62 @@ vf183DesignManagerHtml=function(d){
 const vf212BaseAfterContentRender=vf157AfterContentRender;
 vf157AfterContentRender=function(pos){vf212BaseAfterContentRender(pos);setTimeout(()=>{applyRoleInterfaceTheme();vf212EnsureElegantSystemStyle()},20)};
 // ==================== FIN LIZLOTTERY H27 ====================
+
+
+// ====================== H28 · TEMPORADAS + SUNMI SIN MEZCLA ======================
+function vf213EnsureSeasonalAdminStyle(){
+  if(document.getElementById('vf213-seasonal-admin-style'))return;
+  const style=document.createElement('style');style.id='vf213-seasonal-admin-style';style.textContent=`
+  body.vf-season-christmas{--vf-season-ornament:#B58A32}
+  body.vf-season-newyear{--vf-season-ornament:#B8943F}
+  body.vf-season-christmas .vf184-topbar,body.vf-season-newyear .vf184-topbar{border-top:3px solid var(--vf-season-ornament)!important}
+  body.vf-season-christmas .vf183-brand-title:after{content:' · NAVIDAD';font-size:10px;letter-spacing:.8px;color:#B58A32;margin-left:5px}
+  body.vf-season-newyear .vf183-brand-title:after{content:' · AÑO NUEVO';font-size:10px;letter-spacing:.8px;color:#B8943F;margin-left:5px}
+  body.vf-season-christmas .vf156-kpi-card,body.vf-season-newyear .vf156-kpi-card{border-top-color:var(--vf-season-ornament)!important}
+  body.vf-season-christmas .vf213-season-card,body.vf-season-newyear .vf213-season-card{box-shadow:0 8px 22px rgba(24,40,58,.08)!important}
+  .vf213-season-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px}
+  .vf213-season-card{position:relative;overflow:hidden}
+  .vf213-season-card:before{content:'';position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--vf183-accent),var(--vf-season-card-second,#B58A32))}
+  .vf213-season-note{background:var(--vf-e-surface-alt)!important;border:1px solid var(--vf-e-line)!important;border-radius:12px;padding:11px;color:var(--vf-e-text)!important}
+  .vf213-apk-season-title{margin:13px 0 8px;color:var(--vf-e-text)!important}
+  @media(max-width:760px){.vf213-season-grid{grid-template-columns:1fr}}
+  `;document.head.appendChild(style)
+}
+const vf213BaseApplyRoleInterfaceTheme=applyRoleInterfaceTheme;
+applyRoleInterfaceTheme=function(){
+  vf213BaseApplyRoleInterfaceTheme();
+  document.body.classList.remove('vf-season-christmas','vf-season-newyear');
+  const id=String(vf183ActiveAdminDesign()?.id||'');
+  if(id==='sistema-navidad-elegante')document.body.classList.add('vf-season-christmas');
+  if(id==='sistema-ano-nuevo-elegante')document.body.classList.add('vf-season-newyear');
+  vf213EnsureSeasonalAdminStyle();
+};
+vf213EnsureSeasonalAdminStyle();
+
+function vf213SeasonCardHtml(x,d){
+  const second=x.id==='sistema-navidad-elegante'?'#17563A':'#142E4A';
+  return `<div class="vf183-design-card vf213-season-card" style="--vf183-accent:${x.accent};--vf183-card:${x.card};--vf-season-card-second:${second}"><b>${vf152Esc(x.name)}</b><div class="small">Diseño de temporada · Administrador y Sadmin</div><div class="vf183-design-swatch"><i style="background:${x.side}"></i><i style="background:${x.main}"></i><i style="background:${x.card}"></i><i style="background:${x.accent}"></i><i style="background:${second}"></i></div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn smallbtn" onclick="vf183AssignDesignMaster('${vf152Esc(x.id)}')">Usar en Master</button><button class="btn smallbtn ghost" onclick="state.vf183DesignEditId='${vf152Esc(x.id)}';render()">Editar</button></div>${String(d.adminDesign?.id)===String(x.id)?'<div class="vf212-active-design"><b>✓ Diseño activo en esta sesión</b></div>':''}</div>`
+}
+
+vf183DesignManagerHtml=function(d){
+  if(!isSuperAdmin())return '<div class="card">Solo el Master puede administrar y asignar diseños.</div>';
+  const list=vf183DesignList();
+  const seasons=list.filter(x=>['sistema-navidad-elegante','sistema-ano-nuevo-elegante'].includes(String(x.id)));
+  const elegant=list.filter(x=>String(x.id||'').startsWith('sistema-')&&!seasons.includes(x)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
+  const classic=list.filter(x=>!String(x.id||'').startsWith('sistema-'));
+  const editId=String(state.vf183DesignEditId||'');const edit=list.find(x=>String(x.id)===editId)||vf183DesignDraft('both');
+  const seasonCards=seasons.map(x=>vf213SeasonCardHtml(x,d)).join('');
+  const elegantCards=elegant.map(x=>vf212DesignCardHtml(x,d)).join('');const classicCards=classic.map(x=>vf212DesignCardHtml(x,d)).join('');
+  return `<div class="card vf212-design-intro"><h1>🎨 Diseños visuales H28</h1><p>Los temas del sistema y del SUNMI se seleccionan desde este menú. Cada área permanece independiente y cada cambio reemplaza por completo el diseño anterior.</p><b>No existe icono flotante ni superposición de paletas.</b></div><div class="card"><h2>Temporadas especiales</h2><p class="small">Navidad y Año Nuevo usan combinaciones elegantes, legibles y sin exceso de colores.</p><div class="vf213-season-grid">${seasonCards}</div></div><div class="card"><h2>Colección elegante</h2><div class="vf183-design-grid">${elegantCards}</div></div><details class="card"><summary><b>Diseños clásicos anteriores</b></summary><div class="vf183-design-grid" style="margin-top:12px">${classicCards}</div></details><div class="card"><h2>${edit.id?'Editar plantilla':'Crear plantilla nueva'}</h2><div class="vf183-design-form"><label>Nombre<input id="vf183DesignName" class="inp" value="${vf152Esc(edit.name)}"></label><label>Disponible para<select id="vf183DesignScope" class="inp"><option value="master" ${edit.scope==='master'?'selected':''}>Master</option><option value="subadmin" ${edit.scope==='subadmin'?'selected':''}>Subadministradores</option><option value="both" ${edit.scope==='both'?'selected':''}>Ambos</option></select></label>${vf183DesignInput('Color principal','vf183DesignAccent','color',edit.accent)}${vf183DesignInput('Color secundario','vf183DesignAccent2','color',edit.accent2)}${vf183DesignInput('Barra lateral','vf183DesignSide','color',edit.side)}${vf183DesignInput('Fondo principal','vf183DesignMain','color',edit.main)}${vf183DesignInput('Tarjetas','vf183DesignCard','color',edit.card)}${vf183DesignInput('Texto','vf183DesignText','color',edit.text)}${vf183DesignInput('Texto suave','vf183DesignSoft','color',edit.soft)}${vf183DesignInput('Bordes','vf183DesignBorder','color',edit.border)}${vf183DesignInput('Texto de botones','vf183DesignButtonText','color',edit.buttonText)}${vf183DesignInput('Radio de bordes','vf183DesignRadius','number',edit.borderRadius,'min="4" max="36"')}${vf183DesignInput('Radio de botones','vf183DesignButtonRadius','number',edit.buttonRadius,'min="2" max="30"')}${vf183DesignInput('Escala %','vf183DesignScale','number',edit.uiScale,'min="80" max="125"')}${vf183DesignInput('Ancho menú','vf183DesignNavWidth','number',edit.navWidth,'min="205" max="330"')}<label>Texto del logo<input id="vf183DesignLogoText" class="inp" value="${vf152Esc(edit.logoText||'LIZLOTTERY')}"></label><label class="vf183-source-wide">URL del logo o data:image<input id="vf183DesignLogoUrl" class="inp" value="${vf152Esc(edit.logoUrl||'')}" placeholder="https://.../logo.png"></label><label class="vf183-source-wide">Imagen de fondo<input id="vf183DesignBackground" class="inp" value="${vf152Esc(edit.backgroundImage||'')}" placeholder="https://.../fondo.jpg"></label></div><div class="row" style="margin-top:12px"><button class="btn" onclick="vf183SaveDesign('${vf152Esc(edit.id||'')}')">${edit.id?'Guardar cambios':'Crear diseño'}</button><button class="btn ghost" onclick="state.vf183DesignEditId='';render()">Nueva plantilla</button></div></div>`;
+};
+
+designPresetsGridHtml=function(settings){
+  const cur=String(settings?.posTheme||'sunmi').toLowerCase();const name=String(settings?.presetName||'');
+  const entries=Object.entries(APK_DESIGN_PRESETS);const seasons=entries.filter(([id])=>id.startsWith('temporada_'));const elegant=entries.filter(([id])=>id.startsWith('claro_'));const classic=entries.filter(([id])=>!id.startsWith('temporada_')&&!id.startsWith('claro_'));
+  const grid=(items,klass='')=>`<div class="design-preset-grid ${klass}">${items.map(([id,p])=>{const on=cur===id||name===p.presetName?' design-preset-on':'';return `<button type="button" class="design-preset-card${on}" onclick="applyPreset('${id}')"><span class="design-preset-swatches">${(p.swatches||[]).map(c=>`<i style="background:${c}"></i>`).join('')}</span><b>${p.label}</b><small>${p.desc}</small></button>`}).join('')}</div>`;
+  return `<h3 class="vf213-apk-season-title">Temporadas para APK / SUNMI</h3><div class="vf213-season-note">Al seleccionar uno, el SUNMI elimina el tema anterior y aplica una sola paleta completa.</div>${grid(seasons,'vf213-apk-season-grid')}<h3 class="vf213-apk-season-title">Diseños elegantes</h3>${grid(elegant)}<details style="margin-top:12px"><summary><b>Diseños clásicos</b></summary>${grid(classic)}</details>`;
+};
+
+const vf213BaseAfterContentRender=vf157AfterContentRender;
+vf157AfterContentRender=function(pos){vf213BaseAfterContentRender(pos);setTimeout(()=>{applyRoleInterfaceTheme();vf213EnsureSeasonalAdminStyle()},25)};
+// ====================== FIN H28 ======================
