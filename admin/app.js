@@ -3,12 +3,13 @@
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
-const ADMIN_BUILD_VERSION='1.0.215-h29-sadmin-recordar-menu-apk-login-unico';
+// LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE_UI
+const ADMIN_BUILD_VERSION='1.0.217-h31-un-dispositivo-un-usuario-refresco-suave';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H29-SADMIN-RECORDAR-MENU-APK-LOGIN-UNICO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H31-UN-DISPOSITIVO-UN-USUARIO-REFRESCO-SUAVE';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -95,6 +96,58 @@ function vf163RememberRevisions(x){const d=vf163DataRevisionOf(x),s=vf163Setting
 function vf163IsStalePayload(x){const d=vf163DataRevisionOf(x),s=vf163SettingsRevisionOf(x);return (d>0&&vf163HighestDataRevision>0&&d<vf163HighestDataRevision)||(s>0&&vf163HighestSettingsRevision>0&&s<vf163HighestSettingsRevision)}
 function vf163ApplyBootstrap(next,source='bootstrap'){if(!next||next.ok===false)return false;if(vf163IsStalePayload(next)){console.warn('[V163 STALE IGNORADO]',source,vf163DataRevisionOf(next),vf163HighestDataRevision);return false}vf163RememberRevisions(next);state.data=next;if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;return true}
 function vf163IsConfigMutation(path,opt={}){const m=String(opt.method||'GET').toUpperCase();if(!['POST','PATCH','PUT','DELETE'].includes(m))return false;const p=String(path||'').split('?')[0];return /^\/api\/(settings(?:\/|$)|lotteries(?:\/|$)|branches(?:\/|$)|result-sources(?:\/|$)|special-limits(?:\/|$)|schedules(?:\/|$)|printers(?:\/|$)|apk\/release(?:\/|$)|users\/[^/]+\/(?:permissions|lotteries|superpale)|devices(?:\/|$))/.test(p)}
+function vf217EnsureSmoothRefreshStyle(){
+  if(document.getElementById('vf217-smooth-refresh-style'))return;
+  const st=document.createElement('style');st.id='vf217-smooth-refresh-style';st.textContent=`
+    #vf217SyncPill{transition:background .2s ease,border-color .2s ease,color .2s ease,opacity .2s ease;white-space:nowrap}
+    #vf217SyncPill.vf217-syncing{background:rgba(14,116,144,.24)!important;border-color:#38bdf8!important;color:#bae6fd!important}
+    #vf217SyncPill.vf217-slow{background:rgba(146,64,14,.24)!important;border-color:#f59e0b!important;color:#fde68a!important}
+    #vf217SyncPill.vf217-ok{background:rgba(22,101,52,.2)!important;border-color:#22c55e!important;color:#bbf7d0!important}
+    #vf217RefreshButton.vf217-spinning{animation:vf217Spin .9s linear infinite;pointer-events:none;opacity:.78}
+    .vf217-page-stable{animation:none!important;transition:none!important}
+    @keyframes vf217Spin{to{transform:rotate(360deg)}}
+  `;document.head.appendChild(st);
+}
+let vf217SyncDepth=0;
+let vf217SyncSlowTimer=null;
+let vf217SyncResetTimer=null;
+let vf217RefreshPromise=null;
+let vf217NetworkFailures=0;
+function vf217SetSyncUi(mode,textValue){
+  vf217EnsureSmoothRefreshStyle();
+  const pill=document.getElementById('vf217SyncPill');
+  const btn=document.getElementById('vf217RefreshButton');
+  if(pill){pill.classList.remove('vf217-syncing','vf217-slow','vf217-ok');if(mode)pill.classList.add('vf217-'+mode);pill.innerHTML='<i></i> '+String(textValue||'Sistema conectado');}
+  if(btn)btn.classList.toggle('vf217-spinning',mode==='syncing');
+}
+function vf217BeginSmoothSync(source='manual',delayMs=700){
+  vf217SyncDepth++;
+  clearTimeout(vf217SyncResetTimer);
+  if(vf217SyncDepth===1){
+    clearTimeout(vf217SyncSlowTimer);
+    vf217SyncSlowTimer=setTimeout(()=>vf217SetSyncUi('syncing',source==='background'?'Sincronizando en segundo plano…':'Actualizando sin interrumpir…'),Math.max(200,Number(delayMs||700)));
+  }
+  return {source,ended:false};
+}
+function vf217EndSmoothSync(handle,ok=true,message=''){
+  if(handle?.ended)return; if(handle)handle.ended=true;
+  vf217SyncDepth=Math.max(0,vf217SyncDepth-1);
+  if(vf217SyncDepth>0)return;
+  clearTimeout(vf217SyncSlowTimer);
+  if(ok){vf217NetworkFailures=0;vf217SetSyncUi('ok',message||'Datos al día');vf217SyncResetTimer=setTimeout(()=>vf217SetSyncUi('',adminWsConnected?'Sistema conectado':'Últimos datos visibles'),1800)}
+  else{vf217NetworkFailures++;vf217SetSyncUi('slow',message||'Conexión lenta · mostrando últimos datos');vf217SyncResetTimer=setTimeout(()=>vf217SetSyncUi('',adminWsConnected?'Sistema conectado':'Últimos datos visibles'),5000)}
+}
+function vf217CaptureInteraction(){
+  const el=document.activeElement;
+  if(!el||!el.id||!['INPUT','TEXTAREA','SELECT'].includes(el.tagName))return null;
+  return {id:el.id,value:el.value,start:Number.isFinite(el.selectionStart)?el.selectionStart:null,end:Number.isFinite(el.selectionEnd)?el.selectionEnd:null};
+}
+function vf217RestoreInteraction(info){
+  if(!info)return;const el=document.getElementById(info.id);if(!el)return;
+  try{if(String(el.value)!==String(info.value))el.value=info.value;el.focus({preventScroll:true});if(info.start!==null&&typeof el.setSelectionRange==='function')el.setSelectionRange(info.start,info.end??info.start)}catch{}
+}
+function vf217IsEditing(){const el=document.activeElement;return !!(el&&['INPUT','TEXTAREA','SELECT'].includes(el.tagName))}
+function vf217SmoothRender(){state._vf217Interaction=vf217CaptureInteraction();state._vf217SmoothRender=true;render()}
 function vf163ScheduleAuthoritativeReload(){clearTimeout(vf163ConfigReloadTimer);vf163ConfigReloadTimer=setTimeout(async()=>{if(vf163ConfigReloadBusy||!token)return;vf163ConfigReloadBusy=true;try{const next=await api('/api/bootstrap?vf163_confirm='+Date.now(),{__vf163Internal:true});if(next?.ok!==false)vf163ApplyBootstrap(next,'post-config-save')}catch(e){console.warn('[V163 CONFIRM]',e)}finally{vf163ConfigReloadBusy=false}},80)}
 function granularPermHtml(userId,mp){const groups={};(state.granularDefs||[]).forEach(d=>{(groups[d.group]||(groups[d.group]=[])).push(d)});return Object.entries(groups).map(([g,items])=>`<div class="permGroup"><b class="small">${g}</b><br>${items.map(d=>`<label class="small permItem"><input type="checkbox" id="perm_${userId}_${d.key}" ${mp[d.key]!==false?'checked':''}> ${d.label}</label>`).join('')}</div>`).join('')}
 function spLotName(lotteries,id){const l=(lotteries||[]).find(x=>Number(x.id)===Number(id)); return l?l.name:('Lotería '+id)}
@@ -149,7 +202,17 @@ async function saveTicketFontSize(selectId){await saveTicketFontSizes(selectId,'
 function superPaleUserHtml(userId,user,lotteries){const blocked=user.superPaleBlockedPairs||[]; const allowed=user.superPalePairs||[]; const blkList=blocked.length?blocked.map(p=>`<div class="small" style="color:#fca5a5">🚫 ${spPairLabel(lotteries,p)}</div>`).join(''):'<div class="small" style="color:#64748b">Sin bloqueos</div>'; const allowList=allowed.length?allowed.map(p=>`<div class="small" style="color:#86efac">✅ ${spPairLabel(lotteries,p)}</div>`).join(''):'<div class="small" style="color:#64748b">Sin lista blanca (usa reglas generales)</div>'; return `<div class="superPaleUserBox" style="margin-top:8px;padding-top:6px;border-top:1px dashed #28415f"><span class="small">Súper Palé: <b style="color:#ef4444">${blocked.length} bloqueados</b> · <b style="color:#22c55e">${allowed.length} permitidos</b></span>${blkList}${allowList}<button type="button" class="btn smallbtn" onclick="go('superpale')">Editar en SUPER PALE</button></div>`}
 async function api(path,opt={}){
   const headers={'Content-Type':'application/json',...(opt.headers||{})}; if(token) headers.Authorization='Bearer '+token;
-  const reqOpt={...opt,cache:'no-store',headers}; delete reqOpt.__vf163Internal;
+  const reqOpt={...opt,cache:'no-store',headers};
+  const timeoutMs=Math.max(0,Number(reqOpt.timeoutMs||0));
+  delete reqOpt.__vf163Internal;
+  delete reqOpt.timeoutMs;
+  let timeoutId=null;
+  let controller=null;
+  if(timeoutMs>0&&!reqOpt.signal&&typeof AbortController!=='undefined'){
+    controller=new AbortController();
+    reqOpt.signal=controller.signal;
+    timeoutId=setTimeout(()=>controller.abort(),timeoutMs);
+  }
   try{
     const r=await fetch(path,reqOpt); let j={}; try{j=await r.json()}catch{}
     if(r.status===401){sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY); token=''; state.user=null; state.role=null; state.data=null;}
@@ -169,8 +232,13 @@ async function api(path,opt={}){
       }
       if(vf163IsConfigMutation(path,opt)&&!opt.__vf163Internal) vf163ScheduleAuthoritativeReload();
     }
-    return j
-  }catch(e){return {ok:false,message:e.message||'Sin conexión al servidor'}}
+    return j;
+  }catch(e){
+    const timedOut=e?.name==='AbortError';
+    return {ok:false,code:timedOut?'REQUEST_TIMEOUT':'NETWORK_ERROR',message:timedOut?'La conexión está lenta. Se mantienen visibles los últimos datos guardados.':(e.message||'Sin conexión al servidor')};
+  }finally{
+    if(timeoutId)clearTimeout(timeoutId);
+  }
 }
 function el(html){document.getElementById('app').innerHTML=html}
 /* VF194_R45_ADMIN_TIME_HELPERS_START */
@@ -1009,6 +1077,7 @@ function vf157AfterContentRender(scrollSnapshot){
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
     if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
     restoreAdminScroll(scrollSnapshot);
+    const interaction=state._vf217Interaction;state._vf217Interaction=null;vf217RestoreInteraction(interaction);
   },0);
 }
 const VF_SUBADMIN_THEMES={
@@ -1069,10 +1138,11 @@ function layout(content){
   const navLabels={subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activar equipos',lotuser:'Loterías por usuario',ventasgeneral:'Ventas por banca',ticketdiseno:'Diseño del ticket',syncapk:'Sincronización APK'};
   const signature=vf157ShellSignature(nav,roleLabel,scopeHint)+'|'+String(state.data?.adminDesign?.id||state.user?.adminDesignId||'')+'|V184';
   const app=document.getElementById('app');let wrap=app?.querySelector('.wrap'),side=wrap?.querySelector('.side'),main=wrap?.querySelector('.main');const stableShell=!!(wrap&&side&&main&&wrap.dataset.vf157ShellSignature===signature);
-  const pageHtml=`<div class="vf184-page-enter">${content}</div>`;
+  const smoothRender=!!state._vf217SmoothRender;state._vf217SmoothRender=false;
+  const pageHtml=`<div class="${smoothRender?'vf217-page-stable':'vf184-page-enter'}">${content}</div>`;
   if(!stableShell){
     const groups=vf184NavGroupHtml(nav,navLabels);
-    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span class="vf184-live-pill"><i></i> Sistema conectado</span><button class="vf184-icon-btn" onclick="refresh()" title="Actualizar">↻</button><button class="vf184-user-chip" onclick="go('ajustes')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
+    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span id="vf217SyncPill" class="vf184-live-pill" aria-live="polite"><i></i> Sistema conectado</span><button id="vf217RefreshButton" class="vf184-icon-btn" onclick="refresh()" title="Actualizar sin interrumpir la pantalla">↻</button><button class="vf184-user-chip" onclick="go('ajustes')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
     wrap=document.querySelector('#app .wrap');side=wrap?.querySelector('.side');main=wrap?.querySelector('.main');if(wrap)wrap.dataset.vf157ShellSignature=signature;vf184RestoreSidebar();bindAdminMenu();
   }else{
     main.className=`main tab-${state.tab}`;if(main.innerHTML!==pageHtml)main.innerHTML=pageHtml;const title=document.getElementById('vf184ModuleTitle');if(title)title.textContent=vf184TabTitle(state.tab);vf157UpdateNavActive();
@@ -1124,7 +1194,7 @@ function subAdminTerritoryHtml(){
     const branchRows=(selected.branches||[]).map(b=>`<tr><td><b>${vf152Esc(b.name||'')}</b></td><td>${vf152Esc(b.code||'—')}</td><td>${b.active===false?'Bloqueada':'Activa'}</td><td>${vf152Esc(b.phone||'—')}</td></tr>`).join('')||'<tr><td colspan="4">Sin bancas.</td></tr>';
     const userRows=(selected.users||[]).filter(x=>Number(x.id)!==Number(u.id)).map(x=>`<tr><td>${vf152Esc(x.name||'')}</td><td>${vf152Esc(x.username||'')}</td><td>${Number(x.roleId)===2?'Vendedor':'Rol '+x.roleId}</td><td>${x.active!==false&&!x.blocked?'Activo':'Bloqueado'}</td></tr>`).join('')||'<tr><td colspan="4">Sin vendedores.</td></tr>';
     const movementRows=(selected.recentMovements||[]).map(m=>`<tr><td>${fmtDt(m.createdAt)}</td><td>${vf152Esc(m.type||'')}</td><td>${vf152Esc(m.detail||'')}</td><td>${vf152Esc((selected.branches||[]).find(b=>Number(b.id)===Number(m.branchId))?.name||'—')}</td></tr>`).join('')||'<tr><td colspan="4">Sin movimientos.</td></tr>';
-    return `<h1>Territorio de ${vf152Esc(u.name||u.username||'Subadministrador')}</h1><div class="row"><button class="btn ghost" onclick="closeSubAdminOverview()">← Volver</button><button class="btn" onclick="state.highlightUserId=${Number(u.id)||0};go('usuarios')">Editar permisos y límites</button><button class="btn ghost" onclick="go('bancas')">Ver todas las bancas</button></div><div class="grid"><div class="card"><div class="small">Bancas</div><div class="kpi">${Number(s.branches||0)}</div></div><div class="card"><div class="small">Vendedores</div><div class="kpi">${Number(s.vendors||0)}</div></div><div class="card"><div class="small">Dispositivos</div><div class="kpi">${Number(s.authorizedDevices||0)} / ${selected.deviceLimit<0?'∞':selected.deviceLimit}</div></div><div class="card"><div class="small">Tickets</div><div class="kpi">${Number(s.tickets||0)}</div></div><div class="card"><div class="small">Vendido</div><div class="kpi">${subAdminSummaryMoney(s.sold)}</div></div><div class="card"><div class="small">Neto</div><div class="kpi">${subAdminSummaryMoney(s.net)}</div></div></div><div class="card"><h2>Bancas registradas</h2><div style="overflow:auto"><table class="table"><tr><th>Banca</th><th>Código</th><th>Estado</th><th>Teléfono</th></tr>${branchRows}</table></div></div><div class="card"><h2>Personal del territorio</h2><div style="overflow:auto"><table class="table"><tr><th>Nombre</th><th>Usuario</th><th>Tipo</th><th>Estado</th></tr>${userRows}</table></div></div><div class="card"><h2>Movimientos recientes</h2><div style="overflow:auto"><table class="table"><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Banca</th></tr>${movementRows}</table></div></div>`;
+    return `<h1>Territorio de ${vf152Esc(u.name||u.username||'Subadministrador')}</h1><div class="row"><button class="btn ghost" onclick="closeSubAdminOverview()">← Volver</button><button class="btn" onclick="state.highlightUserId=${Number(u.id)||0};go('usuarios')">Editar permisos y límites</button><button class="btn ghost" onclick="go('bancas')">Ver todas las bancas</button></div><div class="grid"><div class="card"><div class="small">Bancas</div><div class="kpi">${Number(s.branches||0)}</div></div><div class="card"><div class="small">Usuarios / cupo 1:1</div><div class="kpi">${Number(s.vendors||0)} / ${Number(selected.userDeviceQuota?.limit||0)}</div></div><div class="card"><div class="small">Dispositivos registrados</div><div class="kpi">${Number(selected.userDeviceQuota?.registeredDevices||s.devices||0)} / ${selected.deviceLimit<0?'∞':selected.deviceLimit}</div></div><div class="card"><div class="small">Tickets</div><div class="kpi">${Number(s.tickets||0)}</div></div><div class="card"><div class="small">Vendido</div><div class="kpi">${subAdminSummaryMoney(s.sold)}</div></div><div class="card"><div class="small">Neto</div><div class="kpi">${subAdminSummaryMoney(s.net)}</div></div></div><div class="card"><h2>Bancas registradas</h2><div style="overflow:auto"><table class="table"><tr><th>Banca</th><th>Código</th><th>Estado</th><th>Teléfono</th></tr>${branchRows}</table></div></div><div class="card"><h2>Personal del territorio</h2><div style="overflow:auto"><table class="table"><tr><th>Nombre</th><th>Usuario</th><th>Tipo</th><th>Estado</th></tr>${userRows}</table></div></div><div class="card"><h2>Movimientos recientes</h2><div style="overflow:auto"><table class="table"><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Banca</th></tr>${movementRows}</table></div></div>`;
   }
   const rows=all.map(u=>{
     const branchCount=(state.data?.branches||[]).filter(b=>Number(b.managedByUserId)===Number(u.id)||(u.branchIds||[]).map(Number).includes(Number(b.id))).length;
@@ -1143,7 +1213,7 @@ function subAdminThemeFormHtml(prefix,user={},withButton=true){
 function readSubAdminTheme(prefix){return normalizeAdminThemeClient(document.getElementById(prefix+'AdminTheme')?.value)}
 function subAdminDeviceLimitFormHtml(prefix,user={},withButton=true){
   const value=normalizedDeviceLimitValue(user.deviceLimit);
-  return `<div class="card" style="grid-column:1/-1;border-color:#f59e0b;margin-top:8px;background:#241b08"><h3 style="color:#fde68a">Límite de dispositivos</h3><p class="small">El Master controla cuántos equipos administra este sub-administrador. Use <b>-1</b> para ilimitado, <b>0</b> para ninguno o un número positivo.</p><input id="${prefix}DeviceLimit" class="inp" type="number" min="-1" step="1" value="${value}" style="max-width:220px">${withButton?`<button type="button" class="btn smallbtn" style="margin-left:6px" onclick="saveSubAdminDeviceLimit(${Number(user.id)||0},'${prefix}')">Guardar límite</button>`:''}<div class="small" style="margin-top:6px">Actual: <b>${value<0?'Ilimitado':value+' dispositivo(s)'}</b></div></div>`;
+  return `<div class="card" style="grid-column:1/-1;border-color:#f59e0b;margin-top:8px;background:#241b08"><h3 style="color:#fde68a">Límite de dispositivos</h3><p class="small">El Master controla cuántos equipos administra este sub-administrador. <b>Ese mismo cupo limita los usuarios:</b> 1 dispositivo registrado = 1 usuario. Use <b>-1</b> para que el límite dependa de los dispositivos realmente registrados, <b>0</b> para ninguno o un número positivo.</p><input id="${prefix}DeviceLimit" class="inp" type="number" min="-1" step="1" value="${value}" style="max-width:220px">${withButton?`<button type="button" class="btn smallbtn" style="margin-left:6px" onclick="saveSubAdminDeviceLimit(${Number(user.id)||0},'${prefix}')">Guardar límite</button>`:''}<div class="small" style="margin-top:6px">Actual: <b>${value<0?'Ilimitado':value+' dispositivo(s)'}</b></div></div>`;
 }
 function readSubAdminDeviceLimit(prefix){return normalizedDeviceLimitValue(document.getElementById(prefix+'DeviceLimit')?.value)}
 function deviceLimitPolicyHtml(){
@@ -1151,6 +1221,27 @@ function deviceLimitPolicyHtml(){
   if(!p)return '';
   if(p.role==='master'||p.unlimited)return `<div class="card" style="border-color:#22c55e;background:#0b2118"><b style="color:#86efac">Cupo de dispositivos: ILIMITADO</b><div class="small">${p.role==='master'?'Administrador principal sin límite.':'Este sub-administrador tiene cupo ilimitado.'} Activos contabilizados: ${Number(p.used||0)}.</div></div>`;
   return `<div class="card" style="border-color:${Number(p.remaining||0)>0?'#f59e0b':'#ef4444'};background:#241b08"><b style="color:#fde68a">Cupo del sub-administrador: ${Number(p.used||0)} / ${Number(p.limit||0)}</b><div class="small">Disponibles: <b>${Number(p.remaining||0)}</b>. El servidor bloquea equipos adicionales.</div></div>`;
+}
+function subAdminUserDeviceQuota(d=state.data||{}){
+  if(!isSubAdmin())return null;
+  return d?.limits?.userDeviceQuota||d?.limits?.users||d?.limits?.vendors||null;
+}
+function subAdminCanCreateVendor(d=state.data||{}){
+  if(!isSubAdmin())return true;
+  const q=subAdminUserDeviceQuota(d);
+  return !!q&&Number(q.remaining||0)>0;
+}
+function subAdminUserDeviceQuotaMessage(d=state.data||{}){
+  const q=subAdminUserDeviceQuota(d);
+  if(!q)return 'Primero registre un dispositivo físico para habilitar un usuario.';
+  return `Dispositivos registrados: ${Number(q.registeredDevices||0)} · Usuarios: ${Number(q.used||0)} · Máximo permitido ahora: ${Number(q.limit||0)}. La regla obligatoria es 1 dispositivo = 1 usuario.`;
+}
+function subAdminUserDeviceQuotaCardHtml(d=state.data||{}){
+  if(!isSubAdmin())return '';
+  const q=subAdminUserDeviceQuota(d);
+  const remaining=Number(q?.remaining||0),over=!!q?.overLimit;
+  const color=over||remaining<=0?'#ef4444':'#22c55e';
+  return `<div class="card" style="border:2px solid ${color};background:${over||remaining<=0?'#2b1116':'#0b2118'}"><h2 style="margin-bottom:6px">📱 Regla 1 dispositivo = 1 usuario</h2><div class="grid"><div><span class="small">Dispositivos registrados</span><div class="kpi">${Number(q?.registeredDevices||0)}</div></div><div><span class="small">Usuarios creados</span><div class="kpi">${Number(q?.used||0)}</div></div><div><span class="small">Usuarios permitidos ahora</span><div class="kpi">${Number(q?.limit||0)}</div></div><div><span class="small">Cupos disponibles</span><div class="kpi">${remaining}</div></div></div><p class="small" style="margin:8px 0 0;color:${over||remaining<=0?'#fecaca':'#bbf7d0'}">${over?'Tiene más usuarios que el límite actual. No se eliminará ninguno automáticamente, pero se bloquearán nuevas creaciones hasta que el Master aumente el cupo o se elimine/reasigne una cuenta.':(remaining>0?'Puede crear un usuario por cada dispositivo disponible.':'No puede crear otro usuario hasta registrar y autorizar otro dispositivo con el Administrador Master.')}</p></div>`;
 }
 function toggleAllGrants(prefix,on){document.querySelectorAll('.'+prefix+'GrantChk').forEach(el=>{el.checked=!!on})}
 function toggleNewUserGrantsBox(){const roleEl=document.getElementById('newUserRole'); const box=document.getElementById('newUserGrantsBox'); if(!box||!roleEl)return; box.style.display=Number(roleEl.value)===3?'block':'none'}
@@ -1273,14 +1364,18 @@ function toggleAllUserLots(userId,on){document.querySelectorAll('.userLot_'+user
 function spPairRow(lotteries,p,extraCols,removeFn){const a=Number(p.a??p[0]),b=Number(p.b??p[1]); return `<tr>${extraCols||''}<td><b>${spLotName(lotteries,a)}</b></td><td><b>${spLotName(lotteries,b)}</b></td><td><button class="btn smallbtn danger" onclick="${removeFn}">Eliminar / Permitir de nuevo</button></td></tr>`}
 function applyUserSuperPaleFromResponse(userId,r){const cur=(state.data?.users||[]).find(u=>Number(u.id)===Number(userId)); if(cur&&r?.data){cur.superPalePairs=r.data.superPalePairs||[]; cur.superPaleBlockedPairs=r.data.superPaleBlockedPairs||[]}}
 async function refreshEquiposTab(){
-  const next=await api('/api/bootstrap?_='+Date.now());
-  if(next?.ok===false) return next;
-  if(!vf163ApplyBootstrap(next,'equipos-refresh')) return next;
-  const snap=await refreshLiveDevices();
-  if(snap?.ok===false) return snap;
-  state.equiposRenderQueued=false;
-  render();
-  return snap;
+  const sync=vf217BeginSmoothSync('manual',650);
+  try{
+    const next=await api('/api/bootstrap?_='+Date.now(),{timeoutMs:30000});
+    if(next?.ok===false){vf217EndSmoothSync(sync,false,next.message);return next}
+    if(!vf163ApplyBootstrap(next,'equipos-refresh')){vf217EndSmoothSync(sync,true);return next}
+    const snap=await refreshLiveDevices();
+    if(snap?.ok===false){vf217EndSmoothSync(sync,false,snap.message);return snap}
+    state.equiposRenderQueued=false;
+    if(!isEquiposFormFocused())vf217SmoothRender();else state.equiposRenderQueued=true;
+    vf217EndSmoothSync(sync,true);
+    return snap;
+  }catch(e){vf217EndSmoothSync(sync,false,String(e?.message||e));return {ok:false,message:String(e?.message||e)}}
 }
 let adminNavRequestId=0;
 async function go(t){
@@ -1289,69 +1384,74 @@ async function go(t){
   state.tab=target;
   state._resetScrollOnNextRender=true;
   saveAdminTab(target);
-  const freshBeforeRender=target==='equipos';
-
-  // V160: todas las vistas normales conservan el render único inmediato.
-  // ACTIVAR EQUIPOS es la excepción: primero toma la solicitud fresca del APK
-  // y después pinta una sola vez, para que el equipo pendiente sí aparezca.
-  if(!freshBeforeRender){
-    try{render()}catch(e){console.error('[V160 MENU] render único',e)}
-  }
-
+  // Muestra de inmediato la última vista válida. La red nunca deja la pantalla vacía.
+  try{render()}catch(e){console.error('[H31 MENU] render local',e)}
   const requestId=++adminNavRequestId;
+  const sync=vf217BeginSmoothSync('background',900);
   try{
-    const next=await api('/api/bootstrap?_='+Date.now());
-    if(requestId!==adminNavRequestId)return;
+    const next=await api('/api/bootstrap?_='+Date.now(),{timeoutMs:30000});
+    if(requestId!==adminNavRequestId){vf217EndSmoothSync(sync,true);return}
     if(next?.ok===false)throw new Error(next.message||'No se pudo sincronizar el panel');
-    if(next){
-      state.data=next;
-      if(next.user)state.user=next.user;
-      if(next.role)state.role=next.role;
-      if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;
-    }
+    if(next)vf163ApplyBootstrap(next,'navigation');
     if(LIVE_DEVICE_TABS.includes(target)){
       const snap=await refreshLiveDevices();
-      if(requestId!==adminNavRequestId)return;
-      if(snap?.ok===false)console.warn('[V160 MENU] dispositivos no sincronizados',snap.message||'');
+      if(requestId!==adminNavRequestId){vf217EndSmoothSync(sync,true);return}
+      if(snap?.ok===false)console.warn('[H31 MENU] dispositivos no sincronizados',snap.message||'');
     }
-    if(freshBeforeRender){
-      try{render()}catch(e){console.error('[V160 EQUIPOS] render fresco único',e)}
+    if(state.tab===target){
+      if(target==='equipos'&&isEquiposFormFocused())state.equiposRenderQueued=true;
+      else vf217SmoothRender();
     }
+    vf217EndSmoothSync(sync,true);
   }catch(e){
-    console.error('[V160 MENU] sincronización',target,e);
-    if(freshBeforeRender){
-      // Si falla la red, conserva la última vista válida en lugar de dejarla vacía.
-      try{render()}catch(_){}
-    }
+    console.error('[H31 MENU] sincronización',target,e);
+    vf217EndSmoothSync(sync,false,'Conexión lenta · la pantalla continúa disponible');
   }
   if(state.tab==='syncapk')setTimeout(loadWsStats,50);
   startDeviceLivePoll();
 }
 async function refresh(){
-  const next=await api('/api/bootstrap?_='+Date.now());
-  if(next?.ok===false){ console.error('[REFRESH]',next.message||'Error'); return next; }
-  if(!vf163ApplyBootstrap(next,'refresh')) return next;
-  if(state.tab==='dashboard'){const h=await api('/api/health?_='+Date.now());if(h?.ok&&h.serverTime)state.vf153ServerTime=h.serverTime;}
-  if(LIVE_DEVICE_TABS.includes(state.tab)) await refreshLiveDevices();
-  render();
-  return next;
-}
-let vf159BackgroundSyncInFlight=false;
-async function vf159BackgroundSync(){
-  if(vf159BackgroundSyncInFlight||!token||!state.user)return null;
-  vf159BackgroundSyncInFlight=true;
-  try{
-    const next=await api('/api/bootstrap?_='+Date.now());
-    if(next?.ok===false)return next;
-    if(!vf163ApplyBootstrap(next,'background-sync'))return next;
+  if(vf217RefreshPromise)return vf217RefreshPromise;
+  const sync=vf217BeginSmoothSync('manual',650);
+  vf217RefreshPromise=(async()=>{
+    const beforeData=Number(state._dataRevision||vf163HighestDataRevision||0);
+    const beforeSettings=Number(state._settingsRevision||vf163HighestSettingsRevision||0);
+    const next=await api('/api/bootstrap?_='+Date.now(),{timeoutMs:30000});
+    if(next?.ok===false){console.warn('[H31 REFRESH]',next.message||'Error');vf217EndSmoothSync(sync,false,next.message);return next}
+    if(!vf163ApplyBootstrap(next,'refresh')){vf217EndSmoothSync(sync,true);return next}
     if(state.tab==='dashboard'){
-      const h=await api('/api/health?_='+Date.now());
+      const h=await api('/api/health?_='+Date.now(),{timeoutMs:15000});
       if(h?.ok&&h.serverTime)state.vf153ServerTime=h.serverTime;
     }
     if(LIVE_DEVICE_TABS.includes(state.tab))await refreshLiveDevices();
-    // V159: sincroniza datos, pero NO reemplaza el DOM ni cierra la vista actual.
+    const changed=beforeData!==Number(state._dataRevision||0)||beforeSettings!==Number(state._settingsRevision||0)||LIVE_DEVICE_TABS.includes(state.tab);
+    if(changed){
+      if(state.tab==='equipos'&&isEquiposFormFocused())state.equiposRenderQueued=true;
+      else vf217SmoothRender();
+    }
+    vf217EndSmoothSync(sync,true,changed?'Datos actualizados':'Ya estaba actualizado');
     return next;
-  }catch(e){console.warn('[V159 BG SYNC]',e);return null}
+  })().catch(e=>{vf217EndSmoothSync(sync,false,String(e?.message||e));return {ok:false,message:String(e?.message||e)}}).finally(()=>{vf217RefreshPromise=null});
+  return vf217RefreshPromise;
+}
+let vf159BackgroundSyncInFlight=false;
+async function vf159BackgroundSync(){
+  if(vf159BackgroundSyncInFlight||!token||!state.user||document.visibilityState==='hidden')return null;
+  vf159BackgroundSyncInFlight=true;
+  const sync=vf217BeginSmoothSync('background',1600);
+  try{
+    const next=await api('/api/bootstrap?_='+Date.now(),{timeoutMs:30000});
+    if(next?.ok===false){vf217EndSmoothSync(sync,false,next.message);return next}
+    if(!vf163ApplyBootstrap(next,'background-sync')){vf217EndSmoothSync(sync,true);return next}
+    if(state.tab==='dashboard'){
+      const h=await api('/api/health?_='+Date.now(),{timeoutMs:12000});
+      if(h?.ok&&h.serverTime)state.vf153ServerTime=h.serverTime;
+    }
+    if(LIVE_DEVICE_TABS.includes(state.tab))await refreshLiveDevices();
+    // Los datos cambian en memoria; el DOM no se reemplaza mientras el usuario trabaja.
+    vf217EndSmoothSync(sync,true);
+    return next;
+  }catch(e){console.warn('[H31 BG SYNC]',e);vf217EndSmoothSync(sync,false,'Conexión lenta · últimos datos visibles');return null}
   finally{vf159BackgroundSyncInFlight=false}
 }
 async function refreshLiveDevices(){
@@ -1473,8 +1573,8 @@ if(state.tab==='subadmins')return layout(subAdminTerritoryHtml());
 if(state.tab==='seguridad')return layout(masterSecurityHtml());
 
 if(state.tab==='equipos')return layout(`<h1>★ Activar equipos</h1>
-<p class="small" style="font-size:15px;line-height:1.7">Abra la APK en el Sunmi → debe mostrar el <b>ID VF-…</b> → elija vendedor aquí → <b>Activar equipo</b> → luego login en el Sunmi.</p>
-<p class="small">${adminWsConnected?'<span style="color:#22c55e">● Tiempo real activo</span> — los equipos aparecen solos':'<span style="color:#facc15">○ Reconectando…</span> — pulse Actualizar si hace falta'} · refresco cada 5 s (se pausa mientras escribe)</p>
+<p class="small" style="font-size:15px;line-height:1.7">Abra primero la APK en el Sunmi para registrar el <b>ID VF-…</b>. Después cree un usuario disponible, asígnelo al equipo y pulse <b>Activar equipo</b>. Regla: 1 dispositivo = 1 usuario.</p>
+<p class="small">${adminWsConnected?'<span style="color:#22c55e">● Tiempo real activo</span> — los equipos aparecen solos':'<span style="color:#facc15">○ Reconectando…</span> — pulse Actualizar si hace falta'} · sincronización silenciosa cada 8 s (se pausa mientras escribe)</p>
 <div id="equiposPendingBanner" class="card" style="display:${state.equiposRenderQueued?'block':'none'};border-color:#facc15;background:#2a2410;padding:10px 14px;margin-bottom:10px"><span class="small" style="color:#fde68a">Hay equipos nuevos — suelte el campo o pulse <button type="button" class="btn smallbtn" onclick="state.equiposRenderQueued=false;render()">Actualizar ahora</button></span></div>
 
 ${equiposDiagnosticHtml(d)}
@@ -1486,9 +1586,9 @@ ${pendingLoginDevicesCardHtml(d)}
 <div class="card" style="border-color:#38bdf8;max-width:640px">
   <h2>📱 Flujo en 3 pasos</h2>
   <ol class="small" style="line-height:2;margin:0;padding-left:18px">
-    <li>Instalar APK → muestra ID <b>VF-…</b></li>
-    <li>Arriba: elegir vendedor → <b>Activar equipo</b></li>
-    <li>En el Sunmi: login con usuario y contraseña</li>
+    <li>Instalar y abrir APK → registra el ID <b>VF-…</b></li>
+    <li>Crear un usuario solo si existe un dispositivo disponible</li>
+    <li>Elegir ese usuario → <b>Activar equipo</b> → iniciar sesión</li>
   </ol>
   <p class="small" style="margin:12px 0 0">¿Necesita crear un vendedor nuevo? Vaya a <button type="button" class="btn smallbtn" onclick="go('usuarios')">USUARIOS</button> (no se crea desde aquí).</p>
   <p class="small" style="margin:6px 0 0">Servidor fijado internamente. La URL y la opción de cambiar servidor están ocultas.</p>
@@ -1503,7 +1603,7 @@ ${pendingLoginDevicesCardHtml(d)}
 </div>`);
 
 if(state.tab==='control'){const liveList=filterDevicesList(devicesUiList(d),'live'); return layout(`<h1>Centro de control</h1><div class="grid"><div class="card"><div class="small">Servidor</div><div class="kpi">EN LÍNEA</div></div><div class="card"><div class="small">Versión</div><div class="kpi">v167</div></div><div class="card"><div class="small">Dispositivos WS</div><div class="kpi">${(state.wsStats&&state.wsStats.pos)||0} / ${d.devices.length}</div></div><div class="card"><div class="small">Conectados ahora</div><div class="kpi">${liveList.length}</div></div></div><div class="card"><h2>Control remoto</h2><button class="btn" onclick="forceSyncAll()">Forzar sincronización APK</button> <button class="btn ghost" onclick="refreshLiveDevices().then(()=>render())">Actualizar panel</button><p class="small">Bloquear usuario/dispositivo/banca/licencia expulsa al POS al instante por WebSocket. Lista en tiempo real (actualiza cada 12 s).</p></div>${pendingEquiposLinkHtml(d)}<div class="card"><h2>Dispositivos en tiempo real</h2><div style="overflow:auto;max-width:100%"><table class="table"><tr><th>Código / Banca</th><th>Nombre</th><th>Modelo / Android</th><th>Android ID / IMEI</th><th>IP</th><th>APK</th><th>Última conexión</th><th>Online</th><th>Auth</th><th>Bloq</th><th>Vinc</th><th>Sesiones</th><th>Acciones</th></tr>${devicesRows({...d,devices:liveList.length?liveList:devicesUiList(d)})}</table></div></div>`)}
-if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>${isSubAdmin()?'<p class="small">Vista de su perfil: solo ve y gestiona los vendedores que usted creó.</p>':(isSuperAdmin()?'<p class="small">Como <b>Master</b> puede crear Sub Administradores, darles un panel completo o personalizado, fijar límites de dispositivos y revisar todas sus bancas y movimientos.</p>':'')}
+if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>${isSubAdmin()?'<p class="small">Vista de su perfil: solo ve y gestiona los vendedores que usted creó. Cada usuario necesita un dispositivo registrado disponible.</p>':(isSuperAdmin()?'<p class="small">Como <b>Master</b> puede crear Sub Administradores, darles un panel completo o personalizado, fijar límites de dispositivos y revisar todas sus bancas y movimientos.</p>':'')}${subAdminUserDeviceQuotaCardHtml(d)}
 <div class="card" style="border-color:#22c55e">
   <h2>➕ Crear usuario nuevo</h2>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -1520,9 +1620,9 @@ if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>$
     ${isSuperAdmin()?`<div id="newUserGrantsBox" style="display:none;grid-column:1/-1">${adminGrantsFormHtml('newUser',[])}${subAdminDeviceLimitFormHtml('newUser',{deviceLimit:-1},false)}${subAdminThemeFormHtml('newUser',{adminTheme:'violeta'},false)}</div>`:''}
   </div>
   <br>
-  <button type="button" id="createUserBtn" class="btn" onclick="createUser()">Crear usuario</button>
+  <button type="button" id="createUserBtn" class="btn" onclick="createUser()" ${isSubAdmin()&&!subAdminCanCreateVendor(d)?'disabled title="No hay un dispositivo disponible para otro usuario"':''}>${isSubAdmin()&&!subAdminCanCreateVendor(d)?'Sin dispositivo disponible':'Crear usuario'}</button>
   <p id="newUserPasswordHint" class="small" style="color:#86efac"><b>PIN vendedor:</b> solamente números, mínimo 4 dígitos y sin límite de 10. Para administradores se conserva la contraseña fuerte.<br><b>Seguridad V144:</b> ninguna cuenta se crea automáticamente. Cada alta exige confirmación manual y una autorización de un solo uso del servidor.</p>
-  <p class="small">Escriba el nombre de la banca arriba del usuario. Si la banca no existe, se crea automáticamente al guardar.${isSuperAdmin()?' Para Sub Administrador marque los servicios del panel que podrá usar.':''} Para activar equipos Sunmi use <b>★ Activar equipos</b>.</p>
+  <p class="small">Escriba el nombre de la banca arriba del usuario. Si la banca no existe, se crea automáticamente al guardar. Para subadministradores, primero debe existir un dispositivo físico registrado sin usuario asignado.${isSuperAdmin()?' Para Sub Administrador marque los servicios del panel que podrá usar.':''} Para activar equipos Sunmi use <b>★ Activar equipos</b>.</p>
 </div>
 <div class="card vf-sadmin-users-card"><h2>Usuarios registrados</h2><p class="small vf-sadmin-users-help">Vista móvil simplificada: cada usuario aparece como una tarjeta completa, sin desplazamiento lateral.</p><div class="vf-sadmin-users-list"><table class="table vf-sadmin-users-table"><tr><th>Bancas</th><th>Usuario</th><th>Estado</th><th>${isSuperAdmin()?'Permisos / Servicios':'Permisos granulares'}</th><th>Acceso / Sesión</th><th>Acciones</th></tr>${d.users.map(u=>{const branchIds=(u.branchIds&&u.branchIds.length?u.branchIds:[u.branchId]).map(Number);const mainBranchId=branchIds[0]||u.branchId||1;const mainBranch=(d.branches.find(b=>Number(b.id)===Number(mainBranchId))||{});const branchDisplay=mainBranch.name||('Banca '+mainBranchId);const sessions=(d.sessions||[]).filter(s=>Number(s.userId)===Number(u.id));const dev=(d.devices||[]).find(x=>Number(x.id)===Number(u.lastDeviceId)||x.code===u.lastDeviceCode);return `<tr${userRowHighlight(u)}><td><label class="small">Nombre banca</label><input id="userBranchName_${u.id}" class="inp" value="${branchNameEsc(branchDisplay)}" placeholder="Nombre manual de la banca" data-branch-id="${mainBranchId}"><button type="button" class="btn smallbtn" style="margin-top:4px" onclick="saveUserBranchName(${u.id})">Guardar banca</button></td><td><b>${u.name}</b><br><span class="small">${u.username}</span><br><span class="small">Rol: ${(d.roles.find(r=>Number(r.id)===Number(u.roleId))||{}).name||u.roleId}</span>${managedByLabel(u,d)}</td><td>${u.active&&!u.blocked?'Activo':'Sin acceso'}<br><span class="small">${u.blocked?'Bloqueado':'No bloqueado'}</span></td><td class="permGroups">${userPermColumnHtml(u,d)}</td><td><span class="small">Último acceso:<br><b>${u.lastLoginAt||'Sin acceso'}</b></span><br><span class="small">Dispositivo:<br><b>${u.lastDeviceCode||dev?.code||'—'}</b></span><br><button class="btn smallbtn" onclick="showUserSessions(${u.id})">Historial sesiones</button><div id="sessions_${u.id}" class="small"></div></td><td>${userActionButtons(u)}</td></tr>`}).join('')}</table></div></div>`);
 if(state.tab==='lotuser'){
@@ -1919,6 +2019,7 @@ async function createUser(){
   const roleEl=document.getElementById('newUserRole');
   const branchEl=document.getElementById('newBranchName');
   if(!nameEl||!userEl||!passEl||!pass2El||!roleEl) return alert('Formulario no cargado. Recargue la página.');
+  if(isSubAdmin()&&!subAdminCanCreateVendor(state.data||{})) return alert(subAdminUserDeviceQuotaMessage(state.data||{})+'\n\nEl Administrador Master debe permitir y registrar otro dispositivo antes de crear otro usuario.');
   const fullName=String(nameEl.value||'').trim();
   const username=String(userEl.value||'').trim();
   const password=String(passEl.value||'');
@@ -2422,7 +2523,7 @@ function previewCode(code){document.getElementById('printCode').value=code; prin
 async function createPrinter(){const r=await api('/api/printers',{method:'POST',body:JSON.stringify({name:prName.value,type:prType.value,width:prWidth.value,ip:prIp.value,port:prPort.value,default:true})}); if(!r.ok)return alert(r.message); alert('Impresora guardada'); refresh()}
 async function queuePrintJob(){const code=(document.getElementById('printCode')?.value||'').trim(); if(!code)return alert('Escribe el código del ticket'); const r=await api('/api/print/job',{method:'POST',body:JSON.stringify({code})}); if(!r.ok)return alert(r.message); alert('Ticket enviado a cola de impresión'); refresh()}
 
-setInterval(()=>{if(token&&state.user&&!state.vf156ModalOpen)void vf159BackgroundSync()},5000);
+setInterval(()=>{if(token&&state.user&&!state.vf156ModalOpen&&navigator.onLine!==false)void vf159BackgroundSync()},8000);
 
 function adminDateRange(from,to){
   const a=new Date(String(from||'')+'T00:00:00Z'),b=new Date(String(to||from||'')+'T00:00:00Z');if(isNaN(a)||isNaN(b))return[];let x=a<=b?a:b,e=a<=b?b:a,out=[];for(;x<=e;x=new Date(x.getTime()+86400000))out.push(x.toISOString().slice(0,10));return out;
@@ -2636,7 +2737,7 @@ async function importRDResults(){
   await refresh(); setTimeout(vf155LoadRdStatus,60);
 }
 let adminWs=null, adminWsConnected=false;
-function connectAdminWs(){if(!token)return; if(adminWs){try{adminWs.close()}catch{}} const proto=location.protocol==='https:'?'wss:':'ws:'; adminWs=new WebSocket(proto+'//'+location.host+'/ws?token='+encodeURIComponent(token)+'&client=admin'); adminWs.onopen=()=>{adminWsConnected=true; startDeviceLivePoll(); if(state.tab==='equipos')render()}; adminWs.onclose=()=>{adminWsConnected=false; if(state.tab==='equipos')render(); setTimeout(connectAdminWs,5000)}; adminWs.onmessage=async(ev)=>{let msg={}; try{msg=JSON.parse(ev.data)}catch{return} if(msg.type==='ping'){try{adminWs.send(JSON.stringify({type:'pong'}))}catch{}; return} /* V190_FIX_IGNORE_ENROLL_HEARTBEAT */ if(msg.type==='device:enroll'&&msg.payload?.heartbeat===true)return; if(msg.type==='permissions:update'&&state.data?.users){const u=state.data.users.find(x=>Number(x.id)===Number(msg.payload?.userId)); if(u){ if(msg.payload?.modulePermissions)u.modulePermissions=msg.payload.modulePermissions; if(msg.payload?.superPalePairs)u.superPalePairs=msg.payload.superPalePairs; if(msg.payload?.superPaleBlockedPairs)u.superPaleBlockedPairs=msg.payload.superPaleBlockedPairs; if(msg.payload?.lotteryAccessMode!==undefined)u.lotteryAccessMode=msg.payload.lotteryAccessMode;if(msg.payload?.allowedLotteryIds!==undefined)u.allowedLotteryIds=Array.isArray(msg.payload.allowedLotteryIds)?msg.payload.allowedLotteryIds:[]; }} if(msg.type==='device:enroll'||msg.type==='devices:purge'||msg.type==='device:update'){ await refreshLiveDevices(); if(['dispositivos','control','dashboard','equipos'].includes(state.tab)){ if(state.tab==='equipos'){ const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok!==false)state.data=next; if(state.data?.user) state.user=state.data.user; await refreshLiveDevices(); if(msg.type==='device:enroll'&&msg.payload?.enrollmentCode){ state.equiposFlash=msg.payload.enrollmentCode; setTimeout(()=>{state.equiposFlash=null; if(state.tab==='equipos'&&!isEquiposFormFocused())render()},8000) } queueEquiposRender() } else if(state.tab==='dispositivos'&&msg.type==='device:enroll') { const ae=document.activeElement; const typing=!!(ae&&['INPUT','SELECT','TEXTAREA'].includes(ae.tagName)); if(!typing)render(); } else { /* V160: demás eventos actualizan estado sin redibujar */ } } return } if(['usuarios','superpale','limites','ajustes','syncapk'].includes(state.tab)) return; if(['sync:refresh','ticket:update','client:join','client:leave','device:update','settings:update','results:update','force_logout','permissions:update'].includes(msg.type)) void vf159BackgroundSync()};}
+function connectAdminWs(){if(!token)return; if(adminWs){try{adminWs.close()}catch{}} const proto=location.protocol==='https:'?'wss:':'ws:'; adminWs=new WebSocket(proto+'//'+location.host+'/ws?token='+encodeURIComponent(token)+'&client=admin'); adminWs.onopen=()=>{adminWsConnected=true; startDeviceLivePoll(); vf217SetSyncUi('', 'Sistema conectado'); if(state.tab==='equipos')updateEquiposPendingBanner()}; adminWs.onclose=()=>{adminWsConnected=false; vf217SetSyncUi('slow','Reconectando · últimos datos visibles'); if(state.tab==='equipos')updateEquiposPendingBanner(); setTimeout(connectAdminWs,5000)}; adminWs.onmessage=async(ev)=>{let msg={}; try{msg=JSON.parse(ev.data)}catch{return} if(msg.type==='ping'){try{adminWs.send(JSON.stringify({type:'pong'}))}catch{}; return} /* V190_FIX_IGNORE_ENROLL_HEARTBEAT */ if(msg.type==='device:enroll'&&msg.payload?.heartbeat===true)return; if(msg.type==='permissions:update'&&state.data?.users){const u=state.data.users.find(x=>Number(x.id)===Number(msg.payload?.userId)); if(u){ if(msg.payload?.modulePermissions)u.modulePermissions=msg.payload.modulePermissions; if(msg.payload?.superPalePairs)u.superPalePairs=msg.payload.superPalePairs; if(msg.payload?.superPaleBlockedPairs)u.superPaleBlockedPairs=msg.payload.superPaleBlockedPairs; if(msg.payload?.lotteryAccessMode!==undefined)u.lotteryAccessMode=msg.payload.lotteryAccessMode;if(msg.payload?.allowedLotteryIds!==undefined)u.allowedLotteryIds=Array.isArray(msg.payload.allowedLotteryIds)?msg.payload.allowedLotteryIds:[]; }} if(msg.type==='device:enroll'||msg.type==='devices:purge'||msg.type==='device:update'){ await refreshLiveDevices(); if(['dispositivos','control','dashboard','equipos'].includes(state.tab)){ if(state.tab==='equipos'){ const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok!==false)state.data=next; if(state.data?.user) state.user=state.data.user; await refreshLiveDevices(); if(msg.type==='device:enroll'&&msg.payload?.enrollmentCode){ state.equiposFlash=msg.payload.enrollmentCode; setTimeout(()=>{state.equiposFlash=null; if(state.tab==='equipos'&&!isEquiposFormFocused())render()},8000) } queueEquiposRender() } else if(state.tab==='dispositivos'&&msg.type==='device:enroll') { const ae=document.activeElement; const typing=!!(ae&&['INPUT','SELECT','TEXTAREA'].includes(ae.tagName)); if(!typing)render(); } else { /* V160: demás eventos actualizan estado sin redibujar */ } } return } if(['usuarios','superpale','limites','ajustes','syncapk'].includes(state.tab)) return; if(['sync:refresh','ticket:update','client:join','client:leave','device:update','settings:update','results:update','force_logout','permissions:update'].includes(msg.type)) void vf159BackgroundSync()};}
 window.go=go;
 window.vf151OpenDevicesModule=vf151OpenDevicesModule;
 window.logout=logout;
@@ -3314,15 +3415,15 @@ function vf193SyncStatusHtml(d=state.data||{}){const s=vf193Sync(d),on=adminWsCo
 const vf193OldResults=vf183ResultsHtml;vf183ResultsHtml=d=>vf193SyncStatusHtml(d)+vf193OldResults(d);
 const vf193OldRender=render;render=function(){const out=vf193OldRender();setTimeout(vf193AfterRender,0);return out};
 function vf193AfterRender(){vf193Pill();vf193InstallCountdowns()}
-function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;const s=vf193Sync();p.classList.toggle('vf193-online',adminWsConnected);p.classList.toggle('vf193-offline',!adminWsConnected);p.innerHTML=adminWsConnected?'<i></i> Servidor conectado':'<i></i> Servidor desconectado · reconectando';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
+function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;if(p.classList.contains('vf217-syncing')||p.classList.contains('vf217-slow')||p.classList.contains('vf217-ok'))return;const s=vf193Sync();p.classList.toggle('vf193-online',adminWsConnected);p.classList.toggle('vf193-offline',!adminWsConnected);p.innerHTML=adminWsConnected?'<i></i> Servidor conectado':'<i></i> Servidor desconectado · reconectando';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
 function vf193Clock(sec){sec=Math.max(0,Math.floor(Number(sec||0)));return `${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor((sec%3600)/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`}
 function vf193InstallCountdowns(){if(state.tab!=='horarios')return;const cards=[...document.querySelectorAll('.main.tab-horarios .vf202-schedule-grid>.vf202-schedule-card')],lots=state.data?.lotteries||[];cards.forEach((card,i)=>{const lot=lots[i];if(!lot)return;let box=card.querySelector('.vf193-countdown');if(!box){box=document.createElement('div');box.className='vf193-countdown';const anchor=card.querySelector('.vf202-schedule-head');anchor?.insertAdjacentElement('afterend',box)}const sec=Math.max(0,Number(lot.remainingSeconds||0));box.dataset.end=lot.isOpen?String(Date.now()+sec*1000):'0';box.innerHTML=lot.isOpen?`Cierra en: <b>${vf193Clock(sec)}</b>`:'Estado del contador: <b>Cerrada</b>'})}
 setInterval(()=>{document.querySelectorAll('.vf193-countdown[data-end]').forEach(box=>{const end=Number(box.dataset.end||0);if(!end)return;const sec=Math.max(0,Math.ceil((end-Date.now())/1000));const b=box.querySelector('b');if(b)b.textContent=vf193Clock(sec);if(sec===0&&Date.now()-vf193LastTransitionRefreshAt>5000){vf193LastTransitionRefreshAt=Date.now();void vf159BackgroundSync()}});vf193Pill()},1000);
 function vf193Safe(){const e=document.activeElement;return !state.vf156ModalOpen&&!(e&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName))}
-function vf193QueueRender(){if(!vf193Safe())return;clearTimeout(vf193StableRenderTimer);vf193StableRenderTimer=setTimeout(()=>{if(!vf193Safe())return;const m=document.querySelector('.main'),y=m?.scrollTop||window.scrollY||0;render();requestAnimationFrame(()=>{const n=document.querySelector('.main');if(n)n.scrollTop=y;else window.scrollTo(0,y)})},180)}
+function vf193QueueRender(){if(!vf193Safe())return;clearTimeout(vf193StableRenderTimer);vf193StableRenderTimer=setTimeout(()=>{if(!vf193Safe())return;const m=document.querySelector('.main'),y=m?.scrollTop||window.scrollY||0;vf217SmoothRender();requestAnimationFrame(()=>{const n=document.querySelector('.main');if(n)n.scrollTop=y;else window.scrollTo(0,y)})},180)}
 const vf193OldBg=vf159BackgroundSync;vf159BackgroundSync=async function(){const b=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];const out=await vf193OldBg();const c=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];if(b.some((x,i)=>x!==c[i])){if(state.tab==='resultados'&&state.vf189ResultSearchActive&&vf193Safe())await vf189SearchResults(true);else if(['resultados','horarios','loterias','fuentes','syncapk','dashboard'].includes(state.tab))vf193QueueRender()}vf193Pill();return out};
 const vf193OldConnect=connectAdminWs;connectAdminWs=function(){if(!token)return;if(adminWs&&(adminWs.readyState===WebSocket.OPEN||adminWs.readyState===WebSocket.CONNECTING))return;return vf193OldConnect()};
-window.addEventListener('online',()=>token&&connectAdminWs());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token){connectAdminWs();void vf159BackgroundSync()}});setInterval(()=>{if(token&&state.user&&!adminWsConnected)connectAdminWs()},10000);
+window.addEventListener('online',()=>{vf217SetSyncUi('syncing','Conexión recuperada · sincronizando…');if(token){connectAdminWs();void vf159BackgroundSync()}});window.addEventListener('offline',()=>vf217SetSyncUi('slow','Sin internet · últimos datos visibles'));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token){connectAdminWs();void vf159BackgroundSync()}});setInterval(()=>{if(token&&state.user&&!adminWsConnected)connectAdminWs()},10000);
 async function vf193RefreshStatusCard(){const card=document.getElementById('vf193SyncStatusCard');if(!card||!token)return;const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r?.ok)return;if(state.data)state.data.resultSync=r.data||{};card.outerHTML=vf193SyncStatusHtml({resultSync:r.data||{}})}setInterval(()=>void vf193RefreshStatusCard(),5000);
 vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdStatusBox');if(!box)return;box.innerHTML='<span class="small">Consultando backend…</span>';const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r.ok){box.innerHTML='<span class="vf155-state off">❌ '+vf193Esc(r.message||'Sin estado')+'</span>';return}const d=r.data||{};if(state.data)state.data.resultSync=d;box.innerHTML=vf193SyncStatusHtml({resultSync:d})+((d.activeSources||[]).map(x=>`<div class="small vf155-rd-source">${x.lastStatus==='OK'?'✅':'⚠️'} <b>${vf193Esc(x.name)}</b> · prioridad ${x.priority} · ${vf193Esc(x.lastStatus||'—')}${x.lastError?' · '+vf193Esc(x.lastError):''}</div>`).join('')||'<p class="small">Sin fuente activa: configure y acepte una vista previa antes de sincronizar.</p>')};
 // ==================== FIN R50 H3 UI ====================

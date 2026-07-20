@@ -19,6 +19,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H13_RECONEXION_UI_VISIBLE_ANGUILLA_UNICA
 // LIZLOTTERY_R50_H28_TEMPORADAS_SUNMI_TEMAS_LIMPIOS
 // LIZLOTTERY_R50_H30_APK_COLORES_ORIGINALES_CONTRASTE_VISUAL
+// LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -33,8 +34,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.216';
-const BUILD_ID = 'LIZLOTTERY-R50-H30-APK-COLORES-ORIGINALES-CONTRASTE-VISUAL';
+const BUILD_VERSION = '1.0.217';
+const BUILD_ID = 'LIZLOTTERY-R50-H31-UN-DISPOSITIVO-UN-USUARIO-REFRESCO-SUAVE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3547,25 +3548,91 @@ function effectiveLotteriesForAuth(db,auth,{includeInactive=false,dedupeVisible=
 function effectiveLotteryById(db,auth,id){
   return effectiveLotteriesForAuth(db,auth,{includeInactive:true}).find(l=>Number(l.id)===Number(id))||null;
 }
+function deviceEligibleForSubAdminUserSlot(device){
+  // Un equipo físico registrado puede reservar un usuario aunque todavía esté pendiente de autorización.
+  // Equipos eliminados, bloqueados o desvinculados no habilitan nuevos usuarios.
+  return !!(isPhysicalManagedDevice(device)&&device.blocked!==true&&device.linked!==false);
+}
+function subAdminVendorDeviceQuotaState(db,auth){
+  if(!auth||!isSubAdmin(auth)) return null;
+  const owner=auth.user;
+  const ownerId=Number(owner.id);
+  const branches=subAdminOwnedBranches(db,owner);
+  const branchIds=new Set(branches.map(b=>Number(b.id)).filter(Boolean));
+  const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===ownerId&&Number(u.roleId)===2);
+  const registeredDevices=(db.devices||[]).filter(d=>{
+    const owned=Number(workspaceOwnerIdForRecord(db,d))===ownerId||Number(d.managedByUserId)===ownerId||branchIds.has(Number(d.branchId));
+    return owned&&deviceEligibleForSubAdminUserSlot(d);
+  });
+  const deviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
+  const legacyVendorLimit=normalizeSubAdminCountLimit(owner.vendorLimit,-1);
+  const capacityByDevices=deviceLimit<0?registeredDevices.length:Math.min(deviceLimit,registeredDevices.length);
+  const effectiveLimit=legacyVendorLimit<0?capacityByDevices:Math.min(capacityByDevices,legacyVendorLimit);
+  const assignedByVendor=new Map();
+  for(const device of registeredDevices){
+    const userId=Number(device.userId||0);
+    if(!userId) continue;
+    const list=assignedByVendor.get(userId)||[];
+    list.push(Number(device.id));
+    assignedByVendor.set(userId,list);
+  }
+  const duplicateUserAssignments=[...assignedByVendor.entries()].filter(([,ids])=>ids.length>1).map(([userId,deviceIds])=>({userId,deviceIds}));
+  const used=vendors.length;
+  return {
+    applicable:true,
+    rule:'ONE_DEVICE_ONE_USER',
+    limit:effectiveLimit,
+    used,
+    remaining:Math.max(0,effectiveLimit-used),
+    unlimited:false,
+    overLimit:used>effectiveLimit,
+    registeredDevices:registeredDevices.length,
+    masterDeviceLimit:deviceLimit,
+    legacyVendorLimit,
+    capacityByDevices,
+    assignedUsers:[...assignedByVendor.keys()].filter(Boolean).length,
+    unassignedDevices:registeredDevices.filter(d=>!Number(d.userId||0)).length,
+    duplicateUserAssignments,
+    message:used>=effectiveLimit
+      ?`No hay dispositivos disponibles para crear otro usuario (${used}/${effectiveLimit}). La regla obligatoria es 1 dispositivo = 1 usuario.`
+      :`Puede crear ${Math.max(0,effectiveLimit-used)} usuario(s) adicional(es).`
+  };
+}
 function subAdminLimitState(db,auth){
   if(!auth||!isSubAdmin(auth)) return null;
   const owner=auth.user;
   const branches=subAdminOwnedBranches(db,owner);
-  const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===Number(owner.id)&&Number(u.roleId)===2);
   const branchIds=new Set(branches.map(b=>Number(b.id)));
   const devices=(db.devices||[]).filter(d=>Number(workspaceOwnerIdForRecord(db,d))===Number(owner.id)||branchIds.has(Number(d.branchId)));
-  const build=(limit,used)=>({limit,used,unlimited:limit<0,remaining:limit<0?null:Math.max(0,limit-used)});
+  const build=(limit,used)=>({limit,used,unlimited:limit<0,remaining:limit<0?null:Math.max(0,limit-used),overLimit:limit>=0&&used>limit});
+  const userDeviceQuota=subAdminVendorDeviceQuotaState(db,auth);
   return {
-    vendors:build(normalizeSubAdminCountLimit(owner.vendorLimit,-1),vendors.length),
+    vendors:userDeviceQuota,
+    users:userDeviceQuota,
+    userDeviceQuota,
     branches:build(normalizeSubAdminCountLimit(owner.branchLimit,-1),branches.length),
     devices:build(normalizeSubAdminDeviceLimit(owner.deviceLimit,-1),devices.filter(deviceConsumesSubAdminSlot).length)
   };
 }
+function enforceSubAdminUserDeviceQuota(db,auth,res){
+  if(!auth||!isSubAdmin(auth)) return true;
+  const quota=subAdminVendorDeviceQuotaState(db,auth);
+  if(quota&&quota.used<quota.limit) return true;
+  send(res,409,{
+    ok:false,
+    code:'SUBADMIN_ONE_DEVICE_ONE_USER_LIMIT',
+    message:`No puede crear otro usuario. Tiene ${quota?.registeredDevices||0} dispositivo(s) registrado(s), ${quota?.used||0} usuario(s) y un máximo efectivo de ${quota?.limit||0}. Cada dispositivo permite exactamente un usuario. El Administrador Master debe autorizar y registrar otro dispositivo.`,
+    userDeviceQuota:quota,
+    rule:'1_DEVICE_1_USER'
+  });
+  return false;
+}
 function enforceSubAdminCountLimit(db,auth,res,kind){
   if(!auth||!isSubAdmin(auth)) return true;
+  if(kind==='vendors') return enforceSubAdminUserDeviceQuota(db,auth,res);
   const state=subAdminLimitState(db,auth)?.[kind];
   if(!state||state.unlimited||state.used<state.limit) return true;
-  const labels={vendors:'vendedores',branches:'bancas'};
+  const labels={branches:'bancas'};
   send(res,409,{ok:false,code:`SUBADMIN_${String(kind).toUpperCase()}_LIMIT_REACHED`,message:`Límite de ${labels[kind]||kind} alcanzado (${state.used}/${state.limit}). El Master debe aumentar el cupo.`,limitState:state});
   return false;
 }
@@ -3702,6 +3769,7 @@ function subAdminTerritorySnapshot(db,subadmin){
     vendorLimit:normalizeSubAdminCountLimit(subadmin.vendorLimit,-1),
     branchLimit:normalizeSubAdminCountLimit(subadmin.branchLimit,-1),
     limitState:subAdminLimitState(db,{user:subadmin,role:roleById(db,subadmin.roleId)}),
+    userDeviceQuota:subAdminVendorDeviceQuotaState(db,{user:subadmin,role:roleById(db,subadmin.roleId)}),
     workspaceSettings:normalizeSubAdminWorkspaceSettings(subadmin.workspaceSettings||{}),
     branches,
     users:users.map(safeUser),
@@ -3754,6 +3822,35 @@ function enforceSubAdminDeviceLimit(db,auth,res,candidate,options={}){
   const state=subAdminDeviceLimitState(db,auth,options);
   if(state.unlimited||state.used<state.limit) return true;
   send(res,409,{ok:false,code:'SUBADMIN_DEVICE_LIMIT_REACHED',message:`Límite de dispositivos alcanzado para este sub-administrador (${state.used}/${state.limit}). El Master debe aumentar el cupo o quitar un equipo.`,deviceLimit:state});
+  return false;
+}
+function subAdminDeviceAlreadyAssignedToVendor(db,auth,vendorId,excludeDeviceIds=[]){
+  if(!auth||!vendorId) return null;
+  const vendor=(db.users||[]).find(u=>Number(u.id)===Number(vendorId));
+  const owner=subAdminOwnerForUser(db,vendor);
+  if(!owner) return null;
+  const excluded=new Set((excludeDeviceIds||[]).map(Number));
+  const branchIds=new Set(subAdminOwnedBranches(db,owner).map(b=>Number(b.id)).filter(Boolean));
+  return (db.devices||[]).find(device=>
+    !excluded.has(Number(device.id))&&
+    (Number(device.managedByUserId)===Number(owner.id)||branchIds.has(Number(device.branchId)))&&
+    deviceEligibleForSubAdminUserSlot(device)&&
+    Number(device.userId)===Number(vendorId)
+  )||null;
+}
+function enforceSubAdminOneDevicePerUser(db,auth,res,vendorId,options={}){
+  if(!auth||!vendorId) return true;
+  const vendor=(db.users||[]).find(u=>Number(u.id)===Number(vendorId));
+  if(!subAdminOwnerForUser(db,vendor)) return true;
+  const assigned=subAdminDeviceAlreadyAssignedToVendor(db,auth,vendorId,options.excludeDeviceIds||[]);
+  if(!assigned) return true;
+  send(res,409,{
+    ok:false,
+    code:'SUBADMIN_USER_ALREADY_HAS_DEVICE',
+    message:`Este usuario ya está vinculado al dispositivo ${assigned.code||assigned.name||assigned.id}. La regla obligatoria es 1 dispositivo = 1 usuario. Desvincule o elimine el equipo anterior antes de asignar otro.`,
+    assignedDevice:{id:assigned.id,code:assigned.code,name:assigned.name,branchId:assigned.branchId},
+    rule:'1_DEVICE_1_USER'
+  });
   return false;
 }
 function scopedBranchIds(auth){
@@ -6708,6 +6805,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/users' && req.method==='GET') { if(!requirePerm(req,res,db,'users:read')) return; const auth=getAuth(req,db); const list=(db.users||[]).filter(u=>userInScope(auth,db,u)); return send(res,200,{ok:true,data:list.map(safeUser)}); }
   if(url.pathname==='/api/users/create-intent' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'users:create'); if(!auth) return;
+    if(isSubAdmin(auth)&&!enforceSubAdminUserDeviceQuota(db,auth,res)) return;
     const b=await readBody(req);
     if(String(b.confirmation||'')!=='CREAR_USUARIO_MANUAL') return send(res,400,{ok:false,code:'USER_CREATE_CONFIRMATION_REQUIRED',message:'Debe confirmar manualmente la creación del usuario'});
     const intentToken=issueUserCreateIntent(auth,req);
@@ -6734,7 +6832,7 @@ const coreRequestHandler=async(req,res)=>{
     const creatingSubAdmin=isSubAdminRole(db,targetRoleId);
     if(isSubAdmin(auth)&&targetRoleId!==2) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'El subadministrador solo puede crear vendedores'});
     if(creatingSubAdmin&&!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear subadministradores'});
-    if(isSubAdmin(auth)&&!enforceSubAdminCountLimit(db,auth,res,'vendors')) return;
+    if(isSubAdmin(auth)&&!enforceSubAdminUserDeviceQuota(db,auth,res)) return;
     let branchId=0;
     if(!creatingSubAdmin){
       branchId=Number(b.branchId||0);
@@ -6937,7 +7035,7 @@ const coreRequestHandler=async(req,res)=>{
       .filter(u=>Number(u.roleId)===2&&u.active!==false&&!u.blocked&&userInScope(auth,db,u))
       .map(safeUser);
     const deviceLimit=subAdminDeviceLimitState(db,auth);
-    return send(res,200,{ok:true,data:{devices,vendors},multiDevicePolicy:{enabled:true,identity:'CRYPTOGRAPHIC_INSTALLATION',sameVendorAllowed:true,repeatedAndroidIdAllowed:true,deviceLimit},ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,serverTime:now(),source:'SERVER_AUTHORITATIVE'});
+    return send(res,200,{ok:true,data:{devices,vendors},multiDevicePolicy:{enabled:true,identity:'CRYPTOGRAPHIC_INSTALLATION',sameVendorAllowed:!isSubAdmin(auth),oneDeviceOneUser:isSubAdmin(auth),repeatedAndroidIdAllowed:true,deviceLimit,userDeviceQuota:isSubAdmin(auth)?subAdminVendorDeviceQuotaState(db,auth):null},ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,serverTime:now(),source:'SERVER_AUTHORITATIVE'});
   }
   if(url.pathname==='/api/devices' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:create'); if(!auth) return; const b=await readBody(req);
@@ -6945,6 +7043,12 @@ const coreRequestHandler=async(req,res)=>{
     const hasHw=!!normalizeHardwareId(b.androidId);
     const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId:Number(b.branchId||1),userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:b.authorized!==false,blocked:!!b.blocked,linked:hasHw?b.linked!==false:false,activatedAt:hasHw?now():null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
     if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(item.userId){
+      const vendor=(db.users||[]).find(u=>Number(u.id)===Number(item.userId));
+      if(!vendor||Number(vendor.roleId)!==2) return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar un usuario vendedor válido'});
+      if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
+      if(!enforceSubAdminOneDevicePerUser(db,auth,res,item.userId)) return;
+    }
     if(!enforceSubAdminDeviceLimit(db,auth,res,item)) return;
     if(hasHw) ensureDeviceEnrollmentCode(item);
     db.devices.push(item); audit(db,'DEVICE_CREATE',`${item.code}${item.enrollmentCode?' ID:'+item.enrollmentCode:''}`,auth.user.username); writeDb(db); return send(res,201,{ok:true,data:item});
@@ -6966,6 +7070,7 @@ const coreRequestHandler=async(req,res)=>{
       if(!vendor) return send(res,400,{ok:false,message:'Vendedor no encontrado. Cree el usuario en USUARIOS.'});
       if(Number(vendor.roleId)!==2) return send(res,400,{ok:false,message:'Solo puede asignar usuarios con rol vendedor.'});
       if(vendor.active===false||vendor.blocked) return send(res,400,{ok:false,message:'Ese vendedor está inactivo o bloqueado.'});
+      if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[item.id]})) return;
     }
     const previousDevice={code:String(item.code||''),userId:Number(item.userId||0),branchId:Number(item.branchId||0),authorized:item.authorized,blocked:item.blocked,linked:item.linked};
     const preview={...item};
@@ -7002,6 +7107,7 @@ const coreRequestHandler=async(req,res)=>{
     if(Number(vendor.roleId)!==2) return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar vendedores'});
     if(vendor.active===false||vendor.blocked) return send(res,400,{ok:false,code:'VENDOR_INACTIVE_OR_BLOCKED',message:'Ese vendedor está inactivo o bloqueado'});
     if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
+    if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[item.id]})) return;
     const vendorBranch=Number(vendor.branchId||(vendor.branchIds||[])[0]||item.branchId||1);
     if(!assertBranchScope(auth,db,vendorBranch,res)) return;
     const previousUserId=Number(item.userId||0);
@@ -7029,7 +7135,7 @@ const coreRequestHandler=async(req,res)=>{
     wsNotifyAdmins('device:update',{id:item.id,code:item.code,branchId:item.branchId,userId:item.userId,authorized:true,blocked:false,linked:true,activatedAt:item.activatedAt});
     wsEmitSyncRefresh(item.branchId);
     const assignedDeviceCount=(db.devices||[]).filter(d=>Number(d.userId)===Number(vendor.id)&&d.authorized===true&&d.linked!==false&&!d.blocked).length;
-    return send(res,200,{ok:true,code:'DEVICE_ASSIGN_PERSISTED',data:item,vendor:safeUser(vendor),vendorChanged,branchChanged,persisted:true,persistedAt:now(),multiDevice:true,assignedDeviceCount});
+    return send(res,200,{ok:true,code:'DEVICE_ASSIGN_PERSISTED',data:item,vendor:safeUser(vendor),vendorChanged,branchChanged,persisted:true,persistedAt:now(),multiDevice:!isSubAdmin(auth),oneDeviceOneUser:isSubAdmin(auth),assignedDeviceCount,userDeviceQuota:isSubAdmin(auth)?subAdminVendorDeviceQuotaState(db,auth):null});
   }
   const deviceRepairApkRoute=url.pathname.match(/^\/api\/devices\/(\d+)\/repair-apk-access$/);
   if(deviceRepairApkRoute && req.method==='POST'){
