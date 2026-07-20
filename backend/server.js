@@ -32,8 +32,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.213';
-const BUILD_ID = 'LIZLOTTERY-R50-H28-TEMPORADAS-SUNMI-TEMAS-LIMPIOS';
+const BUILD_VERSION = '1.0.214';
+const BUILD_ID = 'LIZLOTTERY-R50-H28-R1-PANEL-DISENOS-CORREGIDO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
