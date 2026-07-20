@@ -3,18 +3,53 @@
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
-const ADMIN_BUILD_VERSION='1.0.214-h28-r1-panel-disenos-corregido';
+const ADMIN_BUILD_VERSION='1.0.215-h29-sadmin-recordar-menu-apk-login-unico';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H28-R1-PANEL-DISENOS-CORREGIDO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H29-SADMIN-RECORDAR-MENU-APK-LOGIN-UNICO';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
 const ADMIN_TAB_KEY=VF_SADMIN_MODE?'vf_sadmin_tab':'vf_admin_tab';
+const SADMIN_REMEMBER_KEY='vf_sadmin_remember_access';
+const SADMIN_SAVED_USER_KEY='vf_sadmin_saved_username';
+function vf215SadminRememberEnabled(){try{return VF_SADMIN_MODE&&localStorage.getItem(SADMIN_REMEMBER_KEY)==='1'}catch{return false}}
+function vf215SadminSavedUsername(){try{return VF_SADMIN_MODE?String(localStorage.getItem(SADMIN_SAVED_USER_KEY)||''):''}catch{return''}}
+function vf215PersistSadminAccess(tokenValue,username,remember){
+  if(!VF_SADMIN_MODE)return;
+  try{
+    if(remember){
+      localStorage.setItem(SADMIN_REMEMBER_KEY,'1');
+      localStorage.setItem(SADMIN_SAVED_USER_KEY,String(username||'').trim());
+      localStorage.setItem(ADMIN_TOKEN_KEY,String(tokenValue||''));
+    }else{
+      localStorage.removeItem(SADMIN_REMEMBER_KEY);
+      localStorage.removeItem(SADMIN_SAVED_USER_KEY);
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
+    }
+  }catch(e){console.warn('[SADMIN RECORDAR]',e)}
+}
+function vf215ClearSadminSavedAccess(){
+  if(!VF_SADMIN_MODE)return;
+  try{
+    localStorage.removeItem(SADMIN_REMEMBER_KEY);
+    localStorage.removeItem(SADMIN_SAVED_USER_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  }catch(e){console.warn('[SADMIN LIMPIAR]',e)}
+}
 if(VF_SADMIN_MODE){document.documentElement.classList.add('vf-sadmin-mobile-root');document.title='Sadmin';}
-let token=sessionStorage.getItem(ADMIN_TOKEN_KEY)||localStorage.getItem(ADMIN_TOKEN_KEY)||''; try{if(token)sessionStorage.setItem(ADMIN_TOKEN_KEY,token);localStorage.removeItem(ADMIN_TOKEN_KEY)}catch{}
+const vf215InitialRemember=vf215SadminRememberEnabled();
+let token=sessionStorage.getItem(ADMIN_TOKEN_KEY)||((!VF_SADMIN_MODE||vf215InitialRemember)?localStorage.getItem(ADMIN_TOKEN_KEY):'')||'';
+try{
+  if(token)sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
+  if(VF_SADMIN_MODE){
+    if(!vf215InitialRemember)localStorage.removeItem(ADMIN_TOKEN_KEY);
+  }else{
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  }
+}catch(e){console.warn('[SESION INICIAL]',e)}
 const ADMIN_NAV_TABS=['dashboard','subadmins','seguridad','equipos','control','usuarios','lotuser','superpale','roles','bancas','dispositivos','loterias','horarios','ventas','ventasgeneral','tickets','validar','clientes','resultados','fuentes','premios','monitoreo','caja','cierre','reportes','auditoria','impresion','ticketdiseno','compatibilidad','syncapk','limites','diseno','ajustes'];
 function loadSavedAdminTab(){
   try{
@@ -511,6 +546,7 @@ async function boot(){
 function clearAdminSession(){
   sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY);
   localStorage.removeItem(ADMIN_TAB_KEY);
+  vf215ClearSadminSavedAccess();
   token='';
   state.user=null; state.role=null; state.data=null; state.tab='dashboard';
   if(location.hash) history.replaceState(null,'',location.pathname+location.search);
@@ -519,11 +555,12 @@ function clearAdminSession(){
 async function login(){
   const uEl=document.getElementById('u'),pEl=document.getElementById('p');
   const username=String(uEl?.value||'').trim(),password=String(pEl?.value||'');
+  const remember=VF_SADMIN_MODE&&!!document.getElementById('vf215SadminRemember')?.checked;
   if(!username||!password) return alert('Escriba el usuario y la contraseña');
   // Login del panel: siempre se identifica como WEB para no caer en validaciones de APK/dispositivo.
   const previousToken=token;
   token='';
-  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:VF_SADMIN_MODE?'sadmin-web':'web',apkVersion:VF_SADMIN_MODE?'WEB-SADMIN-1.0.207':'WEB-ADMIN-1.0.130'})});
+  const r=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,clientType:'web',origin:VF_SADMIN_MODE?'sadmin-web':'web',apkVersion:VF_SADMIN_MODE?'WEB-SADMIN-1.0.215':'WEB-ADMIN-1.0.215'})});
   if(!r.ok){ token=previousToken; return alert(r.message||'No se pudo iniciar sesión'); }
   if(VF_SADMIN_MODE&&!((Number(r.user?.roleId)===3)||String(r.role?.code||'').toLowerCase()==='subadmin')){
     token=previousToken;
@@ -531,10 +568,21 @@ async function login(){
   }
   token=r.token;
   sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
+  if(VF_SADMIN_MODE)vf215PersistSadminAccess(token,username,remember);
   state.user=r.user; state.role=r.role;
   await boot();
 }
-async function logout(){await api('/api/auth/logout',{method:'POST'}); const defs=state.granularDefs; sessionStorage.removeItem(ADMIN_TOKEN_KEY);localStorage.removeItem(ADMIN_TOKEN_KEY); localStorage.removeItem(ADMIN_TAB_KEY); token=''; state={user:null,role:null,tab:'dashboard',data:null,adminServiceDefs:[],granularDefs:defs||[]}; if(location.hash) history.replaceState(null,'',location.pathname+location.search); render()}
+async function logout(){
+  await api('/api/auth/logout',{method:'POST'});
+  const defs=state.granularDefs;
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
+  localStorage.removeItem(ADMIN_TAB_KEY);
+  token='';
+  state={user:null,role:null,tab:'dashboard',data:null,adminServiceDefs:[],granularDefs:defs||[]};
+  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+  render();
+}
 
 let vf152MonitorOpenSeq=0;
 function vf152Esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -1333,16 +1381,25 @@ function loginView(){
   document.body.classList.remove('vf-role-subadmin','vf-role-master');
   if(VF_SADMIN_MODE){
     document.body.classList.add('vf-sadmin-mobile');
+    const remembered=vf215SadminRememberEnabled(),savedUser=vf152Esc(vf215SadminSavedUsername());
     return el(`<div class="vf-sadmin-login-shell"><div class="login card vf-sadmin-login">
       <img class="vf-sadmin-brand-icon" src="/sadmin/icon-192.png" alt="Sadmin">
       <h1>Sadmin</h1>
       <div class="vf-sadmin-access-badge">◈ ACCESO SUBADMINISTRADOR</div>
       <p class="vf-sadmin-login-note">Panel web móvil independiente. Acceda con el usuario y contraseña asignados por el Administrador Master.</p>
-      <input id="u" class="inp" placeholder="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
-      <input id="p" class="inp" placeholder="Contraseña" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-      <button class="btn" onclick="login()">Iniciar sesión</button>
-      <button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión guardada</button>
-      <p class="vf-sadmin-login-note" style="margin:13px 0 0">Solo abre los módulos y datos autorizados para su espacio independiente.</p>
+      <form class="vf-sadmin-login-form" autocomplete="on" onsubmit="event.preventDefault();login()">
+        <input id="u" name="username" class="inp" value="${savedUser}" placeholder="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <input id="p" name="password" class="inp" placeholder="Contraseña" type="password" autocomplete="current-password">
+        <label class="vf-sadmin-remember-row">
+          <input id="vf215SadminRemember" type="checkbox" ${remembered?'checked':''}>
+          <span class="vf-sadmin-remember-box" aria-hidden="true"></span>
+          <span>Recordar acceso en este equipo</span>
+        </label>
+        <button class="btn" type="submit">Iniciar sesión</button>
+      </form>
+      <button type="button" class="btn ghost vf-sadmin-clear-session" onclick="clearAdminSession()">Limpiar sesión guardada</button>
+      <p class="vf-sadmin-login-note" style="margin:13px 0 0">La aplicación no guarda la contraseña como texto. El navegador puede administrarla mediante su función segura de contraseñas.</p>
+      <p class="vf-sadmin-login-note" style="margin:8px 0 0">Solo abre los módulos y datos autorizados para su espacio independiente.</p>
     </div></div>`);
   }
   el(`<div class="login card"><h1>LOTERIAS DOMINICANAS</h1><p class="small">Panel de acceso seguro</p><input id="u" class="inp" placeholder="Usuario" autocomplete="username"><br><br><input id="p" class="inp" placeholder="Clave" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"><br><br><button class="btn" onclick="login()">Entrar</button><br><br><button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión bloqueada</button><p class="small" style="margin-top:12px;color:#94a3b8">Acceso protegido. Contacte al Administrador Master si necesita asistencia.</p></div>`);
@@ -3545,3 +3602,59 @@ designPresetsGridHtml=function(settings){
 const vf213BaseAfterContentRender=vf157AfterContentRender;
 vf157AfterContentRender=function(pos){vf213BaseAfterContentRender(pos);setTimeout(()=>{applyRoleInterfaceTheme();vf213EnsureSeasonalAdminStyle()},25)};
 // ====================== FIN H28 ======================
+
+// ====================== H29 · SADMIN RECORDAR + MENU LEGIBLE ======================
+function vf215EnsureSubadminMenuStyle(){
+  if(document.getElementById('vf215-subadmin-menu-style'))return;
+  const style=document.createElement('style');style.id='vf215-subadmin-menu-style';style.textContent=`
+  body.vf-role-subadmin .side.vf184-sidebar,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .side.vf184-sidebar{
+    background:linear-gradient(180deg,rgba(9,23,42,.955),rgba(5,16,31,.93))!important;
+    border-right:1px solid rgba(148,195,229,.28)!important;
+    box-shadow:16px 0 38px rgba(0,0,0,.30)!important;
+    backdrop-filter:blur(12px) saturate(1.06)!important;
+    -webkit-backdrop-filter:blur(12px) saturate(1.06)!important;
+  }
+  body.vf-role-subadmin .vf184-nav-section>span,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav-section>span{
+    color:#9FD9F8!important;opacity:1!important;text-shadow:0 1px 2px rgba(0,0,0,.32)!important
+  }
+  body.vf-role-subadmin .vf184-nav button,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button{
+    color:#F4FAFF!important;
+    background:rgba(255,255,255,.07)!important;
+    border:1px solid rgba(159,211,244,.13)!important;
+    opacity:1!important;
+    box-shadow:none!important;
+  }
+  body.vf-role-subadmin .vf184-nav button *,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button *{
+    color:inherit!important;opacity:1!important;visibility:visible!important;text-shadow:0 1px 2px rgba(0,0,0,.28)!important
+  }
+  body.vf-role-subadmin .vf184-nav button:hover,
+  body.vf-role-subadmin .vf184-nav button:focus-visible,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button:hover,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button:focus-visible{
+    background:rgba(125,211,252,.16)!important;
+    border-color:rgba(125,211,252,.40)!important;
+    color:#FFFFFF!important;
+  }
+  body.vf-role-subadmin .vf184-nav button.active,
+  body.vf-role-subadmin .vf184-nav button[aria-current="page"],
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button.active,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button[aria-current="page"]{
+    background:linear-gradient(100deg,rgba(67,56,202,.91),rgba(8,145,178,.82))!important;
+    border-color:rgba(186,230,253,.66)!important;
+    color:#FFFFFF!important;
+    box-shadow:0 8px 20px rgba(3,12,28,.24)!important;
+  }
+  body.vf-role-subadmin .vf184-brand-title,
+  body.vf-role-subadmin .vf185-brand-title,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-brand-title,
+  html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf185-brand-title{color:#FFFFFF!important;opacity:1!important}
+  `;document.head.appendChild(style);
+}
+const vf215BaseApplyRoleInterfaceTheme=applyRoleInterfaceTheme;
+applyRoleInterfaceTheme=function(){vf215BaseApplyRoleInterfaceTheme();vf215EnsureSubadminMenuStyle()};
+vf215EnsureSubadminMenuStyle();
+// ====================== FIN H29 ======================

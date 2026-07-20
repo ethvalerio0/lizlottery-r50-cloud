@@ -32,8 +32,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.214';
-const BUILD_ID = 'LIZLOTTERY-R50-H28-R1-PANEL-DISENOS-CORREGIDO';
+const BUILD_VERSION = '1.0.215';
+const BUILD_ID = 'LIZLOTTERY-R50-H29-SADMIN-RECORDAR-MENU-APK-LOGIN-UNICO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2556,7 +2556,7 @@ body.vf-sadmin-mobile *{box-sizing:border-box}
 body.vf-sadmin-mobile #app{min-height:100dvh;width:100%;overflow-x:hidden}
 body.vf-sadmin-mobile .vf184-shell{display:block!important;min-height:100dvh!important;width:100%!important}
 body.vf-sadmin-mobile .vf184-workspace{width:100%!important;min-width:0!important;margin:0!important}
-body.vf-sadmin-mobile .side.vf184-sidebar{position:fixed!important;z-index:10020!important;left:0!important;top:0!important;bottom:0!important;width:min(86vw,330px)!important;max-width:330px!important;height:100dvh!important;transform:translateX(-104%)!important;transition:transform .2s ease!important;overflow-y:auto!important;overscroll-behavior:contain;background:linear-gradient(180deg,#111c36,#07111f)!important;box-shadow:18px 0 45px rgba(0,0,0,.45)!important}
+body.vf-sadmin-mobile .side.vf184-sidebar{position:fixed!important;z-index:10020!important;left:0!important;top:0!important;bottom:0!important;width:min(86vw,330px)!important;max-width:330px!important;height:100dvh!important;transform:translateX(-104%)!important;transition:transform .2s ease!important;overflow-y:auto!important;overscroll-behavior:contain;background:linear-gradient(180deg,rgba(17,28,54,.96),rgba(7,17,31,.93))!important;border-right:1px solid rgba(148,195,229,.25)!important;box-shadow:18px 0 45px rgba(0,0,0,.40)!important;backdrop-filter:blur(12px) saturate(1.06)!important;-webkit-backdrop-filter:blur(12px) saturate(1.06)!important}
 body.vf-sadmin-mobile.vf-sadmin-menu-open .side.vf184-sidebar{transform:translateX(0)!important}
 body.vf-sadmin-mobile .vf-sadmin-backdrop{display:none;position:fixed;z-index:10010;inset:0;background:rgba(2,8,23,.68);backdrop-filter:blur(2px)}
 body.vf-sadmin-mobile.vf-sadmin-menu-open .vf-sadmin-backdrop{display:block}
@@ -2603,13 +2603,24 @@ body.vf-sadmin-mobile .vf-sadmin-login .inp{margin-top:11px!important;scroll-mar
 body.vf-sadmin-mobile .vf-sadmin-login .btn{width:100%!important;margin-top:12px!important}
 body.vf-sadmin-mobile .vf-sadmin-login-note{color:var(--sadmin-muted);font-size:13px;line-height:1.5}
 body.vf-sadmin-mobile .vf-sadmin-access-badge{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:rgba(79,70,229,.18);border:1px solid rgba(129,140,248,.42);font-size:11px;font-weight:800;letter-spacing:.35px;color:#c7d2fe;margin:10px 0 4px}
+body.vf-sadmin-mobile .vf-sadmin-login-form{display:grid!important;gap:0!important;margin:0!important}
+body.vf-sadmin-mobile .vf-sadmin-remember-row{display:flex!important;align-items:center!important;gap:10px!important;min-height:42px!important;margin:8px 2px 1px!important;padding:7px 9px!important;border-radius:12px!important;border:1px solid rgba(125,211,252,.25)!important;background:rgba(15,38,61,.82)!important;color:#F2F8FF!important;font-size:13px!important;font-weight:750!important;cursor:pointer!important}
+body.vf-sadmin-mobile .vf-sadmin-remember-row input{position:absolute!important;opacity:0!important;pointer-events:none!important}
+body.vf-sadmin-mobile .vf-sadmin-remember-box{width:20px!important;height:20px!important;flex:0 0 20px!important;border-radius:6px!important;border:1px solid rgba(125,211,252,.78)!important;background:rgba(4,16,31,.82)!important;display:grid!important;place-items:center!important}
+body.vf-sadmin-mobile .vf-sadmin-remember-box:after{content:'';width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
+body.vf-sadmin-mobile .vf-sadmin-remember-row input:checked+.vf-sadmin-remember-box{background:linear-gradient(135deg,#4F46E5,#0891B2)!important;border-color:#DDF7FF!important;box-shadow:0 0 0 3px rgba(56,189,248,.12)!important}
+body.vf-sadmin-mobile .vf-sadmin-remember-row input:checked+.vf-sadmin-remember-box:after{opacity:1}
+body.vf-sadmin-mobile .vf-sadmin-clear-session{margin-top:10px!important}
+
 
 /* SADMIN V2: menu legible y navegación móvil estable */
 html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav{display:block!important;overflow-y:auto!important;overflow-x:hidden!important;padding:12px 10px 18px!important}
 html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav-section{display:grid!important;gap:4px!important;margin:0 0 14px!important}
 html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav-section>span{display:block!important;padding:0 9px 5px!important;font-size:9px!important}
-html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button{display:flex!important;width:100%!important;min-width:0!important;justify-content:flex-start!important;padding:10px 11px!important}
-html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav .vf159-nav-label{display:inline!important;visibility:visible!important;opacity:1!important;white-space:normal!important;font-size:13px!important;line-height:1.2!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button{display:flex!important;width:100%!important;min-width:0!important;justify-content:flex-start!important;padding:10px 11px!important;color:#F4FAFF!important;background:rgba(255,255,255,.07)!important;border:1px solid rgba(159,211,244,.13)!important;opacity:1!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button:hover,html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button:focus-visible{background:rgba(125,211,252,.16)!important;border-color:rgba(125,211,252,.40)!important;color:#FFFFFF!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button.active,html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav button[aria-current="page"]{background:linear-gradient(100deg,rgba(67,56,202,.91),rgba(8,145,178,.82))!important;border-color:rgba(186,230,253,.66)!important;color:#FFFFFF!important;box-shadow:0 8px 20px rgba(3,12,28,.24)!important}
+html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav .vf159-nav-label{display:inline!important;visibility:visible!important;opacity:1!important;white-space:normal!important;font-size:13px!important;line-height:1.2!important;color:inherit!important;text-shadow:0 1px 2px rgba(0,0,0,.28)!important}
 html.vf-sadmin-mobile-root body.vf-sadmin-mobile .vf184-nav .vf159-nav-icon{display:inline-grid!important;place-items:center!important;flex:0 0 24px!important}
 
 /* Bancas: controles de licencia, estado y eliminación más compactos */
@@ -2755,6 +2766,55 @@ function publicAssetOpenedAsDocument(req,pathname){
   return destination!=='style';
 }
 
+// H29: defensa final para APK. El POS web nunca puede mostrar un login antiguo
+// dentro de la aplicación; la única pantalla de acceso es el login nativo incluido.
+const POS_APK_LOGIN_GUARD_H29=String.raw`<script id="vf215-apk-login-guard">
+(function(){
+  'use strict';
+  if(window.__vf215ApkLoginGuard)return;
+  window.__vf215ApkLoginGuard=true;
+  var stopped=false,timer=0;
+  function readToken(){
+    try{return sessionStorage.getItem('vf_pos_token')||sessionStorage.getItem('vf_token')||localStorage.getItem('vf_pos_token')||localStorage.getItem('vf_token')||window.__vfNativeToken||''}catch(e){return window.__vfNativeToken||''}
+  }
+  function visible(el){
+    if(!el||!el.isConnected)return false;
+    var s=getComputedStyle(el),r=el.getBoundingClientRect();
+    return s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&r.width>20&&r.height>15;
+  }
+  function hideLogin(){
+    ['#vf205-login-layer','#vf204-login-layer','#vf203-login-layer','.login','.login-card'].forEach(function(sel){
+      Array.prototype.slice.call(document.querySelectorAll(sel)).forEach(function(node){
+        if(node.querySelector&&node.querySelector('input[type="password"]')){
+          node.style.setProperty('display','none','important');
+          node.setAttribute('aria-hidden','true');
+        }
+      });
+    });
+  }
+  function openNative(){
+    hideLogin();
+    try{
+      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.showNativeLogin==='function'){
+        window.ValerioFixAndroid.showNativeLogin();
+      }
+    }catch(e){}
+  }
+  function scan(){
+    if(stopped||readToken())return;
+    var found=Array.prototype.slice.call(document.querySelectorAll('input[type="password"]')).some(visible);
+    if(found)openNative();
+  }
+  function start(){
+    scan();
+    if(typeof MutationObserver==='function')new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
+    timer=setInterval(function(){if(readToken()){clearInterval(timer);stopped=true;return}scan()},350);
+    setTimeout(function(){if(timer)clearInterval(timer)},15000);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
+</script>`;
+
 // H28: un solo tema activo para POS/APK. Sin icono flotante y sin mezclar residuos anteriores.
 const POS_THEME_CLEAN_RUNTIME_H28=String.raw`<script id="vf213-pos-theme-clean-runtime">
 (function(){
@@ -2849,6 +2909,10 @@ function serveFile(req, res, file){
   headers['X-Robots-Tag']='noindex, nofollow, noarchive, nosnippet, noimageindex';
   headers['Cross-Origin-Resource-Policy']='same-origin';
   const isPosIndex=ext==='.html'&&path.resolve(file)===path.resolve(path.join(ROOT,'pos','index.html'));
+  const requestUrl=String(req&&req.url||'');
+  const lizAndroid=/LizLotteryAndroid\//i.test(String(req&&req.headers&&req.headers['user-agent']||''))
+    ||/(?:[?&])apk_client=1(?:&|$)/i.test(requestUrl)
+    ||/(?:[?&])apk_v=\d+(?:&|$)/i.test(requestUrl);
   if(isPosIndex){
     try{
       let html=fs.readFileSync(file,'utf8');
@@ -2859,7 +2923,8 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf205-exact-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf20[8-9]-performance-themes-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf210-independent-themes-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf213-pos-theme-clean-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+        .replace(/<script\s+id=["']vf213-pos-theme-clean-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -2884,7 +2949,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
       }
-      const lizAndroid=/LizLotteryAndroid\//i.test(String(req&&req.headers&&req.headers['user-agent']||''));
+      if(lizAndroid&&!html.includes('vf215-apk-login-guard')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_APK_LOGIN_GUARD_H29+'\n'+html.slice(close):html+POS_APK_LOGIN_GUARD_H29;
+      }
       if(!lizAndroid&&!html.includes('vf205-exact-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
@@ -2894,14 +2962,27 @@ function serveFile(req, res, file){
       res.writeHead(200,headers);
       return res.end(payload);
     }catch(error){
-      console.error('[H28 POS SAFE FALLBACK]',String(error&&error.stack||error));
+      console.error('[H29 POS SAFE FALLBACK]',String(error&&error.stack||error));
       try{
-        const payload=fs.readFileSync(file);
+        let payload;
+        if(lizAndroid){
+          let raw=fs.readFileSync(file,'utf8')
+            .replace(/<script\s+id=["']vf20[3-5]-exact-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<script\s+id=["']vf20[3-5]-schedule-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+          const safeCss='<style id="vf215-apk-fallback-css">#vf205-login-layer,#vf204-login-layer,#vf203-login-layer{display:none!important}</style>';
+          const safeRuntime=safeCss+'\n'+POS_APK_LOGIN_GUARD_H29;
+          const close=raw.toLowerCase().lastIndexOf('</body>');
+          raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
+          payload=Buffer.from(raw,'utf8');
+        }else{
+          payload=fs.readFileSync(file);
+        }
         headers['Content-Length']=String(payload.length);
         res.writeHead(200,headers);
         return res.end(payload);
       }catch(rawError){
-        console.error('[H28 POS RAW ERROR]',String(rawError&&rawError.stack||rawError));
+        console.error('[H29 POS RAW ERROR]',String(rawError&&rawError.stack||rawError));
         return send(res,500,{ok:false,code:'POS_FILE_READ_ERROR',message:'No se pudo cargar temporalmente la pantalla POS'});
       }
     }
