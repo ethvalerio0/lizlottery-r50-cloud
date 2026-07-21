@@ -20,6 +20,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H28_TEMPORADAS_SUNMI_TEMAS_LIMPIOS
 // LIZLOTTERY_R50_H30_APK_COLORES_ORIGINALES_CONTRASTE_VISUAL
 // LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE
+// LIZLOTTERY_R50_H32_CONEXION_APK_ESTABLE_SIN_PARPADEO
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -34,8 +35,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.217';
-const BUILD_ID = 'LIZLOTTERY-R50-H31-UN-DISPOSITIVO-UN-USUARIO-REFRESCO-SUAVE';
+const BUILD_VERSION = '1.0.218';
+const BUILD_ID = 'LIZLOTTERY-R50-H32-CONEXION-APK-ESTABLE-SIN-PARPADEO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2214,6 +2215,7 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
   'use strict';
   if(window.__vf209NetworkAntiFraud)return;
   window.__vf209NetworkAntiFraud=true;
+  window.__vf218StableConnectionRuntime=true;
 
   var ua=String(navigator.userAgent||'');
   var low=/LizLotteryPerformance\\/low/i.test(ua);
@@ -2252,26 +2254,20 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
   function ticketPath(url){var pathname=pathOf(url);return pathname==='/api/tickets'||pathname==='/api/v1/tickets';}
   function healthPath(url){return pathOf(url)==='/api/health';}
   function networkText(value){return /failed to fetch|fetch failed|networkerror|network request failed|load failed|err_internet_disconnected|err_network_changed|desconect|sin conex|no hay conex|internet|websocket|servidor no disponible|sistema no iniciado|no se pudo iniciar|vf_offline_silent/i.test(String(value==null?'':value));}
-  function failureLimit(){return low?3:2;}
-  function lossDelay(){return low?7000:3500;}
-  function recoveryDelay(){return low?3000:2000;}
-  function probeTimeout(){return low?8000:5000;}
+  function failureLimit(){return low?5:4;}
+  function lossDelay(){return low?30000:20000;}
+  function recoveryDelay(){return low?8000:6000;}
+  function probeTimeout(){return low?15000:12000;}
 
   function hideNetworkNotices(){
-    var selector='[role="alert"],[aria-live],.alert,.toast,.toastify,.notification,.notice,.snackbar,.message,.error,.error-message,[class*="error"],[id*="error"],.modal,.swal2-container,.iziToast-wrapper';
-    var nodes=Array.prototype.slice.call(document.querySelectorAll(selector));
-    Array.prototype.slice.call(document.querySelectorAll('body *')).forEach(function(node){
+    var selector='[role="alert"],[aria-live],.alert,.toast,.toastify,.notification,.notice,.snackbar,.message,.error-message,.swal2-container,.iziToast-wrapper';
+    Array.prototype.slice.call(document.querySelectorAll(selector)).forEach(function(node){
       if(!node||node.id==='vf204-network-guard'||(node.closest&&node.closest('#vf204-network-guard')))return;
-      var direct='';
-      Array.prototype.slice.call(node.childNodes||[]).forEach(function(child){if(child.nodeType===3)direct+=' '+String(child.nodeValue||'');});
-      direct=direct.trim();
-      if(direct&&direct.length<220&&networkText(direct))nodes.push(node);
-      else if((node.children||[]).length===0){var text=String(node.textContent||'').trim();if(text&&text.length<220&&networkText(text))nodes.push(node);}
-    });
-    nodes.filter(function(node,index,array){return node&&array.indexOf(node)===index;}).forEach(function(node){
-      if(node.id==='vf204-network-guard'||(node.closest&&node.closest('#vf204-network-guard')))return;
       var text=String(node.textContent||'').trim();
-      if(networkText(text)){node.style.setProperty('display','none','important');node.style.setProperty('visibility','hidden','important');node.setAttribute('aria-hidden','true');}
+      if(text&&text.length<260&&networkText(text)){
+        node.style.setProperty('display','none','important');
+        node.setAttribute('aria-hidden','true');
+      }
     });
   }
 
@@ -2310,28 +2306,34 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
     var el=document.getElementById('vf204-network-guard');
     if(el)return el;
     el=document.createElement('div');el.id='vf204-network-guard';
-    el.style.cssText='position:fixed;inset:0;z-index:2147483647;background:transparent;display:none;pointer-events:auto;cursor:not-allowed';
-    el.innerHTML='<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:92%;padding:9px 14px;border-radius:12px;background:rgba(127,29,29,.96);box-shadow:0 8px 24px rgba(0,0,0,.32);color:#fff;font:800 13px system-ui;text-align:center">Sin conexión · funciones bloqueadas temporalmente</div>';
-    var style=document.createElement('style');style.id='vf204-network-css';
-    style.textContent='html[data-vf-network-frozen="1"] body>*{pointer-events:none!important;user-select:none!important}#vf204-network-guard{pointer-events:auto!important}';
-    document.head.appendChild(style);document.documentElement.appendChild(el);return el;
+    el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+    el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;max-width:92%;display:none;pointer-events:none;padding:8px 13px;border-radius:999px;background:rgba(146,64,14,.94);box-shadow:0 8px 24px rgba(0,0,0,.24);color:#fff;font:800 12px/1.25 system-ui;text-align:center';
+    el.textContent='Conexión lenta · mostrando los últimos datos';
+    document.documentElement.appendChild(el);return el;
   }
 
-  function stopWhileFrozen(event){if(!frozen)return;event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();}
-  ['click','dblclick','submit','touchstart','pointerdown','keydown','contextmenu'].forEach(function(name){document.addEventListener(name,stopWhileFrozen,true);});
+  function setNetworkBanner(mode){
+    var el=overlay();
+    if(mode==='off'){el.style.display='none';return;}
+    el.textContent=mode==='lost'
+      ?'Conexión inestable · las operaciones se reintentarán automáticamente'
+      :'Conexión lenta · la pantalla continúa disponible';
+    el.style.background=mode==='lost'?'rgba(127,29,29,.94)':'rgba(146,64,14,.94)';
+    el.style.display='block';
+  }
   function stopRecovery(){if(recoveryTimer){clearInterval(recoveryTimer);recoveryTimer=0;}}
   function clearLossTimer(){if(lossTimer){clearTimeout(lossTimer);lossTimer=0;}}
 
   function unfreeze(){
     clearLossTimer();stopRecovery();frozen=false;failureStreak=0;successStreak=0;firstFailureAt=0;lastConfirmedAt=Date.now();
-    var el=document.getElementById('vf204-network-guard');if(el)el.style.display='none';
+    setNetworkBanner('off');
     document.documentElement.removeAttribute('data-vf-network-frozen');hideNetworkNotices();
   }
 
   function freezeConfirmed(){
     if(paused||frozen)return;
     frozen=true;
-    overlay().style.display='block';
+    setNetworkBanner('lost');
     document.documentElement.setAttribute('data-vf-network-frozen','1');
     hideNetworkNotices();patchNotifiers();startRecovery();
   }
@@ -2354,6 +2356,7 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
     var now=Date.now();
     if(!firstFailureAt||now-firstFailureAt>30000){firstFailureAt=now;failureStreak=0;}
     failureStreak++;successStreak=0;lastProbeOk=false;
+    if(!frozen&&failureStreak>=2)setNetworkBanner('slow');
     if(frozen){startRecovery();return;}
     scheduleLossCheck();startRecovery();
   }
@@ -2364,7 +2367,7 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
     if(successStreak<needed)return false;
     successStreak=0;
     if(frozen){var wasFrozen=frozen;unfreeze();if(wasFrozen){try{window.dispatchEvent(new CustomEvent('lizlottery:server-restored'));}catch(e){}}}
-    else{clearLossTimer();stopRecovery();}
+    else{clearLossTimer();stopRecovery();setNetworkBanner('off');}
     return true;
   }
 
@@ -2439,7 +2442,7 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
 
   window.addEventListener('unhandledrejection',function(event){var reason=event&&event.reason;var text=reason&&reason.message?reason.message:reason;if(networkText(text)){if(event&&event.preventDefault)event.preventDefault();recordFailure();hideNetworkNotices();}},true);
   window.addEventListener('error',function(event){if(networkText(event&&event.message||'')){if(event&&event.preventDefault)event.preventDefault();recordFailure();hideNetworkNotices();return true;}},true);
-  if(typeof MutationObserver==='function'){new MutationObserver(function(){clearTimeout(noticeTimer);noticeTimer=setTimeout(function(){hideNetworkNotices();patchNotifiers();},40);}).observe(document.documentElement,{childList:true,subtree:true});}
+  if(typeof MutationObserver==='function'){new MutationObserver(function(){clearTimeout(noticeTimer);noticeTimer=setTimeout(function(){hideNetworkNotices();patchNotifiers();},250);}).observe(document.documentElement,{childList:true,subtree:true});}
   patchNotifiers();hideNetworkNotices();
   window.addEventListener('offline',delayedLoss);
   window.addEventListener('online',function(){window.LizLotteryNetworkGuard.networkAvailable();});

@@ -4,12 +4,13 @@
 // LIZLOTTERY_R50_H12_HORARIOS_COMPACTOS_UI
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_UI_V1
 // LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE_UI
-const ADMIN_BUILD_VERSION='1.0.217-h31-un-dispositivo-un-usuario-refresco-suave';
+// LIZLOTTERY_R50_H32_CONEXION_ESTABLE_SIN_PARPADEO_UI
+const ADMIN_BUILD_VERSION='1.0.218-h32-conexion-estable-sin-parpadeo';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H31-UN-DISPOSITIVO-UN-USUARIO-REFRESCO-SUAVE';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H32-CONEXION-APK-ESTABLE-SIN-PARPADEO';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -3415,15 +3416,50 @@ function vf193SyncStatusHtml(d=state.data||{}){const s=vf193Sync(d),on=adminWsCo
 const vf193OldResults=vf183ResultsHtml;vf183ResultsHtml=d=>vf193SyncStatusHtml(d)+vf193OldResults(d);
 const vf193OldRender=render;render=function(){const out=vf193OldRender();setTimeout(vf193AfterRender,0);return out};
 function vf193AfterRender(){vf193Pill();vf193InstallCountdowns()}
-function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;if(p.classList.contains('vf217-syncing')||p.classList.contains('vf217-slow')||p.classList.contains('vf217-ok'))return;const s=vf193Sync();p.classList.toggle('vf193-online',adminWsConnected);p.classList.toggle('vf193-offline',!adminWsConnected);p.innerHTML=adminWsConnected?'<i></i> Servidor conectado':'<i></i> Servidor desconectado · reconectando';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
+function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;if(p.classList.contains('vf217-syncing')||p.classList.contains('vf217-slow')||p.classList.contains('vf217-ok'))return;const s=vf193Sync(),grace=!adminWsConnected&&Date.now()<Number(vf218WsGraceUntil||0);p.classList.toggle('vf193-online',adminWsConnected||grace);p.classList.toggle('vf193-offline',!adminWsConnected&&!grace);p.innerHTML=(adminWsConnected||grace)?'<i></i> Sistema estable':'<i></i> Conexión lenta · últimos datos visibles';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
 function vf193Clock(sec){sec=Math.max(0,Math.floor(Number(sec||0)));return `${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor((sec%3600)/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`}
 function vf193InstallCountdowns(){if(state.tab!=='horarios')return;const cards=[...document.querySelectorAll('.main.tab-horarios .vf202-schedule-grid>.vf202-schedule-card')],lots=state.data?.lotteries||[];cards.forEach((card,i)=>{const lot=lots[i];if(!lot)return;let box=card.querySelector('.vf193-countdown');if(!box){box=document.createElement('div');box.className='vf193-countdown';const anchor=card.querySelector('.vf202-schedule-head');anchor?.insertAdjacentElement('afterend',box)}const sec=Math.max(0,Number(lot.remainingSeconds||0));box.dataset.end=lot.isOpen?String(Date.now()+sec*1000):'0';box.innerHTML=lot.isOpen?`Cierra en: <b>${vf193Clock(sec)}</b>`:'Estado del contador: <b>Cerrada</b>'})}
 setInterval(()=>{document.querySelectorAll('.vf193-countdown[data-end]').forEach(box=>{const end=Number(box.dataset.end||0);if(!end)return;const sec=Math.max(0,Math.ceil((end-Date.now())/1000));const b=box.querySelector('b');if(b)b.textContent=vf193Clock(sec);if(sec===0&&Date.now()-vf193LastTransitionRefreshAt>5000){vf193LastTransitionRefreshAt=Date.now();void vf159BackgroundSync()}});vf193Pill()},1000);
 function vf193Safe(){const e=document.activeElement;return !state.vf156ModalOpen&&!(e&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName))}
 function vf193QueueRender(){if(!vf193Safe())return;clearTimeout(vf193StableRenderTimer);vf193StableRenderTimer=setTimeout(()=>{if(!vf193Safe())return;const m=document.querySelector('.main'),y=m?.scrollTop||window.scrollY||0;vf217SmoothRender();requestAnimationFrame(()=>{const n=document.querySelector('.main');if(n)n.scrollTop=y;else window.scrollTo(0,y)})},180)}
 const vf193OldBg=vf159BackgroundSync;vf159BackgroundSync=async function(){const b=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];const out=await vf193OldBg();const c=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];if(b.some((x,i)=>x!==c[i])){if(state.tab==='resultados'&&state.vf189ResultSearchActive&&vf193Safe())await vf189SearchResults(true);else if(['resultados','horarios','loterias','fuentes','syncapk','dashboard'].includes(state.tab))vf193QueueRender()}vf193Pill();return out};
-const vf193OldConnect=connectAdminWs;connectAdminWs=function(){if(!token)return;if(adminWs&&(adminWs.readyState===WebSocket.OPEN||adminWs.readyState===WebSocket.CONNECTING))return;return vf193OldConnect()};
-window.addEventListener('online',()=>{vf217SetSyncUi('syncing','Conexión recuperada · sincronizando…');if(token){connectAdminWs();void vf159BackgroundSync()}});window.addEventListener('offline',()=>vf217SetSyncUi('slow','Sin internet · últimos datos visibles'));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token){connectAdminWs();void vf159BackgroundSync()}});setInterval(()=>{if(token&&state.user&&!adminWsConnected)connectAdminWs()},10000);
+const vf193OldConnect=connectAdminWs;
+let vf218WsGraceTimer=0,vf218WsReconnectTimer=0,vf218WsAttempt=0,vf218WsGraceUntil=0;
+function vf218ClearWsTimers(){if(vf218WsGraceTimer){clearTimeout(vf218WsGraceTimer);vf218WsGraceTimer=0}if(vf218WsReconnectTimer){clearTimeout(vf218WsReconnectTimer);vf218WsReconnectTimer=0}}
+function vf218ScheduleWsReconnect(){
+  if(!token||document.visibilityState==='hidden'||vf218WsReconnectTimer)return;
+  const delay=Math.min(15000,3000+vf218WsAttempt*2500);vf218WsAttempt=Math.min(5,vf218WsAttempt+1);
+  vf218WsReconnectTimer=setTimeout(()=>{vf218WsReconnectTimer=0;connectAdminWs()},delay);
+}
+connectAdminWs=function(){
+  if(!token)return;
+  if(adminWs&&(adminWs.readyState===WebSocket.OPEN||adminWs.readyState===WebSocket.CONNECTING))return adminWs;
+  vf218ClearWsTimers();
+  const out=vf193OldConnect(),socket=adminWs;
+  if(!socket)return out;
+  const originalOpen=socket.onopen,originalClose=socket.onclose,originalError=socket.onerror;
+  socket.onopen=function(ev){
+    vf218ClearWsTimers();vf218WsAttempt=0;vf218WsGraceUntil=0;
+    if(typeof originalOpen==='function')originalOpen.call(this,ev);
+    vf217SetSyncUi('', 'Sistema conectado');
+  };
+  socket.onclose=function(ev){
+    adminWsConnected=false;vf218WsGraceUntil=Date.now()+15000;
+    if(state.tab==='equipos')updateEquiposPendingBanner();
+    clearTimeout(vf218WsGraceTimer);
+    vf218WsGraceTimer=setTimeout(()=>{if(!adminWsConnected)vf217SetSyncUi('slow','Conexión lenta · últimos datos visibles')},15000);
+    vf218ScheduleWsReconnect();
+  };
+  socket.onerror=function(ev){
+    if(typeof originalError==='function')originalError.call(this,ev);
+    vf218ScheduleWsReconnect();
+  };
+  return out;
+};
+window.addEventListener('online',()=>{if(token){vf218ScheduleWsReconnect();setTimeout(()=>void vf159BackgroundSync(),1200)}});
+window.addEventListener('offline',()=>{clearTimeout(vf218WsGraceTimer);vf218WsGraceTimer=setTimeout(()=>{if(!navigator.onLine)vf217SetSyncUi('slow','Sin internet · últimos datos visibles')},15000)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token){vf218ScheduleWsReconnect();setTimeout(()=>void vf159BackgroundSync(),1200)}});
+setInterval(()=>{if(token&&state.user&&!adminWsConnected)vf218ScheduleWsReconnect()},15000);
 async function vf193RefreshStatusCard(){const card=document.getElementById('vf193SyncStatusCard');if(!card||!token)return;const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r?.ok)return;if(state.data)state.data.resultSync=r.data||{};card.outerHTML=vf193SyncStatusHtml({resultSync:r.data||{}})}setInterval(()=>void vf193RefreshStatusCard(),5000);
 vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdStatusBox');if(!box)return;box.innerHTML='<span class="small">Consultando backend…</span>';const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r.ok){box.innerHTML='<span class="vf155-state off">❌ '+vf193Esc(r.message||'Sin estado')+'</span>';return}const d=r.data||{};if(state.data)state.data.resultSync=d;box.innerHTML=vf193SyncStatusHtml({resultSync:d})+((d.activeSources||[]).map(x=>`<div class="small vf155-rd-source">${x.lastStatus==='OK'?'✅':'⚠️'} <b>${vf193Esc(x.name)}</b> · prioridad ${x.priority} · ${vf193Esc(x.lastStatus||'—')}${x.lastError?' · '+vf193Esc(x.lastError):''}</div>`).join('')||'<p class="small">Sin fuente activa: configure y acepte una vista previa antes de sincronizar.</p>')};
 // ==================== FIN R50 H3 UI ====================
