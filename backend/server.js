@@ -21,6 +21,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H30_APK_COLORES_ORIGINALES_CONTRASTE_VISUAL
 // LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE
 // LIZLOTTERY_R50_H32_CONEXION_APK_ESTABLE_SIN_PARPADEO
+// LIZLOTTERY_R50_H33_SIN_FALSOS_CORTES_NI_PARPADEO
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -35,8 +36,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.218';
-const BUILD_ID = 'LIZLOTTERY-R50-H32-CONEXION-APK-ESTABLE-SIN-PARPADEO';
+const BUILD_VERSION = '1.0.219';
+const BUILD_ID = 'LIZLOTTERY-R50-H33-SIN-FALSOS-CORTES-NI-PARPADEO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2215,13 +2216,15 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
   'use strict';
   if(window.__vf209NetworkAntiFraud)return;
   window.__vf209NetworkAntiFraud=true;
-  window.__vf218StableConnectionRuntime=true;
+  window.__vf219StableConnectionRuntime=true;
 
   var ua=String(navigator.userAgent||'');
-  var low=/LizLotteryPerformance\\/low/i.test(ua);
-  var lossTimer=0,recoveryTimer=0,noticeTimer=0,paused=false,frozen=false;
+  var low=/LizLotteryPerformance\/low/i.test(ua);
+  var recoveryTimer=0,slowTimer=0,offlineTimer=0,noticeTimer=0,paused=false,frozen=false;
   var pending={},txStore=null,probeBusy=false,lastProbeOk=false;
-  var failureStreak=0,successStreak=0,firstFailureAt=0,lastConfirmedAt=0;
+  var suspect=false,confirmedOffline=false;
+  var probeFailureStreak=0,probeSuccessStreak=0,firstProbeFailureAt=0,lastConfirmedAt=Date.now();
+  var bannerMode='off',bannerShownAt=0;
 
   try{txStore=window.localStorage||window.sessionStorage;}catch(e){txStore=null;}
   try{pending=txStore?JSON.parse(txStore.getItem('vf201_pending_tx')||'{}')||{}:{};}catch(e){pending={};}
@@ -2254,10 +2257,12 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
   function ticketPath(url){var pathname=pathOf(url);return pathname==='/api/tickets'||pathname==='/api/v1/tickets';}
   function healthPath(url){return pathOf(url)==='/api/health';}
   function networkText(value){return /failed to fetch|fetch failed|networkerror|network request failed|load failed|err_internet_disconnected|err_network_changed|desconect|sin conex|no hay conex|internet|websocket|servidor no disponible|sistema no iniciado|no se pudo iniciar|vf_offline_silent/i.test(String(value==null?'':value));}
-  function failureLimit(){return low?5:4;}
-  function lossDelay(){return low?30000:20000;}
-  function recoveryDelay(){return low?8000:6000;}
-  function probeTimeout(){return low?15000:12000;}
+  function probeFailureLimit(){return low?6:5;}
+  function slowDelay(){return low?60000:45000;}
+  function offlineDelay(){return low?150000:120000;}
+  function recoveryDelay(){return low?15000:12000;}
+  function probeTimeout(){return low?30000:25000;}
+  function minBannerVisible(){return 8000;}
 
   function hideNetworkNotices(){
     var selector='[role="alert"],[aria-live],.alert,.toast,.toastify,.notification,.notice,.snackbar,.message,.error-message,.swal2-container,.iziToast-wrapper';
@@ -2274,13 +2279,13 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
   function patchNotifiers(){
     ['show','showToast','toast','notify','notification','showError','errorToast'].forEach(function(name){
       var fn=window[name];
-      if(typeof fn!=='function'||fn.__vf209Silent)return;
+      if(typeof fn!=='function'||fn.__vf219Silent)return;
       var wrapped=function(){
         var text=Array.prototype.map.call(arguments,function(v){return v&&v.message?v.message:v;}).join(' ');
-        if(networkText(text)){recordFailure();hideNetworkNotices();return;}
+        if(networkText(text)){requestFailureHint();hideNetworkNotices();return;}
         return fn.apply(this,arguments);
       };
-      wrapped.__vf209Silent=true;window[name]=wrapped;
+      wrapped.__vf219Silent=true;window[name]=wrapped;
     });
   }
 
@@ -2307,68 +2312,105 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
     if(el)return el;
     el=document.createElement('div');el.id='vf204-network-guard';
     el.setAttribute('role','status');el.setAttribute('aria-live','polite');
-    el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;max-width:92%;display:none;pointer-events:none;padding:8px 13px;border-radius:999px;background:rgba(146,64,14,.94);box-shadow:0 8px 24px rgba(0,0,0,.24);color:#fff;font:800 12px/1.25 system-ui;text-align:center';
-    el.textContent='Conexión lenta · mostrando los últimos datos';
+    el.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;max-width:92%;display:none;pointer-events:none;padding:7px 12px;border-radius:999px;background:rgba(120,53,15,.92);box-shadow:0 8px 24px rgba(0,0,0,.20);color:#fff;font:800 12px/1.25 system-ui;text-align:center;transition:opacity .22s ease';
     document.documentElement.appendChild(el);return el;
   }
 
-  function setNetworkBanner(mode){
-    var el=overlay();
-    if(mode==='off'){el.style.display='none';return;}
+  function setNetworkBanner(mode,force){
+    var el=overlay(),now=Date.now();
+    if(mode==='off'){
+      if(!force&&bannerMode!=='off'&&now-bannerShownAt<minBannerVisible()){
+        setTimeout(function(){setNetworkBanner('off',true);},Math.max(250,minBannerVisible()-(now-bannerShownAt)));
+        return;
+      }
+      bannerMode='off';el.style.display='none';return;
+    }
+    if(bannerMode!==mode){bannerMode=mode;bannerShownAt=now;}
     el.textContent=mode==='lost'
-      ?'Conexión inestable · las operaciones se reintentarán automáticamente'
-      :'Conexión lenta · la pantalla continúa disponible';
-    el.style.background=mode==='lost'?'rgba(127,29,29,.94)':'rgba(146,64,14,.94)';
+      ?'Sin conexión confirmada · se reintentará automáticamente'
+      :'Internet lento · la pantalla continúa disponible';
+    el.style.background=mode==='lost'?'rgba(127,29,29,.94)':'rgba(120,53,15,.92)';
     el.style.display='block';
   }
-  function stopRecovery(){if(recoveryTimer){clearInterval(recoveryTimer);recoveryTimer=0;}}
-  function clearLossTimer(){if(lossTimer){clearTimeout(lossTimer);lossTimer=0;}}
 
-  function unfreeze(){
-    clearLossTimer();stopRecovery();frozen=false;failureStreak=0;successStreak=0;firstFailureAt=0;lastConfirmedAt=Date.now();
-    setNetworkBanner('off');
-    document.documentElement.removeAttribute('data-vf-network-frozen');hideNetworkNotices();
+  function stopRecovery(){if(recoveryTimer){clearInterval(recoveryTimer);recoveryTimer=0;}}
+  function clearStateTimers(){
+    if(slowTimer){clearTimeout(slowTimer);slowTimer=0;}
+    if(offlineTimer){clearTimeout(offlineTimer);offlineTimer=0;}
+  }
+
+  function unfreeze(force){
+    clearStateTimers();stopRecovery();
+    frozen=false;confirmedOffline=false;suspect=false;
+    probeFailureStreak=0;probeSuccessStreak=0;firstProbeFailureAt=0;lastConfirmedAt=Date.now();
+    setNetworkBanner('off',!!force);
+    document.documentElement.removeAttribute('data-vf-network-frozen');
+    hideNetworkNotices();
   }
 
   function freezeConfirmed(){
     if(paused||frozen)return;
-    frozen=true;
-    setNetworkBanner('lost');
+    frozen=true;confirmedOffline=true;
+    setNetworkBanner('lost',true);
     document.documentElement.setAttribute('data-vf-network-frozen','1');
     hideNetworkNotices();patchNotifiers();startRecovery();
   }
 
-  function scheduleLossCheck(){
-    clearLossTimer();
-    if(paused||frozen)return;
-    var elapsed=firstFailureAt?Date.now()-firstFailureAt:0;
-    var wait=Math.max(300,lossDelay()-elapsed);
-    lossTimer=setTimeout(function(){
-      lossTimer=0;
-      if(paused||frozen)return;
-      var nowElapsed=firstFailureAt?Date.now()-firstFailureAt:0;
-      if(failureStreak>=failureLimit()&&nowElapsed>=lossDelay())freezeConfirmed();
-      else startRecovery();
-    },wait);
+  function scheduleThresholdChecks(){
+    clearStateTimers();
+    if(paused||!suspect||confirmedOffline)return;
+    var elapsed=firstProbeFailureAt?Date.now()-firstProbeFailureAt:0;
+    slowTimer=setTimeout(function(){
+      slowTimer=0;
+      if(paused||!suspect||confirmedOffline)return;
+      var age=firstProbeFailureAt?Date.now()-firstProbeFailureAt:0;
+      if(probeFailureStreak>=2&&age>=slowDelay())setNetworkBanner('slow',false);
+    },Math.max(500,slowDelay()-elapsed));
+    offlineTimer=setTimeout(function(){
+      offlineTimer=0;
+      if(paused||!suspect||confirmedOffline)return;
+      var age=firstProbeFailureAt?Date.now()-firstProbeFailureAt:0;
+      if(probeFailureStreak>=probeFailureLimit()&&age>=offlineDelay())freezeConfirmed();
+    },Math.max(1000,offlineDelay()-elapsed));
   }
 
-  function recordFailure(){
+  function requestFailureHint(){
+    if(paused)return;
+    suspect=true;
+    startRecovery();
+    probe();
+  }
+
+  function recordProbeFailure(){
     var now=Date.now();
-    if(!firstFailureAt||now-firstFailureAt>30000){firstFailureAt=now;failureStreak=0;}
-    failureStreak++;successStreak=0;lastProbeOk=false;
-    if(!frozen&&failureStreak>=2)setNetworkBanner('slow');
-    if(frozen){startRecovery();return;}
-    scheduleLossCheck();startRecovery();
+    if(!firstProbeFailureAt||now-firstProbeFailureAt>240000){
+      firstProbeFailureAt=now;
+      probeFailureStreak=0;
+    }
+    probeFailureStreak++;
+    probeSuccessStreak=0;
+    lastProbeOk=false;
+    suspect=true;
+    scheduleThresholdChecks();
+    startRecovery();
   }
 
-  function recordSuccess(){
-    failureStreak=0;firstFailureAt=0;successStreak++;lastProbeOk=true;lastConfirmedAt=Date.now();
-    var needed=frozen?2:1;
-    if(successStreak<needed)return false;
-    successStreak=0;
-    if(frozen){var wasFrozen=frozen;unfreeze();if(wasFrozen){try{window.dispatchEvent(new CustomEvent('lizlottery:server-restored'));}catch(e){}}}
-    else{clearLossTimer();stopRecovery();setNetworkBanner('off');}
+  function recordProbeSuccess(){
+    lastProbeOk=true;lastConfirmedAt=Date.now();probeSuccessStreak++;
+    var required=(frozen||bannerMode!=='off')?2:1;
+    if(probeSuccessStreak<required)return false;
+    probeSuccessStreak=0;
+    var wasFrozen=frozen;
+    unfreeze(false);
+    if(wasFrozen){try{window.dispatchEvent(new CustomEvent('lizlottery:server-restored'));}catch(e){}}
     return true;
+  }
+
+  function recordRequestSuccess(){
+    if(confirmedOffline)return;
+    suspect=false;probeFailureStreak=0;probeSuccessStreak=0;firstProbeFailureAt=0;lastConfirmedAt=Date.now();
+    clearStateTimers();stopRecovery();
+    if(bannerMode!=='off')setNetworkBanner('off',false);
   }
 
   var originalFetch=window.fetch.bind(window);
@@ -2378,77 +2420,139 @@ const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-r
     probeBusy=true;
     var controller=null,timer=0;
     try{
-      if(window.AbortController){controller=new AbortController();timer=setTimeout(function(){try{controller.abort();}catch(e){}},probeTimeout());}
+      if(window.AbortController){
+        controller=new AbortController();
+        timer=setTimeout(function(){try{controller.abort();}catch(e){}},probeTimeout());
+      }
       var options={cache:'no-store',headers:{'Cache-Control':'no-cache'}};
       if(controller)options.signal=controller.signal;
-      return originalFetch('/api/health?_vf209='+Date.now(),options).then(function(response){
-        if(response&&response.ok)return recordSuccess();
-        recordFailure();return false;
-      },function(){recordFailure();return false;}).then(function(value){return !!value;}).then(function(value){probeBusy=false;if(timer)clearTimeout(timer);return value;},function(){probeBusy=false;if(timer)clearTimeout(timer);recordFailure();return false;});
+      return originalFetch('/api/health?_vf219='+Date.now(),options).then(function(response){
+        if(response&&response.ok)return recordProbeSuccess();
+        recordProbeFailure();return false;
+      },function(){recordProbeFailure();return false;}).then(function(value){
+        probeBusy=false;if(timer)clearTimeout(timer);return !!value;
+      },function(){
+        probeBusy=false;if(timer)clearTimeout(timer);recordProbeFailure();return false;
+      });
     }catch(e){
-      probeBusy=false;if(timer)clearTimeout(timer);recordFailure();return Promise.resolve(false);
+      probeBusy=false;if(timer)clearTimeout(timer);recordProbeFailure();return Promise.resolve(false);
     }
   }
 
   function startRecovery(){
     if(recoveryTimer||paused)return;
-    recoveryTimer=setInterval(function(){if(!paused)probe();},recoveryDelay());
-    probe();
+    recoveryTimer=setInterval(function(){if(!paused&&(suspect||confirmedOffline))probe();},recoveryDelay());
   }
 
-  function delayedLoss(){recordFailure();}
-
   window.LizLotteryNetworkGuard={
-    freeze:function(){recordFailure();},
-    restore:function(){unfreeze();},
+    freeze:function(){freezeConfirmed();},
+    restore:function(){unfreeze(true);},
     isFrozen:function(){return frozen;},
-    setPaused:function(value){paused=!!value;clearLossTimer();if(paused){stopRecovery();return;}probe();},
-    networkLost:delayedLoss,
-    networkAvailable:function(){clearLossTimer();probe();}
+    setPaused:function(value){
+      paused=!!value;
+      if(paused){clearStateTimers();stopRecovery();return;}
+      if(suspect||confirmedOffline)probe();
+    },
+    networkHint:requestFailureHint,
+    networkLost:requestFailureHint,
+    confirmedOffline:function(){suspect=true;confirmedOffline=true;freezeConfirmed();},
+    networkAvailable:function(){suspect=true;probe();}
   };
 
   var originalAlert=window.alert?window.alert.bind(window):function(){};
-  window.alert=function(message){if(networkText(message)){recordFailure();hideNetworkNotices();return;}return originalAlert(message);};
+  window.alert=function(message){
+    if(networkText(message)){requestFailureHint();hideNetworkNotices();return;}
+    return originalAlert(message);
+  };
 
   window.fetch=function(input,init){
     var url=typeof input==='string'?input:(input&&input.url)||'';
     var options=Object.assign({},init||{}),prepared=null;
     var method=String(options.method||'GET').toUpperCase();
-    if(frozen&&!healthPath(url)&&['POST','PUT','PATCH','DELETE'].indexOf(method)>=0){var blocked=new Error('Sin conexión a Internet');blocked.__vfOffline=true;return Promise.reject(blocked);}
-    if(method==='POST'&&ticketPath(url)&&typeof options.body==='string'){
-      try{prepared=prepare(options.body);options.body=prepared.body;options.headers=Object.assign({},options.headers||{}, {'Idempotency-Key':prepared.id,'X-Client-Tx-Id':prepared.id});}catch(e){}
+    if(frozen&&!healthPath(url)&&['POST','PUT','PATCH','DELETE'].indexOf(method)>=0){
+      var blocked=new Error('Sin conexión a Internet');
+      blocked.__vfOffline=true;
+      return Promise.reject(blocked);
     }
-    return originalFetch(input,options).then(function(response){settle(prepared,response);if(response&&response.status<500&&!healthPath(url)){failureStreak=0;firstFailureAt=0;}return response;}).catch(function(error){
-      if(!healthPath(url)){recordFailure();hideNetworkNotices();var silent=new Error('Sin conexión a Internet');silent.__vfOffline=true;throw silent;}
+    if(method==='POST'&&ticketPath(url)&&typeof options.body==='string'){
+      try{
+        prepared=prepare(options.body);
+        options.body=prepared.body;
+        options.headers=Object.assign({},options.headers||{}, {'Idempotency-Key':prepared.id,'X-Client-Tx-Id':prepared.id});
+      }catch(e){}
+    }
+    return originalFetch(input,options).then(function(response){
+      settle(prepared,response);
+      if(response&&response.status<500&&!healthPath(url))recordRequestSuccess();
+      return response;
+    }).catch(function(error){
+      if(!healthPath(url)){
+        requestFailureHint();hideNetworkNotices();
+        var silent=new Error('Sin conexión a Internet');
+        silent.__vfOffline=true;
+        throw silent;
+      }
       throw error;
     });
   };
 
   if(window.XMLHttpRequest){
     var X=window.XMLHttpRequest,open=X.prototype.open,send=X.prototype.send;
-    X.prototype.open=function(method,url){this.__vf204Method=method;this.__vf204Url=url;return open.apply(this,arguments);};
+    X.prototype.open=function(method,url){this.__vf219Method=method;this.__vf219Url=url;return open.apply(this,arguments);};
     X.prototype.send=function(body){
-      var prepared=null,method=String(this.__vf204Method||'GET').toUpperCase(),self=this;
-      if(frozen&&!healthPath(this.__vf204Url)&&['POST','PUT','PATCH','DELETE'].indexOf(method)>=0){try{this.abort();}catch(e){}return;}
-      if(method==='POST'&&ticketPath(this.__vf204Url)&&typeof body==='string'){
-        try{prepared=prepare(body);body=prepared.body;this.setRequestHeader('Idempotency-Key',prepared.id);this.setRequestHeader('X-Client-Tx-Id',prepared.id);}catch(e){}
+      var prepared=null,method=String(this.__vf219Method||'GET').toUpperCase(),self=this;
+      if(frozen&&!healthPath(this.__vf219Url)&&['POST','PUT','PATCH','DELETE'].indexOf(method)>=0){
+        try{this.abort();}catch(e){}
+        return;
       }
-      this.addEventListener('error',function(){if(!healthPath(self.__vf204Url)){recordFailure();hideNetworkNotices();}});
-      this.addEventListener('timeout',function(){if(!healthPath(self.__vf204Url)){recordFailure();hideNetworkNotices();}});
+      if(method==='POST'&&ticketPath(this.__vf219Url)&&typeof body==='string'){
+        try{
+          prepared=prepare(body);body=prepared.body;
+          this.setRequestHeader('Idempotency-Key',prepared.id);
+          this.setRequestHeader('X-Client-Tx-Id',prepared.id);
+        }catch(e){}
+      }
+      this.addEventListener('load',function(){
+        if(self.status>0&&self.status<500&&!healthPath(self.__vf219Url))recordRequestSuccess();
+      });
+      this.addEventListener('error',function(){if(!healthPath(self.__vf219Url)){requestFailureHint();hideNetworkNotices();}});
+      this.addEventListener('timeout',function(){if(!healthPath(self.__vf219Url)){requestFailureHint();hideNetworkNotices();}});
       if(prepared)this.addEventListener('loadend',function(){settle(prepared,{status:this.status});});
-      try{return send.call(this,body);}catch(error){if(!healthPath(this.__vf204Url)){recordFailure();hideNetworkNotices();return;}throw error;}
+      try{return send.call(this,body);}catch(error){
+        if(!healthPath(this.__vf219Url)){requestFailureHint();hideNetworkNotices();return;}
+        throw error;
+      }
     };
   }
 
-  window.addEventListener('unhandledrejection',function(event){var reason=event&&event.reason;var text=reason&&reason.message?reason.message:reason;if(networkText(text)){if(event&&event.preventDefault)event.preventDefault();recordFailure();hideNetworkNotices();}},true);
-  window.addEventListener('error',function(event){if(networkText(event&&event.message||'')){if(event&&event.preventDefault)event.preventDefault();recordFailure();hideNetworkNotices();return true;}},true);
-  if(typeof MutationObserver==='function'){new MutationObserver(function(){clearTimeout(noticeTimer);noticeTimer=setTimeout(function(){hideNetworkNotices();patchNotifiers();},250);}).observe(document.documentElement,{childList:true,subtree:true});}
+  window.addEventListener('unhandledrejection',function(event){
+    var reason=event&&event.reason;
+    var value=reason&&reason.message?reason.message:reason;
+    if(networkText(value)){
+      if(event&&event.preventDefault)event.preventDefault();
+      requestFailureHint();hideNetworkNotices();
+    }
+  },true);
+
+  window.addEventListener('error',function(event){
+    if(networkText(event&&event.message||'')){
+      if(event&&event.preventDefault)event.preventDefault();
+      requestFailureHint();hideNetworkNotices();return true;
+    }
+  },true);
+
+  if(typeof MutationObserver==='function'){
+    new MutationObserver(function(){
+      clearTimeout(noticeTimer);
+      noticeTimer=setTimeout(function(){hideNetworkNotices();patchNotifiers();},350);
+    }).observe(document.documentElement,{childList:true,subtree:true});
+  }
+
   patchNotifiers();hideNetworkNotices();
-  window.addEventListener('offline',delayedLoss);
+  window.addEventListener('offline',requestFailureHint);
   window.addEventListener('online',function(){window.LizLotteryNetworkGuard.networkAvailable();});
 })();
 </script>`;
-
 const POS_H14_SCHEDULE_LOGIN_RUNTIME = `<script id="vf204-schedule-login-runtime">
 (function(){
   'use strict';
@@ -8919,13 +9023,16 @@ process.on('SIGINT',()=>gracefulShutdown('SIGINT'));
 process.on('SIGTERM',()=>gracefulShutdown('SIGTERM'));
 
 const wss = new WebSocketServer({ noServer: true });
-const WS_PING_MS = 30000;
+// H33: una conexión lenta no se elimina por uno o dos pings demorados.
+// Se conserva heartbeat, pero la desconexión solo se confirma tras 180 segundos.
+const WS_PING_MS = 45000;
+const WS_STALE_MS = 180000;
 setInterval(()=>{
   let liveDb=null;
   try{liveDb=readDb()}catch{}
   for(const client of wsClients){
     if(client.ws.readyState!==1) continue;
-    if(Date.now()-client.lastPongAt>WS_PING_MS*2){try{client.ws.terminate()}catch{}continue;}
+    if(Date.now()-client.lastPongAt>WS_STALE_MS){try{client.ws.terminate()}catch{}continue;}
     const liveAuth=liveDb?wsAuthFromTokenHash(liveDb,client.tokenHash):null;
     const block=liveAuth?sessionBlockReason(liveDb,liveAuth,client.deviceCode,'',{requirePresentedHardware:false}):{code:'SESSION_INVALID',message:'Sesión inválida o vencida'};
     if(block){
