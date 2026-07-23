@@ -3826,3 +3826,63 @@ designPresetsGridHtml=function(settings){
   return `<h3 class="vf213-apk-season-title">Colección original</h3><div class="vf213-season-note">Paletas creadas para LIZLOTTERY: un color principal, un tono profundo y un acento cálido. Evitan el blanco excesivo, el gris plano y las letras oscuras sobre fondos oscuros.</div>${grid(originals,'vf216-apk-original-grid')}<h3 class="vf213-apk-season-title">Diseños elegantes y descansados</h3>${grid(elegant)}<h3 class="vf213-apk-season-title">Temporadas para APK / SUNMI</h3>${grid(seasons,'vf213-apk-season-grid')}<details style="margin-top:12px"><summary><b>Diseños clásicos</b></summary>${grid(classic)}</details>`;
 };
 // ====================== FIN H30 ======================
+
+// ====================== H35 · ESTABILIDAD VISUAL GLOBAL ======================
+(function(){
+  'use strict';
+  if(window.__vf221AdminGlobalStability)return;
+  window.__vf221AdminGlobalStability=true;
+  const root=document.documentElement;
+  let lastUserAction=0,inFlight=0,delay=0;
+  const originalFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
+  const now=()=>Date.now();
+  const noteUser=()=>{lastUserAction=now();root.removeAttribute('data-vf221-admin-sync')};
+  ['pointerdown','touchstart','mousedown','keydown','input','change','submit'].forEach(name=>document.addEventListener(name,noteUser,true));
+  const recent=(ms=1000)=>now()-lastUserAction<ms;
+  const capture=()=>{
+    const active=document.activeElement;
+    const tag=String(active?.tagName||'').toUpperCase();
+    const editable=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||active?.isContentEditable===true;
+    return {
+      time:now(),scrollX:Number(window.scrollX||0),scrollY:Number(window.scrollY||0),
+      active:editable?{id:active.id||'',name:active.getAttribute?.('name')||'',value:'value' in active?String(active.value||''):'',start:active.selectionStart,end:active.selectionEnd}:null
+    };
+  };
+  const restore=snapshot=>{
+    if(!snapshot||recent(700)||now()-snapshot.time>12000)return;
+    let active=null;
+    if(snapshot.active?.id)active=document.getElementById(snapshot.active.id);
+    if(!active&&snapshot.active?.name){
+      const name=String(snapshot.active.name).replace(/\\/g,'\\\\').replace(/"/g,'\\"');
+      try{active=document.querySelector(`[name="${name}"]`)}catch(error){}
+    }
+    if(active?.isConnected){
+      try{
+        if('value' in active&&String(active.value||'')===''&&snapshot.active.value)active.value=snapshot.active.value;
+        active.focus({preventScroll:true});
+        if(snapshot.active.start!==null&&typeof active.setSelectionRange==='function')active.setSelectionRange(snapshot.active.start,snapshot.active.end);
+      }catch(error){}
+    }
+    if(Math.abs(Number(window.scrollY||0)-snapshot.scrollY)>140)window.scrollTo(snapshot.scrollX,snapshot.scrollY);
+  };
+  const isBackground=(input,options)=>{
+    const method=String(options?.method||'GET').toUpperCase();if(method!=='GET')return false;
+    try{const u=new URL(String(input?.url||input),location.href);return u.origin===location.origin&&u.pathname.startsWith('/api/')&&u.pathname!=='/api/health'}catch(error){return false}
+  };
+  const begin=()=>{inFlight++;if(delay||recent(700))return;delay=setTimeout(()=>{delay=0;if(inFlight>0)root.setAttribute('data-vf221-admin-sync','1')},180)};
+  const end=snapshot=>{inFlight=Math.max(0,inFlight-1);if(!inFlight){if(delay){clearTimeout(delay);delay=0}root.removeAttribute('data-vf221-admin-sync')}setTimeout(()=>restore(snapshot),30)};
+  if(originalFetch){
+    window.fetch=function(input,options){
+      const guarded=isBackground(input,options),snapshot=guarded?capture():null;if(guarded)begin();
+      let result;try{result=originalFetch(input,options)}catch(error){if(guarded)end(snapshot);throw error}
+      return Promise.resolve(result).then(value=>{if(guarded)end(snapshot);return value},error=>{if(guarded)end(snapshot);throw error});
+    };
+    window.fetch.__vf221AdminStable=true;
+  }
+  if(!document.getElementById('vf221-admin-stability-css')){
+    const style=document.createElement('style');style.id='vf221-admin-stability-css';
+    style.textContent='html[data-vf221-admin-sync="1"] .vf184-workspace,html[data-vf221-admin-sync="1"] main,html[data-vf221-admin-sync="1"] .content,html[data-vf221-admin-sync="1"] .panel,html[data-vf221-admin-sync="1"] .modal-content{opacity:1!important;visibility:visible!important;transition:none!important}';
+    document.head.appendChild(style);
+  }
+})();
+// ====================== FIN H35 ======================

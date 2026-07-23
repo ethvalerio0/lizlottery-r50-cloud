@@ -36,8 +36,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.220';
-const BUILD_ID = 'LIZLOTTERY-R50-H34-VISTA-PREVIA-EDITABLE-ESTABLE-SIN-PARPADEO';
+const BUILD_VERSION = '1.0.221';
+const BUILD_ID = 'LIZLOTTERY-R50-H35-ESTABILIDAD-VISUAL-GLOBAL-SIN-PARPADEO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2876,6 +2876,223 @@ function publicAssetOpenedAsDocument(req,pathname){
   return destination!=='style';
 }
 
+// H35: estabilidad visual global. Mantiene visible la pantalla actual durante sincronizaciones de fondo,
+// conserva foco y desplazamiento y evita ocultamientos breves sin alterar navegación, ventas o impresión.
+const POS_GLOBAL_STABILITY_RUNTIME_H35=String.raw`<script id="vf221-global-stability-runtime">
+(function(){
+  'use strict';
+  if(window.__vf221GlobalStability)return;
+  window.__vf221GlobalStability=true;
+
+  var ROOT=document.documentElement;
+  var lastUserAction=0;
+  var inFlight=0;
+  var backgroundTimer=0;
+  var scanTimer=0;
+  var protectedNodes=[];
+  var nodeState=typeof WeakMap==='function'?new WeakMap():null;
+  var originalFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
+
+  function now(){return Date.now?Date.now():(new Date()).getTime();}
+  function userRecently(ms){return now()-lastUserAction<Number(ms||1200);}
+  function noteUser(){lastUserAction=now();ROOT.removeAttribute('data-vf221-background-sync');}
+  ['pointerdown','touchstart','mousedown','keydown','input','change','submit'].forEach(function(name){
+    document.addEventListener(name,noteUser,true);
+  });
+
+  function visible(el){
+    if(!el||!el.isConnected)return false;
+    var style;
+    try{style=getComputedStyle(el);}catch(error){return false;}
+    if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity||1)<.02)return false;
+    var rect=el.getBoundingClientRect();
+    return rect.width>80&&rect.height>60;
+  }
+  function excluded(el){
+    if(!el||!el.matches)return true;
+    return el.matches('#vf205-login-layer,#vf204-login-layer,#vf203-login-layer,.vf-sadmin-backdrop,.backdrop,[aria-hidden="true"],script,style,link');
+  }
+  function candidate(el){
+    if(excluded(el)||!visible(el))return false;
+    var rect=el.getBoundingClientRect();
+    var area=Math.max(1,window.innerWidth||360)*Math.max(1,window.innerHeight||640);
+    var special=el.matches('.ticket-preview,[class*="ticket-preview"],.preview,[class*="preview"],.modal-content,.dialog,[role="dialog"]');
+    return special||(rect.width*rect.height)>=area*.16;
+  }
+  function currentInline(el,name){return el.style?el.style.getPropertyValue(name):'';}
+  function currentPriority(el,name){return el.style?el.style.getPropertyPriority(name):'';}
+  function remember(el){
+    if(!nodeState||!el)return;
+    var style=getComputedStyle(el);
+    nodeState.set(el,{
+      displayComputed:style.display==='none'?'block':style.display,
+      displayInline:currentInline(el,'display'),displayPriority:currentPriority(el,'display'),
+      visibilityInline:currentInline(el,'visibility'),visibilityPriority:currentPriority(el,'visibility'),
+      opacityInline:currentInline(el,'opacity'),opacityPriority:currentPriority(el,'opacity'),
+      scrollTop:Number(el.scrollTop||0),scrollLeft:Number(el.scrollLeft||0)
+    });
+  }
+  function restoreProperty(el,name,value,priority){
+    if(!el||!el.style)return;
+    if(value)el.style.setProperty(name,value,priority||'');else el.style.removeProperty(name);
+  }
+  function protect(el){
+    if(!el||el.__vf221Protected)return;
+    el.__vf221Protected=true;
+    el.classList.add('vf221-stable-surface');
+    remember(el);
+    protectedNodes.push(el);
+  }
+  function unprotectDisconnected(){
+    protectedNodes=protectedNodes.filter(function(el){return !!(el&&el.isConnected);});
+  }
+  function scan(){
+    scanTimer=0;unprotectDisconnected();
+    var selectors='#app,.app,.pos-app,main,.main,.screen,.page,.content,.workspace,.ticket-preview,[class*="ticket-preview"],.preview,[class*="preview"],.modal-content,.dialog,[role="dialog"]';
+    var nodes=[];
+    try{nodes=Array.prototype.slice.call(document.querySelectorAll(selectors));}catch(error){}
+    nodes.forEach(function(el){if(candidate(el))protect(el);});
+  }
+  function scheduleScan(){if(scanTimer)return;scanTimer=setTimeout(scan,90);}
+
+  function holdVisible(el){
+    if(!el||!el.isConnected||userRecently(1400))return;
+    var state=nodeState&&nodeState.get(el);
+    if(!state){remember(el);state=nodeState&&nodeState.get(el);}
+    var style;
+    try{style=getComputedStyle(el);}catch(error){return;}
+    var hidden=style.display==='none'||style.visibility==='hidden'||Number(style.opacity||1)<.02;
+    if(!hidden||el.__vf221Holding)return;
+    el.__vf221Holding=true;
+    var before={
+      display:currentInline(el,'display'),displayPriority:currentPriority(el,'display'),
+      visibility:currentInline(el,'visibility'),visibilityPriority:currentPriority(el,'visibility'),
+      opacity:currentInline(el,'opacity'),opacityPriority:currentPriority(el,'opacity')
+    };
+    el.style.setProperty('display',(state&&state.displayComputed)||'block','important');
+    el.style.setProperty('visibility','visible','important');
+    el.style.setProperty('opacity','1','important');
+    el.classList.add('vf221-hold-visible');
+    setTimeout(function(){
+      if(!el||!el.style)return;
+      restoreProperty(el,'display',before.display,before.displayPriority);
+      restoreProperty(el,'visibility',before.visibility,before.visibilityPriority);
+      restoreProperty(el,'opacity',before.opacity,before.opacityPriority);
+      el.classList.remove('vf221-hold-visible');
+      el.__vf221Holding=false;
+      if(el.isConnected&&visible(el))remember(el);
+      scheduleScan();
+    },520);
+  }
+
+  function controlKey(el){
+    if(!el)return null;
+    if(el.id)return {type:'id',value:el.id};
+    var name=el.getAttribute&&el.getAttribute('name');
+    if(name)return {type:'name',value:name};
+    return null;
+  }
+  function captureUi(){
+    var active=document.activeElement;
+    var tag=String(active&&active.tagName||'').toUpperCase();
+    var editable=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(active&&active.isContentEditable===true);
+    var snap={time:now(),scrollX:Number(window.scrollX||0),scrollY:Number(window.scrollY||0),active:null};
+    if(editable){
+      snap.active={key:controlKey(active),value:'value' in active?String(active.value||''):String(active.textContent||''),start:null,end:null};
+      try{snap.active.start=active.selectionStart;snap.active.end=active.selectionEnd;}catch(error){}
+    }
+    return snap;
+  }
+  function findControl(key){
+    if(!key)return null;
+    if(key.type==='id')return document.getElementById(key.value);
+    var escaped=String(key.value).replace(/\\/g,'\\\\').replace(/"/g,'\\"');
+    try{return document.querySelector('[name="'+escaped+'"]');}catch(error){return null;}
+  }
+  function restoreUi(snap){
+    if(!snap||userRecently(700)||now()-snap.time>12000)return;
+    var active=snap.active&&findControl(snap.active.key);
+    if(active&&active.isConnected){
+      try{
+        if('value' in active&&String(active.value||'')===''&&snap.active.value!=='')active.value=snap.active.value;
+        active.focus({preventScroll:true});
+        if(snap.active.start!==null&&typeof active.setSelectionRange==='function')active.setSelectionRange(snap.active.start,snap.active.end);
+      }catch(error){}
+    }
+    if(Math.abs(Number(window.scrollY||0)-snap.scrollY)>120){
+      try{window.scrollTo(snap.scrollX,snap.scrollY);}catch(error){}
+    }
+    protectedNodes.forEach(function(el){
+      if(!el||!el.isConnected||!nodeState)return;
+      var state=nodeState.get(el);if(!state)return;
+      if(Math.abs(Number(el.scrollTop||0)-state.scrollTop)>80)el.scrollTop=state.scrollTop;
+      if(Math.abs(Number(el.scrollLeft||0)-state.scrollLeft)>80)el.scrollLeft=state.scrollLeft;
+      remember(el);
+    });
+  }
+
+  function beginBackground(){
+    inFlight++;
+    if(backgroundTimer||userRecently(700))return;
+    backgroundTimer=setTimeout(function(){backgroundTimer=0;if(inFlight>0)ROOT.setAttribute('data-vf221-background-sync','1');},180);
+  }
+  function endBackground(snap){
+    inFlight=Math.max(0,inFlight-1);
+    if(!inFlight){
+      if(backgroundTimer){clearTimeout(backgroundTimer);backgroundTimer=0;}
+      ROOT.removeAttribute('data-vf221-background-sync');
+    }
+    setTimeout(function(){restoreUi(snap);scheduleScan();},30);
+  }
+  function backgroundRequest(input,options){
+    var method=String(options&&options.method||'GET').toUpperCase();
+    if(method!=='GET')return false;
+    var url='';try{url=new URL(String(input&&input.url||input),location.href);}catch(error){return false;}
+    return url.origin===location.origin&&url.pathname.indexOf('/api/')===0&&url.pathname!=='/api/health';
+  }
+  if(originalFetch){
+    window.fetch=function(input,options){
+      var guarded=backgroundRequest(input,options),snap=guarded?captureUi():null;
+      if(guarded)beginBackground();
+      var result;
+      try{result=originalFetch(input,options);}catch(error){if(guarded)endBackground(snap);throw error;}
+      return Promise.resolve(result).then(function(value){if(guarded)endBackground(snap);return value;},function(error){if(guarded)endBackground(snap);throw error;});
+    };
+    window.fetch.__vf221GlobalStable=true;
+  }
+
+  function ensureStyle(){
+    if(document.getElementById('vf221-global-stability-css'))return;
+    var style=document.createElement('style');
+    style.id='vf221-global-stability-css';
+    style.textContent=
+      'html.vf221-global-stable-ui,html.vf221-global-stable-ui body{min-height:100%;}'+
+      'html.vf221-global-stable-ui .vf221-stable-surface{backface-visibility:hidden;-webkit-backface-visibility:hidden;}'+
+      'html.vf221-global-stable-ui[data-vf221-background-sync="1"] .vf221-stable-surface{transition:none!important;}'+
+      'html.vf221-global-stable-ui .vf221-hold-visible{visibility:visible!important;opacity:1!important;}'+
+      'html.vf221-global-stable-ui .vf220-stable-ticket-preview{visibility:visible!important;opacity:1!important;}';
+    (document.head||document.documentElement).appendChild(style);
+  }
+
+  function start(){
+    ROOT.classList.add('vf221-global-stable-ui');ensureStyle();scan();
+    if(typeof MutationObserver==='function'){
+      var observer=new MutationObserver(function(mutations){
+        mutations.forEach(function(m){
+          if(m.type==='attributes'&&m.target&&m.target.__vf221Protected)holdVisible(m.target);
+          if(m.type==='childList')scheduleScan();
+        });
+      });
+      observer.observe(document.documentElement||document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden']});
+    }
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)scheduleScan();});
+    window.addEventListener('pageshow',scheduleScan);
+    window.addEventListener('resize',scheduleScan);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
+</script>`;
+
 // H29: defensa final para APK. El POS web nunca puede mostrar un login antiguo
 // dentro de la aplicación; la única pantalla de acceso es el login nativo incluido.
 const POS_APK_LOGIN_GUARD_H29=String.raw`<script id="vf215-apk-login-guard">
@@ -3288,7 +3505,8 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf210-independent-themes-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf213-pos-theme-clean-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf216-pos-harmony-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+        .replace(/<script\s+id=["']vf216-pos-harmony-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf221-global-stability-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -3314,6 +3532,10 @@ function serveFile(req, res, file){
       if(!html.includes('vf197-unique-multilottery-preview-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_H7+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_H7;
+      }
+      if(!html.includes('vf221-global-stability-runtime')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+html.slice(close):html+POS_GLOBAL_STABILITY_RUNTIME_H35;
       }
       if(!html.includes('vf204-schedule-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -3341,7 +3563,7 @@ function serveFile(req, res, file){
             .replace(/<script\s+id=["']vf20[3-5]-schedule-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
           const safeCss='<style id="vf215-apk-fallback-css">#vf205-login-layer,#vf204-login-layer,#vf203-login-layer{display:none!important}</style>';
-          const safeRuntime=safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_APK_LOGIN_GUARD_H29;
+          const safeRuntime=safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_APK_LOGIN_GUARD_H29;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
