@@ -22,6 +22,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H31_UN_DISPOSITIVO_UN_USUARIO_REFRESCO_SUAVE
 // LIZLOTTERY_R50_H32_CONEXION_APK_ESTABLE_SIN_PARPADEO
 // LIZLOTTERY_R50_H33_SIN_FALSOS_CORTES_NI_PARPADEO
+// LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -36,8 +37,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.221';
-const BUILD_ID = 'LIZLOTTERY-R50-H35-ESTABILIDAD-VISUAL-GLOBAL-SIN-PARPADEO';
+const BUILD_VERSION = '1.0.222';
+const BUILD_ID = 'LIZLOTTERY-R50-H36-LIMPIAR-CON-CONFIRMACION-APK-SIN-CONGELARSE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3093,6 +3094,254 @@ const POS_GLOBAL_STABILITY_RUNTIME_H35=String.raw`<script id="vf221-global-stabi
 })();
 </script>`;
 
+// H36: confirmación antes de limpiar y respuesta inmediata cuando Internet desaparece.
+// No recarga el POS, no bloquea la pantalla y limita el tiempo de espera de solicitudes.
+const POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36=String.raw`<script id="vf222-clear-confirm-offline-responsive">
+(function(){
+  'use strict';
+  if(window.__vf222ClearConfirmOfflineResponsive)return;
+  window.__vf222ClearConfirmOfflineResponsive=true;
+
+  var ROOT=document.documentElement;
+  var modal=null;
+  var pendingClear=null;
+  var recovering=false;
+  var low=/LizLotteryPerformance\/low/i.test(String(navigator.userAgent||''));
+  var originalFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
+
+  function norm(value){
+    var text=String(value==null?'':value);
+    try{text=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}catch(error){}
+    return text.toLowerCase().replace(/\s+/g,' ').trim();
+  }
+  function controlText(node){
+    if(!node)return '';
+    return norm(node.textContent||node.value||node.getAttribute&&node.getAttribute('aria-label')||'');
+  }
+  function clearControl(node){
+    if(!node||!node.closest)return null;
+    var control=node.closest('button,input[type="button"],input[type="submit"],[role="button"]');
+    if(!control||control.disabled||control.getAttribute('aria-disabled')==='true')return null;
+    var text=controlText(control);
+    if(!text)return null;
+    return /^limpiar(?:\s+(?:jugada|ticket|todo|pantalla|seleccion|selección))?$/.test(text)?control:null;
+  }
+  function closeModal(){
+    if(!modal)return;
+    modal.style.display='none';
+    modal.setAttribute('aria-hidden','true');
+    pendingClear=null;
+  }
+  function ensureModal(){
+    if(modal&&modal.isConnected)return modal;
+    modal=document.createElement('div');
+    modal.id='vf222-clear-confirm-modal';
+    modal.setAttribute('role','dialog');
+    modal.setAttribute('aria-modal','true');
+    modal.setAttribute('aria-hidden','true');
+    modal.innerHTML=
+      '<div class="vf222-clear-card" role="document">'+
+        '<div class="vf222-clear-icon" aria-hidden="true">!</div>'+
+        '<div class="vf222-clear-copy">'+
+          '<strong>Confirmar limpieza</strong>'+
+          '<p>¿Estás seguro de que quieres limpiar? Se borrarán las jugadas, números, montos y selecciones que todavía no hayas guardado.</p>'+
+        '</div>'+
+        '<div class="vf222-clear-actions">'+
+          '<button type="button" data-vf222-cancel>Cancelar</button>'+
+          '<button type="button" data-vf222-confirm>Sí, limpiar</button>'+
+        '</div>'+
+      '</div>';
+    modal.style.display='none';
+    (document.body||document.documentElement).appendChild(modal);
+
+    modal.addEventListener('click',function(event){
+      if(event.target===modal||event.target.closest('[data-vf222-cancel]')){
+        event.preventDefault();closeModal();return;
+      }
+      var confirmButton=event.target.closest('[data-vf222-confirm]');
+      if(!confirmButton)return;
+      event.preventDefault();
+      var target=pendingClear;
+      closeModal();
+      if(!target||!target.isConnected)return;
+      target.setAttribute('data-vf222-clear-confirmed','1');
+      setTimeout(function(){
+        try{target.click();}catch(error){}
+      },0);
+    });
+
+    document.addEventListener('keydown',function(event){
+      if(event.key==='Escape'&&modal&&modal.style.display!=='none'){
+        event.preventDefault();closeModal();
+      }
+    },true);
+    return modal;
+  }
+  function openModal(control){
+    pendingClear=control;
+    var box=ensureModal();
+    box.style.display='flex';
+    box.setAttribute('aria-hidden','false');
+    setTimeout(function(){
+      var cancel=box.querySelector('[data-vf222-cancel]');
+      if(cancel)try{cancel.focus({preventScroll:true});}catch(error){cancel.focus();}
+    },0);
+  }
+
+  document.addEventListener('click',function(event){
+    var control=clearControl(event.target);
+    if(!control)return;
+    if(control.getAttribute('data-vf222-clear-confirmed')==='1'){
+      control.removeAttribute('data-vf222-clear-confirmed');
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+    openModal(control);
+  },true);
+
+  function ensureStyle(){
+    if(document.getElementById('vf222-clear-offline-css'))return;
+    var style=document.createElement('style');
+    style.id='vf222-clear-offline-css';
+    style.textContent=
+      '#vf222-clear-confirm-modal{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(3,12,22,.58);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}'+
+      '#vf222-clear-confirm-modal .vf222-clear-card{width:min(420px,94vw);border-radius:18px;padding:20px;background:var(--vf216-card,#fff);color:var(--vf216-text,#172433);border:1px solid var(--vf216-line,#d5dde5);box-shadow:0 24px 70px rgba(0,0,0,.35);font-family:system-ui,-apple-system,Segoe UI,sans-serif}'+
+      '#vf222-clear-confirm-modal .vf222-clear-icon{display:flex;width:42px;height:42px;align-items:center;justify-content:center;border-radius:50%;margin:0 0 12px;background:var(--vf216-danger-soft,#fde8eb);color:var(--vf216-danger,#b64050);font-size:24px;font-weight:900}'+
+      '#vf222-clear-confirm-modal strong{display:block;font-size:19px;line-height:1.2;margin-bottom:8px;color:inherit}'+
+      '#vf222-clear-confirm-modal p{margin:0;color:var(--vf216-muted,#536271);font-size:14px;line-height:1.45}'+
+      '#vf222-clear-confirm-modal .vf222-clear-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}'+
+      '#vf222-clear-confirm-modal button{min-height:44px;border-radius:12px;padding:0 15px;font-weight:800;border:1px solid var(--vf216-line,#d5dde5);background:var(--vf216-surface-alt,#eef3f6);color:var(--vf216-text,#172433)}'+
+      '#vf222-clear-confirm-modal [data-vf222-confirm]{background:linear-gradient(135deg,var(--vf216-danger,#b64050),var(--vf216-danger-dark,#812d3b));color:#fff;border-color:var(--vf216-danger-dark,#812d3b)}'+
+      'html[data-vf222-offline-responsive="1"] body{visibility:visible!important;opacity:1!important}'+
+      'html[data-vf222-offline-responsive="1"] #app,html[data-vf222-offline-responsive="1"] main,html[data-vf222-offline-responsive="1"] .main,html[data-vf222-offline-responsive="1"] .pos-app{visibility:visible!important;opacity:1!important}';
+    (document.head||document.documentElement).appendChild(style);
+  }
+
+  function pathOf(value){
+    try{return new URL(String(value&&value.url||value),location.href).pathname;}catch(error){return '';}
+  }
+  function methodOf(options){
+    return String(options&&options.method||'GET').toUpperCase();
+  }
+  function timeoutFor(input,options){
+    var path=pathOf(input),method=methodOf(options);
+    if(path==='/api/health')return low?18000:14000;
+    if(method==='GET')return low?26000:20000;
+    if((path==='/api/tickets'||path==='/api/v1/tickets')&&method==='POST')return low?55000:45000;
+    return low?40000:32000;
+  }
+  function timeoutError(){
+    var error=new Error('Conexión interrumpida. La pantalla continúa disponible.');
+    error.name='LizLotteryNetworkTimeout';
+    error.__vfOffline=true;
+    error.__vf222TimedOut=true;
+    return error;
+  }
+  function hold(){
+    ROOT.setAttribute('data-vf222-offline-responsive','1');
+    try{
+      if(window.LizLotteryNetworkGuard&&window.LizLotteryNetworkGuard.networkHint){
+        window.LizLotteryNetworkGuard.networkHint();
+      }
+    }catch(error){}
+  }
+  function recover(){
+    ROOT.removeAttribute('data-vf222-offline-responsive');
+    recovering=true;
+    setTimeout(function(){recovering=false;},1800);
+    try{
+      window.dispatchEvent(new CustomEvent('lizlottery:soft-network-restored'));
+    }catch(error){}
+  }
+  function softSync(){
+    recover();
+    ['refreshLotteries','refreshResults','loadLotteries','loadResults','checkDeviceGate'].forEach(function(name){
+      var fn=window[name];
+      if(typeof fn==='function'){
+        try{setTimeout(function(){try{fn({source:'H36_SOFT_RECOVERY'});}catch(error){}},0);}catch(error){}
+      }
+    });
+  }
+  window.LizLotteryOfflineResponsive={
+    hold:hold,
+    recover:recover,
+    softSync:softSync,
+    isHolding:function(){return ROOT.getAttribute('data-vf222-offline-responsive')==='1';}
+  };
+
+  if(originalFetch){
+    window.fetch=function(input,options){
+      options=Object.assign({},options||{});
+      var callerSignal=options.signal||null;
+      var controller=null;
+      var timer=0;
+      var timedOut=false;
+      if(!callerSignal&&window.AbortController){
+        controller=new AbortController();
+        options.signal=controller.signal;
+        timer=setTimeout(function(){
+          timedOut=true;
+          try{controller.abort();}catch(error){}
+        },timeoutFor(input,options));
+      }
+      var request;
+      try{request=originalFetch(input,options);}
+      catch(error){
+        if(timer)clearTimeout(timer);
+        hold();
+        return Promise.reject(error);
+      }
+      return Promise.resolve(request).then(function(response){
+        if(timer)clearTimeout(timer);
+        if(response&&response.status<500&&!recovering)recover();
+        return response;
+      },function(error){
+        if(timer)clearTimeout(timer);
+        hold();
+        if(timedOut||error&&error.name==='AbortError')throw timeoutError();
+        throw error;
+      });
+    };
+    window.fetch.__vf222ResponsiveTimeout=true;
+  }
+
+  if(window.XMLHttpRequest){
+    var X=window.XMLHttpRequest;
+    var oldOpen=X.prototype.open;
+    var oldSend=X.prototype.send;
+    X.prototype.open=function(method,url){
+      this.__vf222Method=String(method||'GET').toUpperCase();
+      this.__vf222Url=url;
+      return oldOpen.apply(this,arguments);
+    };
+    X.prototype.send=function(body){
+      if(!this.timeout){
+        this.timeout=timeoutFor(this.__vf222Url,{method:this.__vf222Method});
+      }
+      this.addEventListener('timeout',hold);
+      this.addEventListener('error',hold);
+      this.addEventListener('load',function(){
+        if(this.status>0&&this.status<500)recover();
+      });
+      return oldSend.call(this,body);
+    };
+  }
+
+  window.addEventListener('offline',hold);
+  window.addEventListener('online',function(){
+    try{
+      if(window.LizLotteryNetworkGuard&&window.LizLotteryNetworkGuard.networkAvailable){
+        window.LizLotteryNetworkGuard.networkAvailable();
+      }
+    }catch(error){}
+  });
+
+  ensureStyle();
+})();
+</script>`;
+
 // H29: defensa final para APK. El POS web nunca puede mostrar un login antiguo
 // dentro de la aplicación; la única pantalla de acceso es el login nativo incluido.
 const POS_APK_LOGIN_GUARD_H29=String.raw`<script id="vf215-apk-login-guard">
@@ -3506,7 +3755,8 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf213-pos-theme-clean-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf216-pos-harmony-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf221-global-stability-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+        .replace(/<script\s+id=["']vf221-global-stability-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf222-clear-confirm-offline-responsive["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -3537,6 +3787,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+html.slice(close):html+POS_GLOBAL_STABILITY_RUNTIME_H35;
       }
+      if(!html.includes('vf222-clear-confirm-offline-responsive')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+html.slice(close):html+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36;
+      }
       if(!html.includes('vf204-schedule-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
@@ -3563,7 +3817,7 @@ function serveFile(req, res, file){
             .replace(/<script\s+id=["']vf20[3-5]-schedule-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
           const safeCss='<style id="vf215-apk-fallback-css">#vf205-login-layer,#vf204-login-layer,#vf203-login-layer{display:none!important}</style>';
-          const safeRuntime=safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_APK_LOGIN_GUARD_H29;
+          const safeRuntime=safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_APK_LOGIN_GUARD_H29;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
