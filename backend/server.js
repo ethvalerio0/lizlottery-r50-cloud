@@ -42,8 +42,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.233';
-const BUILD_ID = 'LIZLOTTERY-R50-H46-CUPO-MASTER-UTILIZABLE-ACTIVACION-1A1';
+const BUILD_VERSION = '1.0.234';
+const BUILD_ID = 'LIZLOTTERY-R50-H47-SUBADMIN-CREA-DISPOSITIVO-APRUEBA-Y-ASIGNA-USUARIO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -998,7 +998,7 @@ function ensureDb() {
     db.branches = (db.branches||[]).map(b=>({address:'',phone:'',canPayOtherBranches:false,licenseActive:b.licenseActive!==false,licenseExpiresAt:b.licenseExpiresAt||null,licenseKey:b.licenseKey||'',managedByUserId:b.managedByUserId??null,workspaceSettings:normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}),createdAt:now(),...b}));
     db.devices ||= [{ id: 1, name:'POS Principal', code:'POS-001', branchId:1, userId:1, type:'POS', model:'POS Web', androidVersion:'', androidId:'', imei:'', ip:'', apkVersion:'WEB-1.0.65', authorized:true, blocked:false, linked:true, activatedAt:null, lastSeenAt:null, createdAt:now() }];
     const legacyGhostDeviceCodes=new Set(['SUNMI-010','SUNMI-012','SUNMI-015','TEST-ABC123']); // H4: referencia histórica; ningún dispositivo se elimina automáticamente.
-    db.devices = (db.devices||[]).map(d=>{const merged={userId:d.userId||null, model:d.model||'', androidVersion:d.androidVersion||'', androidId:d.androidId||'', imei:d.imei||'', ip:d.ip||'', apkVersion:d.apkVersion||'', linked:d.linked!==false, activatedAt:d.activatedAt||null, lastSeenAt:d.lastSeenAt||null, createdAt:d.createdAt||now(), modulePermissions:d.modulePermissions&&typeof d.modulePermissions==='object'?normalizeModulePermissions(d.modulePermissions):null, ...d}; delete merged.activationCode; return merged;});
+    db.devices = (db.devices||[]).map(d=>{const merged={userId:d.userId||null, model:d.model||'', androidVersion:d.androidVersion||'', androidId:d.androidId||'', imei:d.imei||'', ip:d.ip||'', apkVersion:d.apkVersion||'', linked:d.linked!==false, activatedAt:d.activatedAt||null, lastSeenAt:d.lastSeenAt||null, createdAt:d.createdAt||now(), modulePermissions:d.modulePermissions&&typeof d.modulePermissions==='object'?normalizeModulePermissions(d.modulePermissions):null, ...d}; merged.activationCode=h47NormalizeActivationCode(merged.activationCode||''); return merged;});
     delete db.settings.autoAuthorizeOnActivation;
     db.lotteries = (db.lotteries||[]).map(l=>({group:'Dominicanas',allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),...l}));
     seedDefaultLotteries(db);
@@ -5068,7 +5068,10 @@ function isPhysicalManagedDevice(device){
   return !!(String(device.devicePublicKey||'').trim()||normalizeHardwareId(device.androidId)||normalizeHardwareId(device.imei)||String(device.type||'').toUpperCase().includes('SUNMI')||String(device.type||'').toUpperCase()==='ANDROID');
 }
 function deviceConsumesSubAdminSlot(device){
-  return !!(isPhysicalManagedDevice(device)&&device.authorized===true&&device.linked!==false&&device.blocked!==true);
+  if(!isPhysicalManagedDevice(device)||device.blocked===true)return false;
+  const status=String(device.activationStatus||'').toUpperCase();
+  if(['WAITING_DEVICE','PENDING_ACTIVATION','UNASSIGNED','REJECTED'].includes(status))return true;
+  return device.authorized===true&&device.linked!==false;
 }
 function subAdminDeviceLimitState(db,auth,options={}){
   if(!auth) return {applicable:false,role:'none',unlimited:false,limit:0,used:0,remaining:0};
@@ -5175,19 +5178,21 @@ function h43ActivationInScope(auth,db,d){
 function h43ActivationRequestInScope(auth,db,d){
   if(!auth||!d)return false;
   if(isSuperAdmin(auth))return true;
-  if(!isSubAdmin(auth)||!d.requestedUserId)return false;
+  if(!isSubAdmin(auth))return false;
+  if(h47ActivationOwnerId(d)===Number(auth.user.id))return true;
+  if(!d.requestedUserId)return false;
   const u=(db.users||[]).find(x=>Number(x.id)===Number(d.requestedUserId));
   return !!u&&Number(h43CreatedBy(u)||0)===Number(auth.user.id);
 }
 function h43AssertActivationScope(auth,db,d,res){
   if(h43ActivationRequestInScope(auth,db,d))return true;
-  send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Esta solicitud de activación no pertenece a un usuario creado dentro de su espacio administrativo.'});return false;
+  send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Esta solicitud de activación no pertenece a su espacio administrativo.'});return false;
 }
 function h43ActivationPublic(db,d){
   const requested=(db.users||[]).find(u=>Number(u.id)===Number(d.requestedUserId));
   const owner=(db.users||[]).find(u=>Number(u.id)===Number(d.activationOwnerUserId||d.managedByUserId));
   const branch=(db.branches||[]).find(b=>Number(b.id)===Number(d.branchId));
-  return {...d,activationStatus:h43ActivationStatus(d),requestedUser:requested?safeUser(requested):null,owner:owner?safeUser(owner):null,branchName:vf224StableBranchName(branch,d.branchId)};
+  return {...d,activationStatus:h43ActivationStatus(d),activationCode:h47ActivationCodePublic(d),activationFlow:'SUBADMIN_CODE_ASSIGNMENT',requestedUser:requested?safeUser(requested):null,owner:owner?safeUser(owner):null,branchName:vf224StableBranchName(branch,d.branchId)};
 }
 function h43RecordActivation(db,d,user,req,body={},source='APK'){
   const owner=h43ActivationOwner(db,user);
@@ -5204,6 +5209,34 @@ function h43ActivationCredentials(db,body={}){
   const user=(db.users||[]).find(u=>String(u.username||'').toLowerCase()===username.toLowerCase());
   if(!user||!verifyPassword(password,user.password||GENERIC_LOGIN_DUMMY_HASH)||user.active===false||user.blocked)return {provided:true,user:null};
   return {provided:true,user};
+}
+
+// LIZLOTTERY_H47_SUBADMIN_DEVICE_CODE_ASSIGNMENT
+function h47NormalizeActivationCode(value){
+  return String(value||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,40);
+}
+function h47GenerateActivationCode(db,ownerId){
+  const owner=String(Number(ownerId||0)).padStart(3,'0');
+  let code='';
+  do{
+    code=`SA-${owner}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  }while((db.devices||[]).some(d=>h47NormalizeActivationCode(d.activationCode)===code));
+  return code;
+}
+function h47FindDeviceByActivationCode(db,value){
+  const code=h47NormalizeActivationCode(value);
+  if(!code)return null;
+  return (db.devices||[]).find(d=>h47NormalizeActivationCode(d.activationCode)===code)||null;
+}
+function h47ActivationOwnerId(device){
+  return Number(device?.activationOwnerUserId||device?.managedByUserId||0);
+}
+function h47ReservedActivationDevice(device){
+  const status=String(device?.activationStatus||'').toUpperCase();
+  return !!device&&!device.blocked&&!device.userId&&['WAITING_DEVICE','PENDING_ACTIVATION','UNASSIGNED','REJECTED'].includes(status);
+}
+function h47ActivationCodePublic(device){
+  return h47NormalizeActivationCode(device?.activationCode||'');
 }
 function h43VendorAuth(auth){return !!auth&&Number(auth.user?.roleId)===2}
 function h43LocalDevice(db,auth,req=null){
@@ -7789,7 +7822,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_SELECTIVE_PRUNE_USER_DELETE_RELEASE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_SELECTIVE_PRUNE_USER_DELETE_RELEASE'},h47:{activationFlow:'SUBADMIN_CREATES_DEVICE_CODE',apkSends:'ACTIVATION_CODE_AND_HARDWARE',subAdminApprovesAndAssignsUser:true,passwordNeverSentDuringEnrollment:true},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7933,106 +7966,100 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
-    const h43Cred=h43ActivationCredentials(db,body);
-    if(h43Cred.provided&&!h43Cred.user)return send(res,401,{ok:false,code:'ACTIVATION_CREDENTIALS_INVALID',message:'Usuario o contraseña incorrectos para solicitar la activación.'});
+    const activationCode=h47NormalizeActivationCode(body.activationCode||body.setupCode||body.activationRequestCode||'');
     const hardwareId=hardwareFromRequest(req,body);
-    if(!hardwareId) return send(res,400,{ok:false,code:'HARDWARE_ID_REQUIRED',message:'No se pudo leer el identificador del equipo'});
+    if(!hardwareId)return send(res,400,{ok:false,code:'HARDWARE_ID_REQUIRED',message:'No se pudo leer el identificador del equipo.'});
     const apkPolicy=apkVersionPolicy(db.settings,apkVersionFromRequest(req,body));
-    if(!apkPolicy.allowed) return send(res,426,{ok:false,code:'APK_VERSION_OLD',message:'Esta versión del APK debe actualizarse antes de activar el equipo',apkPolicy});
-    console.log(`[APK-ENROLL-REQUEST] HW ${hardwareId} · APK ${body.apkVersion||req.headers['x-apk-version']||'?'} · IP ${requestIp(req)||'?'} · ${body.model||body.type||'ANDROID'}`);
+    if(!apkPolicy.allowed)return send(res,426,{ok:false,code:'APK_VERSION_OLD',message:'Esta versión del APK debe actualizarse antes de activar el equipo',apkPolicy});
+
+    console.log(`[H47][APK-ENROLL] HW ${hardwareId} · código ${activationCode||'NO-CODE'} · APK ${body.apkVersion||req.headers['x-apk-version']||'?'} · IP ${requestIp(req)||'?'}`);
+
     const incomingProof=incomingDeviceProof(req,body,'ENROLL');
-    const requestedCode=String(req.headers['x-device-code']||body.deviceCode||'').trim();
-    const pendingRepairDevice=findPendingDeviceRepairForRequest(db,req,body);
-    const deviceByHardware=findDeviceByHardware(db,hardwareId);
-    let device=pendingRepairDevice||deviceByHardware||findDeviceByInstallation(db,{hardwareId,publicKey:incomingProof.publicKey,deviceCode:requestedCode});
-    const enrollmentGate=validateDeviceProofWithCompatibility(db,req,body,'ENROLL',device,{allowBind:!!device&&!isDeviceActivated(db,device),allowUnknownEnrollment:true});
+    const requestedDeviceCode=String(req.headers['x-device-code']||body.deviceCode||'').trim();
+    const byHardware=findDeviceByHardware(db,hardwareId);
+    const byInstallation=findDeviceByInstallation(db,{hardwareId,publicKey:incomingProof.publicKey,deviceCode:requestedDeviceCode});
+    const byActivationCode=h47FindDeviceByActivationCode(db,activationCode);
+    let device=byHardware||byInstallation||byActivationCode;
+
+    if(byHardware&&byActivationCode&&Number(byHardware.id)!==Number(byActivationCode.id)){
+      return send(res,409,{ok:false,code:'HARDWARE_ALREADY_REGISTERED',message:`Este SUNMI ya está registrado como ${byHardware.code}. El subadministrador debe revisar ese dispositivo.`});
+    }
+    if(!device){
+      if(!activationCode)return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación creado por el subadministrador.'});
+      return send(res,404,{ok:false,code:'ACTIVATION_CODE_NOT_FOUND',message:'El código de activación no existe o fue eliminado. Solicite uno nuevo al subadministrador.'});
+    }
+    if(device.blocked)return send(res,403,{ok:false,code:'DEVICE_BLOCKED',message:'Este dispositivo está bloqueado.'});
+
+    const storedCode=h47ActivationCodePublic(device);
+    if(storedCode&&activationCode&&storedCode!==activationCode){
+      return send(res,403,{ok:false,code:'ACTIVATION_CODE_MISMATCH',message:'El código introducido no corresponde a este dispositivo.'});
+    }
+    if(!isDeviceActivated(db,device)&&!activationCode&&storedCode&&normalizeHardwareId(device.androidId)!==hardwareId){
+      return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación creado por el subadministrador.'});
+    }
+
+    const enrollmentGate=validateDeviceProofWithCompatibility(db,req,body,'ENROLL',device,{allowBind:!isDeviceActivated(db,device),allowUnknownEnrollment:false});
     const enrollmentProof=enrollmentGate.proof;
-    if(!enrollmentGate.ok){
-      const bound=normalizeDevicePublicKey(device?.devicePublicKey||'');
-      const incoming=normalizeDevicePublicKey(enrollmentProof.publicKey||incomingProof.publicKey||'');
-      const sameHardware=!!device&&normalizeHardwareId(device.androidId||device.imei)===hardwareId;
-      if(sameHardware&&bound&&incoming&&bound!==incoming){
-        device.deviceProofRebindRequired=true;
-        device.lastSeenAt=now();
-        ensureDeviceEnrollmentCode(device);
-        dedupePendingDevicesByHardware(db,hardwareId,device.id,incoming);
-        audit(db,'DEVICE_REINSTALL_DETECTED',`${device.code} · mismo hardware · código conservado ${device.enrollmentCode}`,'APK');
-        writeDb(db,{bumpRevision:false});
-        wsNotifyAdmins('device:update',{id:device.id,code:device.code,enrollmentCode:device.enrollmentCode,deviceProofRebindRequired:true,reinstallDetected:true,hardwareId,serverTime:now()});
-        return send(res,200,deviceReinstallPayload(db,device,hardwareId));
-      }
-      return send(res,401,deviceProofErrorBody(enrollmentProof.missing?'DEVICE_PROOF_REQUIRED':enrollmentProof.code));
-    }
-    if(device){
-      const repairCompleted=completePendingDeviceRepair(db,device,req,body,hardwareId,enrollmentProof.publicKey||incomingProof.publicKey||'');
+    if(!enrollmentGate.ok)return send(res,401,deviceProofErrorBody(enrollmentProof.missing?'DEVICE_PROOF_REQUIRED':enrollmentProof.code));
+
+    if(isDeviceActivated(db,device)){
       updateDeviceTelemetry(device,body,req);
-      if(body.model) device.model=body.model||device.model;
-      if(body.androidVersion) device.androidVersion=body.androidVersion||device.androidVersion;
-      if(!isDeviceActivated(db,device)){
-        if(!device.androidId||normalizeHardwareId(device.androidId)!==hardwareId) device.androidId=hardwareId;
-      } else if(!device.androidId) {
-        device.androidId=hardwareId;
-      }
-      ensureDeviceInstallationId(device);
-      ensureDeviceEnrollmentCode(device);
-      dedupePendingDevicesByHardware(db,hardwareId,device.id,enrollmentProof.publicKey);
       device.lastSeenAt=now();
-      if(h43Cred.user){
-        const request=h43RecordActivation(db,device,h43Cred.user,req,body,'DEVICE_ENROLL');
-        audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${h43Cred.user.username}`,'APK',{deviceCode:device.code,deviceId:device.id,userId:h43Cred.user.id,managedByUserId:request.owner?.id||null});
-        wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:h43Cred.user.id,requestedUserId:h43Cred.user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION'});
-      }else if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt){device.authorizationRequestedAt=now();device.activationStatus='PENDING_ACTIVATION';device.activationRequestedAt=device.activationRequestedAt||device.authorizationRequestedAt;}
       writeDb(db,{bumpRevision:false});
-      // V190_FIX_NO_ENROLL_HEARTBEAT_FLICKER
-      // La APK puede consultar su activación sin obligar al panel a redibujarse.
-      const st=deviceStatusPayload(db,device,hardwareId);
-      return send(res,200,deviceCompatEnvelope({
-        enrolled:true,
-        created:false,
-        code:device.code,
-        enrollmentCode:st.enrollmentCode,
-        needsActivation:st.needsActivation,
-        pendingApproval:st.pendingApproval,
-        readyForLogin:st.readyForLogin,
-        authorized:device.authorized===true,
-        hardwareId,
-        model:device.model||body.model||'',
-        proofBound:!!device.devicePublicKey,
-        repairCompleted,
-        codePreserved:repairCompleted,
-        apkPolicy,
-        message:repairCompleted?'Reparación completada. Se conservaron el mismo código de equipo y el mismo código de activación.':(st.readyForLogin?'Equipo listo — inicie sesión con su usuario asignado':(st.pendingApproval?'Esperando activación del administrador':'Complete la activación con su usuario asignado'))
-      }));
+      const activeStatus=deviceStatusPayload(db,device,hardwareId);
+      activeStatus.apkPolicy=apkPolicy;
+      activeStatus.activationCode=storedCode;
+      activeStatus.message=activeStatus.readyForLogin?'Equipo activo. Inicie sesión con el usuario asignado.':'El dispositivo está registrado y pendiente de validación.';
+      return send(res,200,deviceCompatEnvelope(activeStatus));
     }
-    const enrollmentCode=enrollmentCodeFromIdentity(hardwareId,enrollmentProof.publicKey);
-    if(!enrollmentCode) return send(res,400,{ok:false,code:'HARDWARE_ID_INVALID',message:'No se pudo generar el ID del equipo. Verifique la identidad de la instalación.'});
-    device={id:uid(),name:body.deviceName||body.model||'Equipo nuevo APK',code:generateDeviceCode(db,body.type||body.model,body.model),branchId:Number(h43Cred.user?.branchId||body.branchId||1),userId:null,requestedUserId:h43Cred.user?Number(h43Cred.user.id):null,activationOwnerUserId:null,managedByUserId:null,activationStatus:'PENDING_ACTIVATION',activationRequestedAt:now(),type:String(body.type||'ANDROID').toUpperCase(),model:body.model||'',androidVersion:body.androidVersion||'',androidId:hardwareId,imei:body.imei||'',ip:requestIp(req),apkVersion:body.apkVersion||'',authorized:false,blocked:false,linked:true,activatedAt:null,lastSeenAt:now(),authorizationRequestedAt:now(),enrollmentCode,installationId:installationIdFromPublicKey(enrollmentProof.publicKey),devicePublicKey:enrollmentProof.ok?enrollmentProof.publicKey:'',deviceProofBoundAt:enrollmentProof.ok?now():null,deviceProofVersion:enrollmentProof.ok?'v1':'',createdAt:now()};
-    db.devices.push(device);
-    if(h43Cred.user){
-      const request=h43RecordActivation(db,device,h43Cred.user,req,body,'DEVICE_ENROLL');
-      audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${h43Cred.user.username}`,'APK',{deviceCode:device.code,deviceId:device.id,userId:h43Cred.user.id,managedByUserId:request.owner?.id||null});
+
+    const owner=(db.users||[]).find(u=>Number(u.id)===h47ActivationOwnerId(device));
+    if(!owner||!isSubAdminRole(db,owner.roleId)||owner.active===false||owner.blocked){
+      return send(res,409,{ok:false,code:'ACTIVATION_OWNER_INVALID',message:'El subadministrador propietario no está disponible. El Master debe revisar el dispositivo.'});
     }
+
+    const previousHardware=normalizeHardwareId(device.androidId||device.imei||'');
+    if(previousHardware&&previousHardware!==hardwareId){
+      return send(res,409,{ok:false,code:'ACTIVATION_CODE_IN_USE',message:'Este código ya fue utilizado por otro dispositivo. El subadministrador debe crear uno nuevo o resetear el registro.'});
+    }
+
+    device.androidId=hardwareId;
+    device.imei=String(body.imei||device.imei||'');
+    device.model=String(body.model||device.model||'SUNMI');
+    device.androidVersion=String(body.androidVersion||device.androidVersion||'');
+    device.apkVersion=String(body.apkVersion||device.apkVersion||'');
+    device.ip=requestIp(req)||device.ip||'';
+    device.linked=true;
+    device.authorized=false;
+    device.userId=null;
+    device.requestedUserId=null;
+    device.activationOwnerUserId=Number(owner.id);
+    device.managedByUserId=Number(owner.id);
+    device.activationStatus='PENDING_ACTIVATION';
+    device.activationRequestedAt=now();
+    device.authorizationRequestedAt=device.authorizationRequestedAt||device.activationRequestedAt;
+    device.activationRequestedFrom='H47_ACTIVATION_CODE';
+    device.activationRequestedIp=requestIp(req);
+    device.activationRequestedApkVersion=String(body.apkVersion||req.headers['x-apk-version']||'').slice(0,60);
+    device.activationReviewedAt=null;
+    device.activationReviewedBy=null;
+    device.activationRejectedReason='';
+    device.lastSeenAt=now();
+    ensureDeviceInstallationId(device);
+    ensureDeviceEnrollmentCode(device);
     dedupePendingDevicesByHardware(db,hardwareId,device.id,enrollmentProof.publicKey);
-    audit(db,'DEVICE_ENROLL',`Equipo nuevo ${device.code} · ID ${enrollmentCode} · HW ${hardwareId}`,'APK');
+    audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · código ${storedCode} · propietario ${owner.username}`,'APK',{deviceCode:device.code,deviceId:device.id,managedByUserId:owner.id});
     writeDb(db);
-    console.log(`[APK-ENROLL] Nuevo ${device.code} · ${enrollmentCode} · IP ${requestIp(req)||'?'}`);
-    wsNotifyAdmins('device:enroll',{id:device.id,code:device.code,enrollmentCode,hardwareId,model:device.model||'',pendingApproval:true,userId:device.requestedUserId||null,requestedUserId:device.requestedUserId||null,workspaceOwnerId:device.activationOwnerUserId||null,managedByUserId:device.activationOwnerUserId||null,activationStatus:'PENDING_ACTIVATION',message:device.requestedUserId?'Solicitud enviada al subadministrador correspondiente':'Nuevo equipo APK — active con el ID del dispositivo'});
-    const st=deviceStatusPayload(db,device,hardwareId);
-    return send(res,201,deviceCompatEnvelope({
-      enrolled:true,
-      created:true,
-      code:device.code,
-      enrollmentCode:st.enrollmentCode,
-      needsActivation:true,
-      pendingApproval:true,
-      readyForLogin:false,
-      authorized:false,
-      hardwareId,
-      model:device.model||'',
-      proofBound:!!device.devicePublicKey,
-      apkPolicy,
-      message:'Equipo registrado. Entregue el ID al administrador para activarlo.'
-    }));
+    wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,activationCode:storedCode,workspaceOwnerId:owner.id,managedByUserId:owner.id,activationStatus:'PENDING_ACTIVATION',hardwareId,model:device.model||'',message:'SUNMI pendiente de aprobación y asignación de usuario'});
+    const status=deviceStatusPayload(db,device,hardwareId);
+    status.apkPolicy=apkPolicy;
+    status.activationCode=storedCode;
+    status.enrolled=true;
+    status.created=false;
+    status.pendingApproval=true;
+    status.readyForLogin=false;
+    status.message='Solicitud enviada. El subadministrador debe validar el SUNMI y asignarle uno de sus usuarios.';
+    return send(res,200,deviceCompatEnvelope(status));
   }
   if(url.pathname==='/api/auth/device-status' && req.method==='GET'){
     const statusBody={hardwareId:url.searchParams.get('hardwareId')||url.searchParams.get('androidId')||'',apkVersion:req.headers['x-apk-version']||'',devicePublicKey:req.headers['x-device-public-key']||'',deviceProof:req.headers['x-device-proof']||'',deviceProofTs:req.headers['x-device-proof-ts']||''};
@@ -8492,10 +8519,11 @@ const coreRequestHandler=async(req,res)=>{
     const userId=Number(body.userId||d.requestedUserId||0),vendor=(db.users||[]).find(u=>Number(u.id)===userId);
     if(!vendor||Number(vendor.roleId)!==2)return send(res,400,{ok:false,code:'VENDOR_NOT_FOUND',message:'La solicitud no tiene un vendedor válido.'});
     if(!userInScope(auth,db,vendor))return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Ese vendedor no pertenece a su espacio.'});
-    if(isSubAdmin(auth)&&d.requestedUserId&&Number(d.requestedUserId)!==Number(vendor.id))return send(res,403,{ok:false,code:'REQUESTED_USER_LOCKED',message:'Solo puede aprobarse para el usuario que generó la solicitud.'});
     if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[d.id]}))return;
     const branchId=Number(vendor.branchId||(vendor.branchIds||[])[0]||d.branchId||1);if(!assertBranchScope(auth,db,branchId,res))return;
-    const owner=h43ActivationOwner(db,vendor);d.userId=vendor.id;d.requestedUserId=vendor.id;d.branchId=branchId;d.activationOwnerUserId=owner?owner.id:null;d.managedByUserId=owner?owner.id:(d.managedByUserId??null);
+    const owner=h43ActivationOwner(db,vendor);
+    if(isSubAdmin(auth)&&Number(owner?.id||0)!==Number(auth.user.id))return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Ese usuario no fue creado por este subadministrador.'});
+    d.userId=vendor.id;d.requestedUserId=vendor.id;d.branchId=branchId;d.activationOwnerUserId=owner?owner.id:null;d.managedByUserId=owner?owner.id:(d.managedByUserId??null);
     d.authorized=true;d.blocked=false;d.linked=true;d.activatedAt=null;d.activationStatus='ACTIVE';d.activationReviewedAt=now();d.activationReviewedBy=auth.user.username;d.activationRejectedReason='';ensureDeviceEnrollmentCode(d);
     if(!enforceSubAdminDeviceLimit(db,auth,res,d,{excludeDeviceIds:[d.id]}))return;
     auditAuth(db,'DEVICE_ACTIVATION_APPROVE',`${d.code} -> ${vendor.username}`,auth,{deviceCode:d.code,deviceId:d.id,userId:vendor.id,managedByUserId:d.activationOwnerUserId||null});writeDb(db);
@@ -8530,20 +8558,64 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:{devices,vendors},multiDevicePolicy:{enabled:true,identity:'CRYPTOGRAPHIC_INSTALLATION',sameVendorAllowed:!isSubAdmin(auth),oneDeviceOneUser:isSubAdmin(auth),repeatedAndroidIdAllowed:true,deviceLimit,userDeviceQuota:isSubAdmin(auth)?subAdminVendorDeviceQuotaState(db,auth):null},ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,serverTime:now(),source:'SERVER_AUTHORITATIVE'});
   }
   if(url.pathname==='/api/devices' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'devices:create'); if(!auth) return; const b=await readBody(req);
-    if(db.devices.some(d=>String(d.code).toLowerCase()===String(b.code||'').toLowerCase())) return send(res,409,{ok:false,message:'Ese código de dispositivo ya existe'});
-    const hasHw=!!normalizeHardwareId(b.androidId);
-    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId:Number(b.branchId||1),userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:b.authorized!==false,blocked:!!b.blocked,linked:hasHw?b.linked!==false:false,activatedAt:hasHw?now():null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    const auth=requirePerm(req,res,db,'devices:create');if(!auth)return;
+    const b=await readBody(req);
+    if(db.devices.some(d=>String(d.code).toLowerCase()===String(b.code||'').toLowerCase()&&String(b.code||'').trim()))return send(res,409,{ok:false,message:'Ese código de dispositivo ya existe'});
+
+    const hasHw=!!normalizeHardwareId(b.androidId||b.hardwareId);
+    const requestedBranch=Number(b.branchId||auth.user?.branchId||(auth.user?.branchIds||[])[0]||1);
+    const branchId=assertBranchScope(auth,db,requestedBranch,res)?requestedBranch:null;
+    if(!branchId)return;
+
+    if(isSubAdmin(auth)&&!hasHw){
+      const activationCode=h47GenerateActivationCode(db,auth.user.id);
+      const item={
+        id:uid(),
+        name:String(b.name||'SUNMI pendiente').trim().slice(0,100)||'SUNMI pendiente',
+        code:b.code||generateDeviceCode(db,b.type||'SUNMI',b.model||'SUNMI'),
+        branchId,
+        userId:null,
+        requestedUserId:null,
+        managedByUserId:Number(auth.user.id),
+        activationOwnerUserId:Number(auth.user.id),
+        activationCode,
+        activationStatus:'WAITING_DEVICE',
+        type:String(b.type||'ANDROID').toUpperCase(),
+        model:String(b.model||'SUNMI').slice(0,100),
+        androidVersion:'',
+        androidId:'',
+        imei:'',
+        ip:'',
+        apkVersion:'',
+        authorized:false,
+        blocked:false,
+        linked:false,
+        activatedAt:null,
+        lastSeenAt:null,
+        authorizationRequestedAt:null,
+        activationRequestedAt:null,
+        modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,
+        createdAt:now(),
+        createdByUserId:Number(auth.user.id)
+      };
+      if(!enforceSubAdminDeviceLimit(db,auth,res,item))return;
+      db.devices.push(item);
+      auditAuth(db,'DEVICE_SLOT_CREATE',`${item.code} · ${activationCode}`,auth,{deviceId:item.id,deviceCode:item.code,managedByUserId:auth.user.id});
+      writeDb(db);
+      return send(res,201,{ok:true,data:h43ActivationPublic(db,item),message:'Dispositivo creado. Introduzca el código en la APK y luego apruébelo asignando un usuario.'});
+    }
+
+    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId,userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,activationOwnerUserId:isSubAdmin(auth)?Number(auth.user.id):null,activationCode:isSubAdmin(auth)?h47GenerateActivationCode(db,auth.user.id):'',activationStatus:hasHw?'PENDING_ACTIVATION':'WAITING_DEVICE',type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||b.hardwareId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:hasHw?false:b.authorized!==false,blocked:!!b.blocked,linked:hasHw,activatedAt:null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
     if(item.userId){
       const vendor=(db.users||[]).find(u=>Number(u.id)===Number(item.userId));
-      if(!vendor||Number(vendor.roleId)!==2) return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar un usuario vendedor válido'});
-      if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
-      if(!enforceSubAdminOneDevicePerUser(db,auth,res,item.userId)) return;
+      if(!vendor||Number(vendor.roleId)!==2)return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar un usuario vendedor válido'});
+      if(!userInScope(auth,db,vendor))return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
+      if(!enforceSubAdminOneDevicePerUser(db,auth,res,item.userId))return;
     }
-    if(!enforceSubAdminDeviceLimit(db,auth,res,item)) return;
-    if(hasHw) ensureDeviceEnrollmentCode(item);
-    db.devices.push(item); audit(db,'DEVICE_CREATE',`${item.code}${item.enrollmentCode?' ID:'+item.enrollmentCode:''}`,auth.user.username); writeDb(db); return send(res,201,{ok:true,data:item});
+    if(!enforceSubAdminDeviceLimit(db,auth,res,item))return;
+    if(hasHw)ensureDeviceEnrollmentCode(item);
+    db.devices.push(item);audit(db,'DEVICE_CREATE',`${item.code}${item.activationCode?' ACTIVATION:'+item.activationCode:''}`,auth.user.username);writeDb(db);
+    return send(res,201,{ok:true,data:h43ActivationPublic(db,item)});
   }
   const devicePatch=url.pathname.match(/^\/api\/devices\/(\d+)$/);
   if(devicePatch && req.method==='GET'){
@@ -8593,6 +8665,9 @@ const coreRequestHandler=async(req,res)=>{
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
     if(!assertBranchScope(auth,db,item.branchId,res)) return;
     if(h43ActivationStatus(item)==='PENDING_ACTIVATION'&&!h43AssertActivationScope(auth,db,item,res))return;
+    if(String(item.activationStatus||'').toUpperCase()==='WAITING_DEVICE'||!normalizeHardwareId(item.androidId||item.imei||'')){
+      return send(res,409,{ok:false,code:'DEVICE_NOT_CONNECTED',message:'El SUNMI todavía no ha introducido el código de activación.'});
+    }
     const b=await readBody(req);
     const userId=Number(b.userId||0);
     const vendor=(db.users||[]).find(u=>Number(u.id)===userId);
@@ -8600,7 +8675,6 @@ const coreRequestHandler=async(req,res)=>{
     if(Number(vendor.roleId)!==2) return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar vendedores'});
     if(vendor.active===false||vendor.blocked) return send(res,400,{ok:false,code:'VENDOR_INACTIVE_OR_BLOCKED',message:'Ese vendedor está inactivo o bloqueado'});
     if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
-    if(isSubAdmin(auth)&&item.requestedUserId&&Number(item.requestedUserId)!==Number(vendor.id))return send(res,403,{ok:false,code:'REQUESTED_USER_LOCKED',message:'Esta solicitud pertenece a otro usuario.'});
     if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[item.id]})) return;
     const vendorBranch=Number(vendor.branchId||(vendor.branchIds||[])[0]||item.branchId||1);
     if(!assertBranchScope(auth,db,vendorBranch,res)) return;
