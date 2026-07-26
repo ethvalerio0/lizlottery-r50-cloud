@@ -16,7 +16,7 @@ const ADMIN_BUILD_VERSION='1.0.228-h42-login-moderno-unico-sin-parpadeo';
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H42-LOGIN-MODERNO-UNICO-SIN-PARPADEO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H44-SADMIN-MENU-VISTA-CUPO-USUARIO-LIBERADO';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -2120,7 +2120,7 @@ async function editUser(id){const u=state.data.users.find(x=>Number(x.id)===Numb
 function strongTemporaryPassword(){const bytes=new Uint8Array(10);crypto.getRandomValues(bytes);return 'VF-'+Array.from(bytes,b=>b.toString(36).padStart(2,'0')).join('').slice(0,12)+'-9A'}
 async function changeUserPassword(id){const u=(state.data?.users||[]).find(x=>Number(x.id)===Number(id));const vendor=Number(u?.roleId)===2;const password=prompt(vendor?'Nuevo PIN numérico (mínimo 4 dígitos)':'Nueva contraseña segura (mínimo 10 caracteres, letras y números)');if(!password)return;if(vendor){if(!/^\d{4,}$/.test(password))return alert('El PIN debe contener solamente números y tener mínimo 4 dígitos')}else if(password.length<10||!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(password)||!/[0-9]/.test(password))return alert('La contraseña debe tener al menos 10 caracteres e incluir letras y números');const r=await api('/api/users/'+id,{method:'PATCH',body:JSON.stringify({password,tempPassword:''})});if(!r.ok)return alert(r.message);alert(vendor?'PIN cambiado y guardado permanentemente':'Contraseña cambiada y guardada permanentemente');refresh()}
 async function generateTempPassword(id){const u=(state.data?.users||[]).find(x=>Number(x.id)===Number(id));const vendor=Number(u?.roleId)===2;const tempPassword=vendor?String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000):strongTemporaryPassword();const r=await api('/api/users/'+id,{method:'PATCH',body:JSON.stringify({password:tempPassword,tempPassword})});if(!r.ok)return alert(r.message);alert((vendor?'PIN temporal: ':'Contraseña temporal: ')+tempPassword);refresh()}
-async function deleteUser(id){if(Number(id)===1)return alert('No se recomienda eliminar el administrador principal'); if(!confirm('¿Eliminar PERMANENTEMENTE este usuario?\n\nEsto borra la cuenta completa (no solo el equipo).\nPara quitar solo el Sunmi, use «Quitar equipo» en ★ Activar equipos.'))return; const r=await api('/api/users/'+id,{method:'DELETE'}); if(!r.ok)return alert(r.message); refresh()}
+async function deleteUser(id){if(Number(id)===1)return alert('No se recomienda eliminar el administrador principal'); if(!confirm('¿Eliminar PERMANENTEMENTE este usuario?\n\nSe liberará inmediatamente el cupo 1 usuario = 1 dispositivo.\nEl equipo asignado quedará disponible para crear y activar otro usuario.'))return; const r=await api('/api/users/'+id,{method:'DELETE'}); if(!r.ok)return alert(r.message); alert(r.message||'Usuario eliminado y cupo liberado correctamente.'); await refresh()}
 async function showUserSessions(id){const r=await api('/api/sessions'); if(!r.ok)return alert(r.message||'No se pudo cargar historial'); const items=(r.data||[]).filter(s=>Number(s.userId)===Number(id)); const box=document.getElementById('sessions_'+id); box.innerHTML=items.length?items.map(s=>`<div style="padding:6px 0;border-bottom:1px solid #25364d">• ${fmtDt(s.createdAt)} · <b>${s.clientType||'web'}</b><br>Equipo: ${s.deviceCode||'—'} · IP: ${s.ip||'—'}<br>Estado: ${s.active?'<span style="color:#22c55e">Activa</span>':'<span style="color:#64748b">Vencida</span>'}${s.active?` · <button class="btn smallbtn danger" onclick="revokeSession(${s.id},()=>showUserSessions(${id}))">Cerrar</button>`:''}</div>`).join(''):'Sin sesiones registradas';}
 async function createBranchQuick(prefix){
   prefix=prefix||'usr';
@@ -3915,3 +3915,86 @@ designPresetsGridHtml=function(settings){
   }
 })();
 // ====================== FIN H35 ======================
+
+
+// ====================== H44 · SADMIN MENU + VISTA + CUPO REUTILIZABLE ======================
+function vf244CloseSubadminMenu(){
+  if(!document.body)return;
+  document.body.classList.remove('vf-sadmin-menu-open');
+  document.documentElement.classList.remove('vf-sadmin-menu-open');
+  const toggle=document.querySelector('.vf184-menu-toggle');
+  if(toggle)toggle.setAttribute('aria-expanded','false');
+  const backdrop=document.querySelector('.vf-sadmin-backdrop');
+  if(backdrop)backdrop.setAttribute('aria-hidden','true');
+}
+function vf244BindSubadminAutoClose(){
+  if(window.__vf244SubadminAutoCloseBound)return;
+  window.__vf244SubadminAutoCloseBound=true;
+  const closeFromEvent=ev=>{
+    if(!isSubAdmin()&&!VF_SADMIN_MODE)return;
+    const target=ev.target&&ev.target.closest?ev.target.closest('.vf184-nav button,[data-admin-tab],[data-vf-tab],.vf184-user-chip'):null;
+    if(!target)return;
+    vf244CloseSubadminMenu();
+    setTimeout(vf244CloseSubadminMenu,0);
+    setTimeout(vf244CloseSubadminMenu,180);
+  };
+  document.addEventListener('click',closeFromEvent,true);
+  document.addEventListener('pointerup',closeFromEvent,true);
+  document.addEventListener('keydown',ev=>{if(ev.key==='Escape')vf244CloseSubadminMenu()},true);
+}
+function vf244EnsureSubadminPolish(){
+  if(document.getElementById('vf244-subadmin-polish'))return;
+  const style=document.createElement('style');
+  style.id='vf244-subadmin-polish';
+  style.textContent=`
+  body.vf-role-subadmin{--vf244-surface:color-mix(in srgb,var(--vf-sub-card) 88%,#07111f);--vf244-line:color-mix(in srgb,var(--vf-sub-accent) 32%,#334155)}
+  body.vf-role-subadmin .vf184-topbar{min-height:72px;background:color-mix(in srgb,var(--vf-sub-main) 91%,transparent)!important;border-bottom:1px solid var(--vf244-line)!important;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+  body.vf-role-subadmin #vf184ModuleTitle{color:#f8fbff!important;font-weight:900!important;letter-spacing:-.25px}
+  body.vf-role-subadmin .vf184-eyebrow{color:var(--vf-sub-soft)!important;font-weight:950!important}
+  body.vf-role-subadmin .vf184-shell .main{padding:22px!important;background:radial-gradient(circle at 94% 1%,color-mix(in srgb,var(--vf-sub-accent) 14%,transparent),transparent 28%),var(--vf-sub-main)!important}
+  body.vf-role-subadmin .vf184-page-enter{max-width:1440px!important}
+  body.vf-role-subadmin .vf184-page-enter>h1{font-size:clamp(23px,3vw,31px)!important;color:#fff!important;margin-bottom:14px!important}
+  body.vf-role-subadmin .card{border:1px solid var(--vf244-line)!important;background:var(--vf244-surface)!important;border-radius:16px!important;box-shadow:0 14px 34px rgba(0,0,0,.18)!important}
+  body.vf-role-subadmin .card h2,body.vf-role-subadmin .card h3{color:#f8fbff!important}
+  body.vf-role-subadmin .small{color:#b9c8d8!important;line-height:1.45!important}
+  body.vf-role-subadmin .inp{width:100%;border:1px solid color-mix(in srgb,var(--vf-sub-accent) 28%,#475569)!important;background:#081522!important;color:#f8fafc!important;border-radius:11px!important;outline:none!important}
+  body.vf-role-subadmin .inp:focus{border-color:var(--vf-sub-accent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--vf-sub-accent) 18%,transparent)!important}
+  body.vf-role-subadmin .btn{border-radius:11px!important;min-height:40px!important}
+  body.vf-role-subadmin .table{width:100%!important}
+  body.vf-role-subadmin .table th{color:#a9c7dd!important}
+  body.vf-role-subadmin .table td{background:color-mix(in srgb,var(--vf-sub-card) 74%,#07111f)!important}
+  body.vf-role-subadmin .vf184-nav button.on,body.vf-role-subadmin .vf184-nav button[aria-current="page"]{background:linear-gradient(100deg,var(--vf-sub-accent2),var(--vf-sub-accent))!important;border-color:color-mix(in srgb,var(--vf-sub-soft) 55%,transparent)!important;color:#fff!important;box-shadow:0 10px 22px color-mix(in srgb,var(--vf-sub-accent) 24%,transparent)!important}
+  body.vf-role-subadmin .vf184-nav button.on .vf159-nav-label{font-weight:950!important}
+  body.vf-role-subadmin .vf-subadmin-session-banner{position:relative;overflow:hidden;background:linear-gradient(100deg,color-mix(in srgb,var(--vf-sub-accent2) 28%,#07111f),color-mix(in srgb,var(--vf-sub-accent) 18%,#07111f))!important}
+  @media(max-width:900px){
+    body.vf-role-subadmin .vf184-shell .main{padding:14px!important}
+    body.vf-role-subadmin .vf184-topbar{padding:0 12px!important;gap:8px!important}
+    body.vf-role-subadmin .vf184-top-actions{gap:6px!important}
+    body.vf-role-subadmin .vf184-page-enter>h1{font-size:23px!important}
+    body.vf-role-subadmin .card{padding:14px!important;border-radius:14px!important}
+    body.vf-role-subadmin .grid{grid-template-columns:1fr!important}
+    body.vf-role-subadmin .row{gap:8px!important}
+    body.vf-role-subadmin .row>.btn{flex:1 1 145px!important}
+    body.vf-role-subadmin .table{min-width:680px}
+    body.vf-role-subadmin .vf184-nav button{min-height:46px!important;font-size:12px!important}
+  }
+  @media(max-width:520px){
+    body.vf-role-subadmin .vf184-user-chip{display:none!important}
+    body.vf-role-subadmin .vf184-live-pill{max-width:112px;overflow:hidden;white-space:nowrap}
+    body.vf-role-subadmin .card .row>.btn,body.vf-role-subadmin .card>.btn{width:100%!important}
+  }
+  `;
+  document.head.appendChild(style);
+}
+const vf244BaseGo=go;
+go=async function(t){
+  vf244CloseSubadminMenu();
+  try{return await vf244BaseGo(t)}
+  finally{vf244CloseSubadminMenu();setTimeout(vf244CloseSubadminMenu,40)}
+};
+const vf244BaseApplyRoleInterfaceTheme=applyRoleInterfaceTheme;
+applyRoleInterfaceTheme=function(){vf244BaseApplyRoleInterfaceTheme();vf244EnsureSubadminPolish();vf244BindSubadminAutoClose()};
+const vf244BaseUpdateNavActive=vf157UpdateNavActive;
+vf157UpdateNavActive=function(){vf244BaseUpdateNavActive();document.querySelectorAll('.vf184-nav button[data-vf-tab]').forEach(btn=>btn.setAttribute('aria-current',String(btn.dataset.vfTab||'')===String(state.tab||'')?'page':'false'))};
+vf244EnsureSubadminPolish();vf244BindSubadminAutoClose();
+// ====================== FIN H44 ======================
