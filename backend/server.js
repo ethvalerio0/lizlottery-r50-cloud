@@ -25,6 +25,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
+// LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -40,8 +41,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.228';
-const BUILD_ID = 'LIZLOTTERY-R50-H42-LOGIN-MODERNO-UNICO-SIN-PARPADEO';
+const BUILD_VERSION = '1.0.229';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-MONITOREO-DISPOSITIVO-CREATED-BY-ACTIVACIONES-SUBADMIN';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -946,7 +947,7 @@ function ensureDb() {
         { id: 2, name: 'Vendedor', code: 'vendedor', permissions: ['sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate','tickets:pay','lotteries:read','branches:read','schedules:read','reports:read','results:read','printers:read'], active: true }
       ],
       users: [
-        { id: 1, username: 'admin', password: BOOTSTRAP_ADMIN_PASSWORD, name: 'Administrador', roleId: 1, branchId: 1, branchIds:[1], active: true, blocked: false, tempPassword:'', lastLoginAt:null, lastDeviceCode:'', lastDeviceId:null, modulePermissions:defaultModulePermissions({vender:true,imprimir:true,pagar:true,anular:true,modificarTicket:true,copiar:true,reportes:true,monitoreo:true,sincronizar:true,camara:true,qr:true,offline:true,diseno:true,reimprimir:true,cancelarPremios:true,editarJugadas:true,ligar:true,apk:true}), createdAt: now() }
+        { id: 1, username: 'admin', password: BOOTSTRAP_ADMIN_PASSWORD, name: 'Administrador', roleId: 1, branchId: 1, branchIds:[1], active: true, blocked: false, tempPassword:'', lastLoginAt:null, lastDeviceCode:'', lastDeviceId:null, managedByUserId:null, createdByUserId:null, created_by_id:null, modulePermissions:defaultModulePermissions({vender:true,imprimir:true,pagar:true,anular:true,modificarTicket:true,copiar:true,reportes:true,monitoreo:true,sincronizar:true,camara:true,qr:true,offline:true,diseno:true,reimprimir:true,cancelarPremios:true,editarJugadas:true,ligar:true,apk:true}), createdAt: now() }
       ],
       sessions: [],
       branches: [{ id: 1, name: 'Banca Principal', code: 'BP01', active: true, licenseActive: true, licenseExpiresAt: null, licenseKey: 'VF-LIC-DEMO', address:'', phone:'', commissionPercent: 0, canPayOtherBranches:false, createdAt:now() }],
@@ -959,6 +960,8 @@ function ensureDb() {
     console.warn('[SEGURIDAD R47] Base nueva creada. Usuario Master: admin · Contraseña inicial: '+BOOTSTRAP_ADMIN_PASSWORD);
     ensureSubAdminRole(db);
     ensureSubAdminWorkspaceIsolation(db);
+    ensureUserCreatorHierarchy(db);
+    ensureDeviceActivationHierarchy(db);
     ensureAdminDesignSettings(db);
     ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
@@ -990,7 +993,7 @@ function ensureDb() {
     });
     db.sessions ||= [];
     migrateStoredSessions(db);
-    db.users = (db.users||[]).map(u=>{const merged={blocked:false, branchId:1, branchIds:u.branchIds||[u.branchId||1], tempPassword:u.tempPassword||'', lastLoginAt:u.lastLoginAt||null, lastDeviceCode:u.lastDeviceCode||'', lastDeviceId:u.lastDeviceId||null, managedByUserId:u.managedByUserId??null, adminGrants:Array.isArray(u.adminGrants)?u.adminGrants:[], adminServiceKeys:normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId), adminTheme:normalizeSubAdminTheme(u.adminTheme), deviceLimit:normalizeSubAdminDeviceLimit(u.deviceLimit,-1), vendorLimit:normalizeSubAdminCountLimit(u.vendorLimit,-1), branchLimit:normalizeSubAdminCountLimit(u.branchLimit,-1), workspaceLotteryOverrides:normalizeWorkspaceLotteryOverrides(db,u.workspaceLotteryOverrides||{}), workspaceSettings:normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}), modulePermissions:normalizeModulePermissions(u.modulePermissions||{}), superPalePairs:normalizeSuperPalePairs(u.superPalePairs||[]), superPaleBlockedPairs:normalizeSuperPalePairs(u.superPaleBlockedPairs||[]), createdAt:now(), ...u}; delete merged.pin; delete merged.activationPin; merged.modulePermissions=normalizeModulePermissions(merged.modulePermissions); merged.superPalePairs=normalizeSuperPalePairs(merged.superPalePairs||[]); merged.superPaleBlockedPairs=normalizeSuperPalePairs(merged.superPaleBlockedPairs||[]); if(Number(merged.roleId)===3){ merged.adminServiceKeys=normalizeSubAdminServiceKeys(merged.adminServiceKeys,merged.adminGrants,merged.roleId); merged.adminGrants=permissionsForSubAdminServiceKeys(merged.adminServiceKeys); } return merged;});
+    db.users = (db.users||[]).map(u=>{const merged={blocked:false, branchId:1, branchIds:u.branchIds||[u.branchId||1], tempPassword:u.tempPassword||'', lastLoginAt:u.lastLoginAt||null, lastDeviceCode:u.lastDeviceCode||'', lastDeviceId:u.lastDeviceId||null, managedByUserId:u.managedByUserId??null, createdByUserId:u.createdByUserId??u.created_by_id??null, created_by_id:u.created_by_id??u.createdByUserId??null, adminGrants:Array.isArray(u.adminGrants)?u.adminGrants:[], adminServiceKeys:normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId), adminTheme:normalizeSubAdminTheme(u.adminTheme), deviceLimit:normalizeSubAdminDeviceLimit(u.deviceLimit,-1), vendorLimit:normalizeSubAdminCountLimit(u.vendorLimit,-1), branchLimit:normalizeSubAdminCountLimit(u.branchLimit,-1), workspaceLotteryOverrides:normalizeWorkspaceLotteryOverrides(db,u.workspaceLotteryOverrides||{}), workspaceSettings:normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}), modulePermissions:normalizeModulePermissions(u.modulePermissions||{}), superPalePairs:normalizeSuperPalePairs(u.superPalePairs||[]), superPaleBlockedPairs:normalizeSuperPalePairs(u.superPaleBlockedPairs||[]), createdAt:now(), ...u}; delete merged.pin; delete merged.activationPin; merged.modulePermissions=normalizeModulePermissions(merged.modulePermissions); merged.superPalePairs=normalizeSuperPalePairs(merged.superPalePairs||[]); merged.superPaleBlockedPairs=normalizeSuperPalePairs(merged.superPaleBlockedPairs||[]); if(Number(merged.roleId)===3){ merged.adminServiceKeys=normalizeSubAdminServiceKeys(merged.adminServiceKeys,merged.adminGrants,merged.roleId); merged.adminGrants=permissionsForSubAdminServiceKeys(merged.adminServiceKeys); } return merged;});
     db.branches = (db.branches||[]).map(b=>({address:'',phone:'',canPayOtherBranches:false,licenseActive:b.licenseActive!==false,licenseExpiresAt:b.licenseExpiresAt||null,licenseKey:b.licenseKey||'',managedByUserId:b.managedByUserId??null,workspaceSettings:normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}),createdAt:now(),...b}));
     db.devices ||= [{ id: 1, name:'POS Principal', code:'POS-001', branchId:1, userId:1, type:'POS', model:'POS Web', androidVersion:'', androidId:'', imei:'', ip:'', apkVersion:'WEB-1.0.65', authorized:true, blocked:false, linked:true, activatedAt:null, lastSeenAt:null, createdAt:now() }];
     const legacyGhostDeviceCodes=new Set(['SUNMI-010','SUNMI-012','SUNMI-015','TEST-ABC123']); // H4: referencia histórica; ningún dispositivo se elimina automáticamente.
@@ -1005,6 +1008,8 @@ function ensureDb() {
     db.settings.ticketFontSizes = normalizeTicketFontSizes(db.settings);
     ensureSubAdminRole(db);
     ensureSubAdminWorkspaceIsolation(db);
+    ensureUserCreatorHierarchy(db);
+    ensureDeviceActivationHierarchy(db);
     ensureAdminDesignSettings(db);
     ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
@@ -1078,6 +1083,16 @@ function validateDurableState(value){
   if(!Array.isArray(value.users)||!value.settings||typeof value.settings!=='object') throw new Error('El estado PostgreSQL no contiene usuarios/configuración válidos');
   return value;
 }
+async function h43SyncUsersTable(state,queryable=durablePool){
+  if(!queryable||!Array.isArray(state?.users))return;
+  await queryable.query(`DELETE FROM ${DURABLE_STATE_SCHEMA}.users`);
+  const rows=state.users.slice().sort((x,y)=>(isSuperAdminRole(state,x.roleId)?0:1)-(isSuperAdminRole(state,y.roleId)?0:1)||Number(x.id)-Number(y.id));
+  for(const u of rows)await queryable.query(
+    `INSERT INTO ${DURABLE_STATE_SCHEMA}.users(id,username,role_id,created_by_id,updated_at) VALUES($1,$2,$3,$4,NOW())
+     ON CONFLICT(id) DO UPDATE SET username=EXCLUDED.username,role_id=EXCLUDED.role_id,created_by_id=EXCLUDED.created_by_id,updated_at=NOW()`,
+    [Number(u.id),String(u.username||''),Number(u.roleId||0),h43CreatedBy(u)]
+  );
+}
 async function durableDrain(){
   if(!durablePool||!durableReady||durableLeaseLost) return;
   durableDrainRunning=true;
@@ -1099,6 +1114,7 @@ async function durableDrain(){
         durableReady=false;
         throw new Error('La instancia perdió el control de escritura PostgreSQL ante un despliegue más nuevo');
       }
+      await h43SyncUsersTable(parsed);
       durableWriteCount++;
       durableLastSavedAt=now();
       durableLastError='';
@@ -1228,7 +1244,9 @@ async function initializeDurableState(){
     )
   `);
   await durablePool.query(`CREATE INDEX IF NOT EXISTS ticket_idempotency_user_created_idx ON ${DURABLE_STATE_SCHEMA}.${TICKET_IDEMPOTENCY_TABLE}(user_id,created_at DESC)`);
-
+  await durablePool.query(`CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.users(id BIGINT PRIMARY KEY,username TEXT NOT NULL,role_id BIGINT NOT NULL,created_by_id BIGINT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await durablePool.query(`ALTER TABLE ${DURABLE_STATE_SCHEMA}.users ADD COLUMN IF NOT EXISTS created_by_id BIGINT`);
+  await durablePool.query(`CREATE INDEX IF NOT EXISTS users_created_by_idx ON ${DURABLE_STATE_SCHEMA}.users(created_by_id)`);
   ensureDb();
   const localState=readDb();
   const localJson=JSON.stringify(localState);
@@ -1245,6 +1263,7 @@ async function initializeDurableState(){
     if(existing.rowCount){
       const row=existing.rows[0];
       restored=validateDurableState(typeof row.state_json==='string'?JSON.parse(row.state_json):row.state_json);
+      ensureUserCreatorHierarchy(restored);ensureDeviceActivationHierarchy(restored);
       durableGeneration=Number(row.generation||0)+1;
       await client.query(
         `UPDATE ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
@@ -1282,6 +1301,7 @@ async function initializeDurableState(){
   ensureDb();
   const normalized=readDb();
   normalized.meta=normalized.meta||{};
+  ensureUserCreatorHierarchy(normalized);ensureDeviceActivationHierarchy(normalized);
   normalized.meta.version=BUILD_VERSION;
   normalized.meta.buildId=BUILD_ID;
   normalized.meta.durableStorage='postgres';
@@ -4319,7 +4339,7 @@ function posUiVersion(dbInstance){
     return `${meta}-ui${rev}-${Math.floor(st.mtimeMs)}`;
   }catch{ return '1.0.132'; }
 }
-function safeUser(u){ if(!u) return null; const {password,...safe}=u; safe.modulePermissions=normalizeModulePermissions(u.modulePermissions); safe.superPalePairs=normalizeSuperPalePairs(u.superPalePairs||[]); safe.superPaleBlockedPairs=normalizeSuperPalePairs(u.superPaleBlockedPairs||[]); safe.adminGrants=Array.isArray(u.adminGrants)?u.adminGrants.slice():[]; safe.adminServiceKeys=normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId); safe.adminTheme=normalizeSubAdminTheme(u.adminTheme); safe.adminDesignId=String(u.adminDesignId||''); safe.managedByUserId=u.managedByUserId??null; safe.deviceLimit=normalizeSubAdminDeviceLimit(u.deviceLimit,-1); safe.vendorLimit=normalizeSubAdminCountLimit(u.vendorLimit,-1); safe.branchLimit=normalizeSubAdminCountLimit(u.branchLimit,-1); safe.workspaceLotteryOverrides=cloneJsonObject(u.workspaceLotteryOverrides||{}); safe.workspaceSettings=normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}); return safe; }
+function safeUser(u){ if(!u) return null; const {password,...safe}=u; safe.modulePermissions=normalizeModulePermissions(u.modulePermissions); safe.superPalePairs=normalizeSuperPalePairs(u.superPalePairs||[]); safe.superPaleBlockedPairs=normalizeSuperPalePairs(u.superPaleBlockedPairs||[]); safe.adminGrants=Array.isArray(u.adminGrants)?u.adminGrants.slice():[]; safe.adminServiceKeys=normalizeSubAdminServiceKeys(u.adminServiceKeys,u.adminGrants,u.roleId); safe.adminTheme=normalizeSubAdminTheme(u.adminTheme); safe.adminDesignId=String(u.adminDesignId||''); safe.managedByUserId=u.managedByUserId??null; safe.createdByUserId=h43CreatedBy(u); safe.created_by_id=h43CreatedBy(u); safe.deviceLimit=normalizeSubAdminDeviceLimit(u.deviceLimit,-1); safe.vendorLimit=normalizeSubAdminCountLimit(u.vendorLimit,-1); safe.branchLimit=normalizeSubAdminCountLimit(u.branchLimit,-1); safe.workspaceLotteryOverrides=cloneJsonObject(u.workspaceLotteryOverrides||{}); safe.workspaceSettings=normalizeSubAdminWorkspaceSettings(u.workspaceSettings||{}); return safe; }
 function normalizeAllowedLotteryIds(db,value){
   if(!Array.isArray(value)) return [];
   const valid=new Set((db.lotteries||[]).map(l=>Number(l.id)).filter(Number.isFinite));
@@ -4912,6 +4932,117 @@ function enforceSubAdminOneDevicePerUser(db,auth,res,vendorId,options={}){
   });
   return false;
 }
+/* H43 — jerarquía created_by, activaciones por propietario y monitoreo local */
+function h43NumericId(value){const n=Number(value);return Number.isFinite(n)&&n>0?n:null}
+function h43Master(db){return (db.users||[]).find(u=>isSuperAdminRole(db,u.roleId))||null}
+function h43CreatedBy(user){return h43NumericId(user?.createdByUserId??user?.created_by_id)}
+function h43SetCreatedBy(user,value){const id=h43NumericId(value);user.createdByUserId=id;user.created_by_id=id;return id}
+function ensureUserCreatorHierarchy(db){
+  db.users||=[];
+  const master=h43Master(db);
+  for(const user of db.users){
+    if(isSuperAdminRole(db,user.roleId)){h43SetCreatedBy(user,null);continue}
+    let creator=h43CreatedBy(user);
+    let creatorUser=(db.users||[]).find(x=>Number(x.id)===Number(creator));
+    if(!creatorUser||(!isSuperAdminRole(db,creatorUser.roleId)&&!isSubAdminRole(db,creatorUser.roleId))){
+      creator=h43NumericId(user.managedByUserId)||h43NumericId(master?.id);
+      creatorUser=(db.users||[]).find(x=>Number(x.id)===Number(creator));
+    }
+    h43SetCreatedBy(user,creator);
+    if(Number(user.roleId)===2&&!h43NumericId(user.managedByUserId)&&creatorUser&&isSubAdminRole(db,creatorUser.roleId)) user.managedByUserId=Number(creatorUser.id);
+  }
+}
+function h43ActivationOwner(db,user){
+  if(!user)return null;
+  const creator=(db.users||[]).find(x=>Number(x.id)===Number(h43CreatedBy(user)));
+  if(creator&&isSubAdminRole(db,creator.roleId))return creator;
+  return subAdminOwnerForUser(db,user);
+}
+function h43ActivationStatus(device){
+  const st=String(device?.activationStatus||'').toUpperCase();
+  if(st)return st;
+  if(device?.blocked)return 'BLOCKED';
+  if(device?.authorized===true&&device?.linked!==false&&device?.userId)return 'ACTIVE';
+  if(device?.authorizationRejectedAt)return 'REJECTED';
+  return 'PENDING_ACTIVATION';
+}
+function ensureDeviceActivationHierarchy(db){
+  db.devices||=[];
+  for(const d of db.devices){
+    const u=(db.users||[]).find(x=>Number(x.id)===Number(d.requestedUserId||d.userId));
+    const owner=h43ActivationOwner(db,u)||subAdminOwnerForDevice(db,d);
+    if(owner){d.activationOwnerUserId=Number(owner.id);d.managedByUserId=Number(owner.id)}
+    else if(d.activationOwnerUserId===undefined)d.activationOwnerUserId=null;
+    if(!d.requestedUserId&&d.userId)d.requestedUserId=Number(d.userId);
+    d.activationStatus=h43ActivationStatus(d);
+    if(d.activationStatus==='PENDING_ACTIVATION'&&!d.activationRequestedAt)d.activationRequestedAt=d.authorizationRequestedAt||d.createdAt||now();
+  }
+}
+function h43ActivationInScope(auth,db,d){
+  if(!auth||!d)return false;
+  if(isSuperAdmin(auth))return true;
+  if(!isSubAdmin(auth))return false;
+  if(Number(d.activationOwnerUserId||d.managedByUserId||0)===Number(auth.user.id))return true;
+  const u=(db.users||[]).find(x=>Number(x.id)===Number(d.requestedUserId));
+  return Number(h43CreatedBy(u)||0)===Number(auth.user.id);
+}
+function h43ActivationRequestInScope(auth,db,d){
+  if(!auth||!d)return false;
+  if(isSuperAdmin(auth))return true;
+  if(!isSubAdmin(auth)||!d.requestedUserId)return false;
+  const u=(db.users||[]).find(x=>Number(x.id)===Number(d.requestedUserId));
+  return !!u&&Number(h43CreatedBy(u)||0)===Number(auth.user.id);
+}
+function h43AssertActivationScope(auth,db,d,res){
+  if(h43ActivationRequestInScope(auth,db,d))return true;
+  send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Esta solicitud de activación no pertenece a un usuario creado dentro de su espacio administrativo.'});return false;
+}
+function h43ActivationPublic(db,d){
+  const requested=(db.users||[]).find(u=>Number(u.id)===Number(d.requestedUserId));
+  const owner=(db.users||[]).find(u=>Number(u.id)===Number(d.activationOwnerUserId||d.managedByUserId));
+  const branch=(db.branches||[]).find(b=>Number(b.id)===Number(d.branchId));
+  return {...d,activationStatus:h43ActivationStatus(d),requestedUser:requested?safeUser(requested):null,owner:owner?safeUser(owner):null,branchName:vf224StableBranchName(branch,d.branchId)};
+}
+function h43RecordActivation(db,d,user,req,body={},source='APK'){
+  const owner=h43ActivationOwner(db,user);
+  d.requestedUserId=Number(user.id);d.activationOwnerUserId=owner?Number(owner.id):null;d.managedByUserId=owner?Number(owner.id):(d.managedByUserId??null);
+  d.branchId=Number(user.branchId||(user.branchIds||[])[0]||d.branchId||1);d.authorized=false;d.blocked=false;d.linked=true;
+  d.activationStatus='PENDING_ACTIVATION';d.activationRequestedAt=now();d.authorizationRequestedAt=d.authorizationRequestedAt||d.activationRequestedAt;
+  d.activationRequestedFrom=String(source).slice(0,40);d.activationRequestedIp=requestIp(req);d.activationRequestedApkVersion=String(body.apkVersion||req.headers['x-apk-version']||d.apkVersion||'').slice(0,60);
+  d.activationReviewedAt=null;d.activationReviewedBy=null;d.activationRejectedReason='';ensureDeviceEnrollmentCode(d);
+  return {owner,user,device:d};
+}
+function h43ActivationCredentials(db,body={}){
+  const username=String(body.username||body.user||'').trim(),password=String(body.password||body.pin||'');
+  if(!username&&!password)return {provided:false,user:null};
+  const user=(db.users||[]).find(u=>String(u.username||'').toLowerCase()===username.toLowerCase());
+  if(!user||!verifyPassword(password,user.password||GENERIC_LOGIN_DUMMY_HASH)||user.active===false||user.blocked)return {provided:true,user:null};
+  return {provided:true,user};
+}
+function h43VendorAuth(auth){return !!auth&&Number(auth.user?.roleId)===2}
+function h43LocalDevice(db,auth,req=null){
+  if(!h43VendorAuth(auth))return null;
+  const codes=[auth.session?.deviceCode,req?.headers?.['x-device-code'],auth.user?.lastDeviceCode].map(x=>String(x||'').trim()).filter(Boolean);
+  for(const code of codes){const d=findDeviceByCode(db,code);if(d&&Number(d.userId)===Number(auth.user.id))return d}
+  const assigned=(db.devices||[]).filter(d=>Number(d.userId)===Number(auth.user.id)&&d.authorized===true&&!d.blocked&&d.linked!==false);
+  return assigned.length===1?assigned[0]:null;
+}
+function h43TicketForDevice(t,d,u){
+  if(!t||!d||!u)return false;
+  if(t.deviceId!==undefined&&t.deviceId!==null)return Number(t.deviceId)===Number(d.id);
+  if(String(t.deviceCode||'').trim())return String(t.deviceCode).toLowerCase()===String(d.code||'').toLowerCase();
+  return Number(t.userId)===Number(u.id)&&Number(t.branchId)===Number(d.branchId);
+}
+function h43LocalScope(db,auth,req=null){
+  if(!h43VendorAuth(auth))return null;
+  const device=h43LocalDevice(db,auth,req);
+  if(!device)return {ok:false,code:'LOCAL_DEVICE_REQUIRED',message:'No se pudo identificar el dispositivo asignado a este usuario.'};
+  const tickets=(db.tickets||[]).filter(t=>h43TicketForDevice(t,device,auth.user));
+  const ids=new Set(tickets.map(t=>String(t.id))),codes=new Set(tickets.map(t=>String(t.code||'')));
+  const payments=(db.payments||[]).filter(p=>ids.has(String(p.ticketId||''))||codes.has(String(p.code||'')));
+  const branch=(db.branches||[]).find(b=>Number(b.id)===Number(device.branchId));
+  return {ok:true,device,user:auth.user,branch,tickets,payments};
+}
 function scopedBranchIds(auth){
   if(!auth||isSuperAdmin(auth)) return null;
   if(isSubAdmin(auth)){
@@ -5063,8 +5194,14 @@ function financialMonitoringSnapshot(db,auth,query={}){
   };
 }
 
-function scopedBootstrap(db,auth){
+function scopedBootstrap(db,auth,req=null){
   if(!auth||isSuperAdmin(auth)) return null;
+  const local=h43LocalScope(db,auth,req);
+  if(local){
+    if(!local.ok)return {users:[auth.user],branches:[],devices:[],tickets:[],results:[],payments:[],sessions:[],audit:[],cashMovements:[],cashSessions:[],customers:[],dailyClosures:[],printers:[],printQueue:[],specialLimits:[],localDeviceOnly:true,localDeviceError:local};
+    const allowed=new Set(effectiveLotteriesForAuth(db,auth,{includeInactive:true}).map(l=>Number(l.id)));
+    return {users:[auth.user],branches:local.branch?[local.branch]:[],devices:[local.device],tickets:local.tickets,results:(db.results||[]).filter(r=>allowed.has(Number(r.lotteryId))),payments:local.payments,sessions:(db.sessions||[]).filter(x=>Number(x.userId)===Number(auth.user.id)),audit:[],cashMovements:[],cashSessions:[],customers:scopedCustomerList(db,auth,local.tickets),dailyClosures:[],printers:(db.printers||[]).filter(p=>Number(p.deviceId)===Number(local.device.id)||Number(p.branchId)===Number(local.device.branchId)),printQueue:[],specialLimits:scopedSpecialLimits(db,auth),localDeviceOnly:true,localDevice:local.device};
+  }
   const branchIds=scopedBranchIds(auth)||[];
   const branchSet=new Set(branchIds.map(Number));
   const ownerId=isSubAdmin(auth)?Number(auth.user.id):Number(auth.user.managedByUserId||0);
@@ -6286,6 +6423,9 @@ function deviceStatusPayload(db, device, hardwareId){
     authorized,
     needsActivation,
     pendingApproval:!!device && device.authorized!==true,
+    activationStatus:device?h43ActivationStatus(device):'PENDING_ACTIVATION',
+    activationOwnerUserId:device?.activationOwnerUserId||device?.managedByUserId||null,
+    requestedUserId:device?.requestedUserId||null,
     pendingAssignment:authorized && !device.userId,
     readyForLogin,
     enrollmentCode:device?ensureDeviceEnrollmentCode(device):enrollmentCodeFromHw(hardwareId),
@@ -7463,7 +7603,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7565,7 +7705,12 @@ const coreRequestHandler=async(req,res)=>{
         return denyLogin(res,db,proofCode,`Comprobación criptográfica rechazada: ${proofCode}`,user);
       }
       deviceProofCompatibility=!!proofGate.compatibility;
-      if(device.authorized!==true) return denyLogin(res,db,'DEVICE_NOT_AUTHORIZED','Este dispositivo no está autorizado',user);
+      if(device.authorized!==true){
+        const request=h43RecordActivation(db,device,user,req,body,'APK_LOGIN');
+        audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${user.username}`,user.username,{deviceCode:device.code,deviceId:device.id,userId:user.id,managedByUserId:request.owner?.id||null});
+        writeDb(db);wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:user.id,requestedUserId:user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION'});
+        return send(res,403,{ok:false,code:'PENDING_ACTIVATION',message:request.owner?`Solicitud enviada a ${request.owner.name||request.owner.username}. Espere su aprobación.`:'Solicitud enviada al Administrador Master. Espere su aprobación.',activation:{status:'PENDING_ACTIVATION',deviceCode:device.code,enrollmentCode:ensureDeviceEnrollmentCode(device),ownerUserId:request.owner?.id||null}});
+      }
       if(device.linked===false) return denyLogin(res,db,'DEVICE_UNLINKED','Este dispositivo fue desvinculado',user);
       if(device.userId && Number(device.userId)!==Number(user.id)) return denyLogin(res,db,'DEVICE_USER_MISMATCH','Este dispositivo está asignado a otro usuario',user);
       if(!device.userId) return denyLogin(res,db,'DEVICE_PENDING','El administrador debe activar y asignar usuario a este equipo',user);
@@ -7602,6 +7747,8 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
+    const h43Cred=h43ActivationCredentials(db,body);
+    if(h43Cred.provided&&!h43Cred.user)return send(res,401,{ok:false,code:'ACTIVATION_CREDENTIALS_INVALID',message:'Usuario o contraseña incorrectos para solicitar la activación.'});
     const hardwareId=hardwareFromRequest(req,body);
     if(!hardwareId) return send(res,400,{ok:false,code:'HARDWARE_ID_REQUIRED',message:'No se pudo leer el identificador del equipo'});
     const apkPolicy=apkVersionPolicy(db.settings,apkVersionFromRequest(req,body));
@@ -7644,7 +7791,11 @@ const coreRequestHandler=async(req,res)=>{
       ensureDeviceEnrollmentCode(device);
       dedupePendingDevicesByHardware(db,hardwareId,device.id,enrollmentProof.publicKey);
       device.lastSeenAt=now();
-      if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt) device.authorizationRequestedAt=now();
+      if(h43Cred.user){
+        const request=h43RecordActivation(db,device,h43Cred.user,req,body,'DEVICE_ENROLL');
+        audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${h43Cred.user.username}`,'APK',{deviceCode:device.code,deviceId:device.id,userId:h43Cred.user.id,managedByUserId:request.owner?.id||null});
+        wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:h43Cred.user.id,requestedUserId:h43Cred.user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION'});
+      }else if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt){device.authorizationRequestedAt=now();device.activationStatus='PENDING_ACTIVATION';device.activationRequestedAt=device.activationRequestedAt||device.authorizationRequestedAt;}
       writeDb(db,{bumpRevision:false});
       // V190_FIX_NO_ENROLL_HEARTBEAT_FLICKER
       // La APK puede consultar su activación sin obligar al panel a redibujarse.
@@ -7669,13 +7820,17 @@ const coreRequestHandler=async(req,res)=>{
     }
     const enrollmentCode=enrollmentCodeFromIdentity(hardwareId,enrollmentProof.publicKey);
     if(!enrollmentCode) return send(res,400,{ok:false,code:'HARDWARE_ID_INVALID',message:'No se pudo generar el ID del equipo. Verifique la identidad de la instalación.'});
-    device={id:uid(),name:body.deviceName||body.model||'Equipo nuevo APK',code:generateDeviceCode(db,body.type||body.model,body.model),branchId:Number(body.branchId||1),userId:null,type:String(body.type||'ANDROID').toUpperCase(),model:body.model||'',androidVersion:body.androidVersion||'',androidId:hardwareId,imei:body.imei||'',ip:requestIp(req),apkVersion:body.apkVersion||'',authorized:false,blocked:false,linked:true,activatedAt:null,lastSeenAt:now(),authorizationRequestedAt:now(),enrollmentCode,installationId:installationIdFromPublicKey(enrollmentProof.publicKey),devicePublicKey:enrollmentProof.ok?enrollmentProof.publicKey:'',deviceProofBoundAt:enrollmentProof.ok?now():null,deviceProofVersion:enrollmentProof.ok?'v1':'',createdAt:now()};
+    device={id:uid(),name:body.deviceName||body.model||'Equipo nuevo APK',code:generateDeviceCode(db,body.type||body.model,body.model),branchId:Number(h43Cred.user?.branchId||body.branchId||1),userId:null,requestedUserId:h43Cred.user?Number(h43Cred.user.id):null,activationOwnerUserId:null,managedByUserId:null,activationStatus:'PENDING_ACTIVATION',activationRequestedAt:now(),type:String(body.type||'ANDROID').toUpperCase(),model:body.model||'',androidVersion:body.androidVersion||'',androidId:hardwareId,imei:body.imei||'',ip:requestIp(req),apkVersion:body.apkVersion||'',authorized:false,blocked:false,linked:true,activatedAt:null,lastSeenAt:now(),authorizationRequestedAt:now(),enrollmentCode,installationId:installationIdFromPublicKey(enrollmentProof.publicKey),devicePublicKey:enrollmentProof.ok?enrollmentProof.publicKey:'',deviceProofBoundAt:enrollmentProof.ok?now():null,deviceProofVersion:enrollmentProof.ok?'v1':'',createdAt:now()};
     db.devices.push(device);
+    if(h43Cred.user){
+      const request=h43RecordActivation(db,device,h43Cred.user,req,body,'DEVICE_ENROLL');
+      audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${h43Cred.user.username}`,'APK',{deviceCode:device.code,deviceId:device.id,userId:h43Cred.user.id,managedByUserId:request.owner?.id||null});
+    }
     dedupePendingDevicesByHardware(db,hardwareId,device.id,enrollmentProof.publicKey);
     audit(db,'DEVICE_ENROLL',`Equipo nuevo ${device.code} · ID ${enrollmentCode} · HW ${hardwareId}`,'APK');
     writeDb(db);
     console.log(`[APK-ENROLL] Nuevo ${device.code} · ${enrollmentCode} · IP ${requestIp(req)||'?'}`);
-    wsNotifyAdmins('device:enroll',{code:device.code,enrollmentCode,hardwareId,model:device.model||'',pendingApproval:true,message:'Nuevo equipo APK — active con el ID del dispositivo'});
+    wsNotifyAdmins('device:enroll',{id:device.id,code:device.code,enrollmentCode,hardwareId,model:device.model||'',pendingApproval:true,userId:device.requestedUserId||null,requestedUserId:device.requestedUserId||null,workspaceOwnerId:device.activationOwnerUserId||null,managedByUserId:device.activationOwnerUserId||null,activationStatus:'PENDING_ACTIVATION',message:device.requestedUserId?'Solicitud enviada al subadministrador correspondiente':'Nuevo equipo APK — active con el ID del dispositivo'});
     const st=deviceStatusPayload(db,device,hardwareId);
     return send(res,201,deviceCompatEnvelope({
       enrolled:true,
@@ -7820,7 +7975,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,message:'Debes iniciar sesión'});
     const user=auth.user; const role=auth.role;
-    const scope=scopedBootstrap(db,auth);
+    const scope=scopedBootstrap(db,auth,req);
     const users=(scope?scope.users:db.users).map(safeUser);
     const branches=scope?scope.branches:db.branches;
     const devices=scope?scope.devices:db.devices;
@@ -7843,7 +7998,7 @@ const coreRequestHandler=async(req,res)=>{
     const visibleServices=isSuperAdmin(auth)?ADMIN_SERVICE_DEFS:ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly);
     const syncStatus=resultSyncStatus(db);
     if(isSubAdmin(auth)){syncStatus.wsClients=wsStatsForAuth(db,auth).total;syncStatus.activeSourceCount=undefined;syncStatus.lastSourceUsed='';}
-    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
+    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,localDeviceOnly:!!scope?.localDeviceOnly,localDevice:scope?.localDevice||null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
   }
   if(url.pathname==='/api/master/subadmins' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -7912,11 +8067,12 @@ const coreRequestHandler=async(req,res)=>{
       if(!assertBranchScope(auth,db,branchId,res)) return;
     }
     const managedByUserId=isSubAdmin(auth)?Number(auth.user.id):null;
+    const createdByUserId=Number(auth.user.id);
     let adminGrants=[];
     if(creatingSubAdmin) adminGrants=normalizeAdminGrants(b.adminGrants,targetRoleId);
     const adminServiceKeys=creatingSubAdmin?normalizeSubAdminServiceKeys(b.adminServiceKeys,b.adminGrants,targetRoleId):[];
     if(creatingSubAdmin) adminGrants=permissionsForSubAdminServiceKeys(adminServiceKeys);
-    const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:branchId?[branchId]:[],managedByUserId,adminGrants,adminServiceKeys,adminTheme:creatingSubAdmin?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:creatingSubAdmin?String(b.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'sub-violeta'):db.settings.masterAdminDesignId,deviceLimit:creatingSubAdmin?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,vendorLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.vendorLimit,-1):-1,branchLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.branchLimit,-1):-1,workspaceLotteryOverrides:{},workspaceSettings:creatingSubAdmin?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
+    const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:branchId?[branchId]:[],managedByUserId,createdByUserId,created_by_id:createdByUserId,adminGrants,adminServiceKeys,adminTheme:creatingSubAdmin?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:creatingSubAdmin?String(b.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'sub-violeta'):db.settings.masterAdminDesignId,deviceLimit:creatingSubAdmin?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,vendorLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.vendorLimit,-1):-1,branchLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.branchLimit,-1):-1,workspaceLotteryOverrides:{},workspaceSettings:creatingSubAdmin?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
     db.users.push(user);
     if(creatingSubAdmin){
       const privateBranch=createSubAdminWorkspaceBranch(db,user);
@@ -8080,7 +8236,44 @@ const coreRequestHandler=async(req,res)=>{
     writeDb(db); wsBroadcast('force_logout',{forceLogout:true,code:'BRANCH_DELETED',message:'La banca fue eliminada por el administrador.'},c=>Number(c.branchId)===id); wsEmitSyncRefresh();
     return send(res,200,{ok:true,message:'Banca eliminada completamente junto con su estado y licencia',data:{id,name:item.name,affectedUsers:affectedUsers.length,removedDevices,fallbackBranchId:fallback?.id||1}});
   }
-  if(url.pathname==='/api/devices' && req.method==='GET') { const auth=requirePerm(req,res,db,'devices:read'); if(!auth) return; const list=filterByBranchScope(auth,db.devices||[]); return send(res,200,{ok:true,data:list}); }
+  if(url.pathname==='/api/devices' && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
+    const list=filterByBranchScope(auth,db.devices||[]).filter(d=>isSuperAdmin(auth)||!isSubAdmin(auth)||h43ActivationInScope(auth,db,d)||Number(d.managedByUserId||0)===Number(auth.user.id));
+    return send(res,200,{ok:true,data:list.map(d=>h43ActivationPublic(db,d))});
+  }
+  if(url.pathname==='/api/device-activation-requests' && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
+    if(!isSuperAdmin(auth)&&!isSubAdmin(auth))return send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden consultar solicitudes de activación.'});
+    const rows=(db.devices||[]).filter(d=>h43ActivationStatus(d)==='PENDING_ACTIVATION'&&h43ActivationRequestInScope(auth,db,d)).sort((x,y)=>String(y.activationRequestedAt||y.createdAt||'').localeCompare(String(x.activationRequestedAt||x.createdAt||''))).map(d=>h43ActivationPublic(db,d));
+    return send(res,200,{ok:true,data:rows,global:isSuperAdmin(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null});
+  }
+  const h43ActivationRoute=url.pathname.match(/^\/api\/device-activation-requests\/(\d+)\/(approve|reject)$/);
+  if(h43ActivationRoute&&req.method==='POST'){
+    const auth=requirePerm(req,res,db,'devices:update');if(!auth)return;
+    if(!isSuperAdmin(auth)&&!isSubAdmin(auth))return send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden decidir activaciones.'});
+    const d=(db.devices||[]).find(x=>Number(x.id)===Number(h43ActivationRoute[1]));if(!d)return send(res,404,{ok:false,message:'Solicitud no encontrada'});
+    if(!h43AssertActivationScope(auth,db,d,res))return;
+    const body=await readBody(req);
+    if(h43ActivationRoute[2]==='reject'){
+      const reason=String(body.reason||'Solicitud rechazada por el administrador').trim().slice(0,240);
+      revokeSessions(db,{deviceCode:d.code});d.authorized=false;d.userId=null;d.activationStatus='REJECTED';d.authorizationRejectedAt=now();d.activationReviewedAt=d.authorizationRejectedAt;d.activationReviewedBy=auth.user.username;d.activationRejectedReason=reason;
+      auditAuth(db,'DEVICE_ACTIVATION_REJECT',`${d.code} · ${reason}`,auth,{deviceCode:d.code,deviceId:d.id,userId:d.requestedUserId||null,managedByUserId:d.activationOwnerUserId||null});writeDb(db);
+      wsNotifyDevice(d.code,'device:update',{code:d.code,authorized:false,activationStatus:'REJECTED',message:reason,serverTime:now()});
+      return send(res,200,{ok:true,data:h43ActivationPublic(db,d)});
+    }
+    const userId=Number(body.userId||d.requestedUserId||0),vendor=(db.users||[]).find(u=>Number(u.id)===userId);
+    if(!vendor||Number(vendor.roleId)!==2)return send(res,400,{ok:false,code:'VENDOR_NOT_FOUND',message:'La solicitud no tiene un vendedor válido.'});
+    if(!userInScope(auth,db,vendor))return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Ese vendedor no pertenece a su espacio.'});
+    if(isSubAdmin(auth)&&d.requestedUserId&&Number(d.requestedUserId)!==Number(vendor.id))return send(res,403,{ok:false,code:'REQUESTED_USER_LOCKED',message:'Solo puede aprobarse para el usuario que generó la solicitud.'});
+    if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[d.id]}))return;
+    const branchId=Number(vendor.branchId||(vendor.branchIds||[])[0]||d.branchId||1);if(!assertBranchScope(auth,db,branchId,res))return;
+    const owner=h43ActivationOwner(db,vendor);d.userId=vendor.id;d.requestedUserId=vendor.id;d.branchId=branchId;d.activationOwnerUserId=owner?owner.id:null;d.managedByUserId=owner?owner.id:(d.managedByUserId??null);
+    d.authorized=true;d.blocked=false;d.linked=true;d.activatedAt=null;d.activationStatus='ACTIVE';d.activationReviewedAt=now();d.activationReviewedBy=auth.user.username;d.activationRejectedReason='';ensureDeviceEnrollmentCode(d);
+    if(!enforceSubAdminDeviceLimit(db,auth,res,d,{excludeDeviceIds:[d.id]}))return;
+    auditAuth(db,'DEVICE_ACTIVATION_APPROVE',`${d.code} -> ${vendor.username}`,auth,{deviceCode:d.code,deviceId:d.id,userId:vendor.id,managedByUserId:d.activationOwnerUserId||null});writeDb(db);
+    wsNotifyDevice(d.code,'device:update',{code:d.code,authorized:true,userId:vendor.id,activationStatus:'ACTIVE',readyForLogin:true,enrollmentCode:d.enrollmentCode,serverTime:now()});
+    return send(res,200,{ok:true,data:h43ActivationPublic(db,d),vendor:safeUser(vendor)});
+  }
   if(url.pathname==='/api/devices/manage-state' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'devices:read'); if(!auth) return;
     const stored=filterByBranchScope(auth,db.devices||[]);
@@ -8171,6 +8364,7 @@ const coreRequestHandler=async(req,res)=>{
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(deviceAssignRoute[1]));
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
     if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(h43ActivationStatus(item)==='PENDING_ACTIVATION'&&!h43AssertActivationScope(auth,db,item,res))return;
     const b=await readBody(req);
     const userId=Number(b.userId||0);
     const vendor=(db.users||[]).find(u=>Number(u.id)===userId);
@@ -8178,6 +8372,7 @@ const coreRequestHandler=async(req,res)=>{
     if(Number(vendor.roleId)!==2) return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar vendedores'});
     if(vendor.active===false||vendor.blocked) return send(res,400,{ok:false,code:'VENDOR_INACTIVE_OR_BLOCKED',message:'Ese vendedor está inactivo o bloqueado'});
     if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
+    if(isSubAdmin(auth)&&item.requestedUserId&&Number(item.requestedUserId)!==Number(vendor.id))return send(res,403,{ok:false,code:'REQUESTED_USER_LOCKED',message:'Esta solicitud pertenece a otro usuario.'});
     if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[item.id]})) return;
     const vendorBranch=Number(vendor.branchId||(vendor.branchIds||[])[0]||item.branchId||1);
     if(!assertBranchScope(auth,db,vendorBranch,res)) return;
@@ -8187,14 +8382,14 @@ const coreRequestHandler=async(req,res)=>{
     const branchChanged=Number(item.branchId||0)!==Number(vendorBranch);
     const assignmentPreview={...item,userId:vendor.id,branchId:vendorBranch,authorized:true,blocked:false,linked:true};
     if(!enforceSubAdminDeviceLimit(db,auth,res,assignmentPreview,{excludeDeviceIds:[item.id]})) return;
-    item.userId=vendor.id;
+    item.userId=vendor.id;item.requestedUserId=vendor.id;const h43Owner=h43ActivationOwner(db,vendor);item.activationOwnerUserId=h43Owner?h43Owner.id:null;item.managedByUserId=h43Owner?h43Owner.id:(item.managedByUserId??null);
     item.branchId=vendorBranch;
     item.authorized=true;
     item.blocked=false;
     item.linked=true;
     // Reasignar el MISMO vendedor no debe sacar de servicio un equipo ya activo.
     // Solo un cambio real de vendedor exige nuevo login en el APK.
-    item.activatedAt=vendorChanged?null:previousActivatedAt;
+    item.activatedAt=vendorChanged?null:previousActivatedAt;item.activationStatus='ACTIVE';item.activationReviewedAt=now();item.activationReviewedBy=auth.user.username;item.activationRejectedReason='';
     ensureDeviceEnrollmentCode(item);
     if(vendorChanged||branchChanged){
       revokeSessions(db,{deviceCode:item.code});
@@ -8441,7 +8636,7 @@ const coreRequestHandler=async(req,res)=>{
     const b=await readBody(req);
     const v=validateTicketPlays(db, auth, b);
     if(v.error) return send(res,v.error.status,v.error.body);
-    const ticket={id:0,code:'VISTA-PREVIA',branchId:Number(auth.user.branchId||b.branchId||1),userId:auth.user.id,customerName:b.customerName||b.customer||'',plays:v.plays,total:v.total,status:'PENDIENTE',prize:0,paidAmount:0,createdAt:now()};
+    const h43PreviewDevice=h43LocalDevice(db,auth,req); const ticket={id:0,code:'VISTA-PREVIA',branchId:Number(auth.user.branchId||b.branchId||1),userId:auth.user.id,deviceId:h43PreviewDevice?.id||null,deviceCode:h43PreviewDevice?.code||auth.session?.deviceCode||'',customerName:b.customerName||b.customer||'',plays:v.plays,total:v.total,status:'PENDIENTE',prize:0,paidAmount:0,createdAt:now()};
     const displayPlays=collapseTicketPlaysForDisplay(v.plays);
     return send(res,200,{ok:true,data:{code:ticket.code,thermal:ticketThermal(ticket,db),total:v.total,playCount:displayPlays.length,plays:v.plays,displayPlays}});
   }
@@ -8474,8 +8669,9 @@ const coreRequestHandler=async(req,res)=>{
       const {plays,total}=v;
       const workspaceOwner=subAdminOwnerForUser(db,auth.user);
       b.managedByUserId=workspaceOwner?Number(workspaceOwner.id):null;
+      const device=h43LocalDevice(db,auth,req);
       const customer=upsertCustomer(db,b);
-      const ticket={id:uid(),code:generateTicketCode(db),clientTxId,client_tx_id:clientTxId,clientSaleId:clientTxId,clientRequestHash:requestHash,branchId,userId:auth.user.id,managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),serverAcceptedAtEpochMs,clockSource:'SERVER'};
+      const ticket={id:uid(),code:generateTicketCode(db),clientTxId,client_tx_id:clientTxId,clientSaleId:clientTxId,clientRequestHash:requestHash,branchId,userId:auth.user.id,deviceId:device?.id||null,deviceCode:device?.code||auth.session?.deviceCode||'',managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),serverAcceptedAtEpochMs,clockSource:'SERVER'};
       ticket.thermal=ticketThermal(ticket,db);
       db.tickets.unshift(ticket);
       refreshCustomerTotals(db);
@@ -8575,7 +8771,7 @@ const coreRequestHandler=async(req,res)=>{
     if(validation.error) return send(res,validation.error.status,{...validation.error.body,code:validation.error.body.code||'DUPLICATE_REVALIDATION_FAILED',copiedFrom:oldTicket.code});
     const {plays,total}=validation;
     const branchId=Number(auth.user.branchId||1);
-    const ticket={id:uid(),code:generateTicketCode(db),clientSaleId:null,branchId,userId:auth.user.id,customerId:oldTicket.customerId||null,customerName:oldTicket.customerName||'',customerPhone:oldTicket.customerPhone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),duplicatedFrom:oldTicket.code};
+    const h43DupDevice=h43LocalDevice(db,auth,req); const ticket={id:uid(),code:generateTicketCode(db),clientSaleId:null,branchId,userId:auth.user.id,deviceId:h43DupDevice?.id||oldTicket.deviceId||null,deviceCode:h43DupDevice?.code||oldTicket.deviceCode||auth.session?.deviceCode||'',customerId:oldTicket.customerId||null,customerName:oldTicket.customerName||'',customerPhone:oldTicket.customerPhone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),duplicatedFrom:oldTicket.code};
     ticket.thermal=ticketThermal(ticket,db);
     db.tickets.unshift(ticket); refreshCustomerTotals(db);
     audit(db,'TICKET_DUPLICATE',`${oldTicket.code} -> ${ticket.code} · revalidado RD$ ${ticket.total}`,auth.user.username);
@@ -9759,13 +9955,12 @@ const coreRequestHandler=async(req,res)=>{
     let dates=parseDatesFromQuery(url,'dates','date');
     if(!dates.length) dates=[systemDateKey(now(),db)];
     const lotteryId=url.searchParams.get('lotteryId')||'all';
-    const branchId=url.searchParams.get('branchId')||'all';
-    const userId=url.searchParams.get('userId')||'all';
-    const status=(url.searchParams.get('status')||'all').toUpperCase();
-    const q=(url.searchParams.get('q')||'').trim().toLowerCase();
-    let tickets=filterByBranchScope(auth,[...(db.tickets||[])]);
-    if(branchId!=='all') tickets=tickets.filter(t=>String(t.branchId)===String(branchId));
-    if(userId!=='all') tickets=tickets.filter(t=>String(t.userId)===String(userId));
+    const h43Local=h43LocalScope(db,auth,req);if(h43Local&&!h43Local.ok)return send(res,403,{ok:false,code:h43Local.code,message:h43Local.message});
+    const localOnly=!!h43Local?.ok,branchId=localOnly?String(h43Local.device.branchId):(url.searchParams.get('branchId')||'all'),userId=localOnly?String(auth.user.id):(url.searchParams.get('userId')||'all');
+    const status=(url.searchParams.get('status')||'all').toUpperCase(),q=(url.searchParams.get('q')||'').trim().toLowerCase();
+    let tickets=localOnly?[...h43Local.tickets]:filterByBranchScope(auth,[...(db.tickets||[])]);
+    if(!localOnly&&branchId!=='all')tickets=tickets.filter(t=>String(t.branchId)===String(branchId));
+    if(!localOnly&&userId!=='all')tickets=tickets.filter(t=>String(t.userId)===String(userId));
     if(dates.length) tickets=tickets.filter(t=>ticketOnDates(t,dates,db));
     if(status!=='ALL') tickets=tickets.filter(t=>{
       const st=String(t.status||'').toUpperCase();
@@ -9820,11 +10015,11 @@ const coreRequestHandler=async(req,res)=>{
       }
       return [...map.values()].map(x=>({...x,name:defs(x.id)})).sort((a,b)=>b.vendido-a.vendido);
     };
-    const branches=filterByBranchScope(auth,db.branches||[]);
-    const users=(db.users||[]).filter(u=>filterByBranchScope(auth,[{branchId:u.branchId}]).length).map(safeUser);
+    const branches=localOnly?(h43Local.branch?[h43Local.branch]:[]):filterByBranchScope(auth,db.branches||[]);
+    const users=localOnly?[safeUser(auth.user)]:(db.users||[]).filter(u=>filterByBranchScope(auth,[{branchId:u.branchId}]).length).map(safeUser);
     const byBranch=aggregate('branchId',id=>branches.find(b=>String(b.id)===String(id))?.name||('Banca '+id));
     const byUser=aggregate('userId',id=>users.find(u=>String(u.id)===String(id))?.username||users.find(u=>String(u.id)===String(id))?.name||('Usuario '+id));
-    return send(res,200,{ok:true,data:{tickets,results,summary,lotteries:activeLotteries(db),branches,users,byBranch,byUser,dates,branchIds:[...scopedBranchIds]}});
+    return send(res,200,{ok:true,data:{tickets,results,summary,lotteries:activeLotteries(db),branches,users,byBranch,byUser,dates,branchIds:[...scopedBranchIds],localOnly,filtersLocked:localOnly,device:localOnly?h43Local.device:null}});
   }
 
   if(url.pathname==='/api/apk/sales-breakdown' && req.method==='GET'){
