@@ -41,8 +41,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.229';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-MONITOREO-DISPOSITIVO-CREATED-BY-ACTIVACIONES-SUBADMIN';
+const BUILD_VERSION = '1.0.230';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-HF1-POSTGRES-USERS-SIN-BORRAR-HASH-SEGURO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -1084,14 +1084,97 @@ function validateDurableState(value){
   return value;
 }
 async function h43SyncUsersTable(state,queryable=durablePool){
-  if(!queryable||!Array.isArray(state?.users))return;
-  await queryable.query(`DELETE FROM ${DURABLE_STATE_SCHEMA}.users`);
-  const rows=state.users.slice().sort((x,y)=>(isSuperAdminRole(state,x.roleId)?0:1)-(isSuperAdminRole(state,y.roleId)?0:1)||Number(x.id)-Number(y.id));
-  for(const u of rows)await queryable.query(
-    `INSERT INTO ${DURABLE_STATE_SCHEMA}.users(id,username,role_id,created_by_id,updated_at) VALUES($1,$2,$3,$4,NOW())
-     ON CONFLICT(id) DO UPDATE SET username=EXCLUDED.username,role_id=EXCLUDED.role_id,created_by_id=EXCLUDED.created_by_id,updated_at=NOW()`,
-    [Number(u.id),String(u.username||''),Number(u.roleId||0),h43CreatedBy(u)]
-  );
+  if(!queryable||!Array.isArray(state?.users))return {ok:true,synced:0,skipped:0};
+  try{
+    const schemaResult=await queryable.query(
+      `SELECT column_name,data_type,udt_name,is_nullable,column_default
+       FROM information_schema.columns
+       WHERE table_schema=$1 AND table_name='users'
+       ORDER BY ordinal_position`,
+      [DURABLE_STATE_SCHEMA]
+    );
+    const schemaColumns=new Map((schemaResult.rows||[]).map(column=>[String(column.column_name),column]));
+    const rows=state.users.slice().sort((x,y)=>(isSuperAdminRole(state,x.roleId)?0:1)-(isSuperAdminRole(state,y.roleId)?0:1)||Number(x.id)-Number(y.id));
+    let synced=0,skipped=0;
+    for(const u of rows){
+      const userId=Number(u?.id||0);
+      const username=String(u?.username||'').trim();
+      const passwordHash=String(u?.password||'');
+      const roleId=Number(u?.roleId||0);
+      if(!userId||!username||!roleId||!passwordHash||!isPasswordHash(passwordHash)){
+        skipped++;
+        console.warn('[H43 HF1][USERS] Usuario omitido del espejo relacional por datos incompletos',{userId,username,roleId,hasValidPasswordHash:isPasswordHash(passwordHash)});
+        continue;
+      }
+      const valuesByColumn={
+        id:userId,
+        username,
+        password_hash:passwordHash,
+        name:String(u?.name||username),
+        role_id:roleId,
+        branch_id:Number(u?.branchId||1),
+        branch_ids:Array.isArray(u?.branchIds)?u.branchIds.map(Number).filter(Number.isFinite):[Number(u?.branchId||1)],
+        active:u?.active!==false,
+        blocked:!!u?.blocked,
+        temp_password_hash:u?.tempPassword?hashPassword(String(u.tempPassword)):null,
+        last_login_at:u?.lastLoginAt||null,
+        last_device_code:String(u?.lastDeviceCode||''),
+        last_device_id:h43NumericId(u?.lastDeviceId),
+        managed_by_user_id:h43NumericId(u?.managedByUserId),
+        lottery_access_mode:String(u?.lotteryAccessMode||'all'),
+        allowed_lottery_ids:Array.isArray(u?.allowedLotteryIds)?u.allowedLotteryIds.map(Number).filter(Number.isFinite):[],
+        device_limit:normalizeSubAdminDeviceLimit(u?.deviceLimit,-1),
+        vendor_limit:normalizeSubAdminCountLimit(u?.vendorLimit,-1),
+        branch_limit:normalizeSubAdminCountLimit(u?.branchLimit,-1),
+        admin_grants:Array.isArray(u?.adminGrants)?u.adminGrants:[],
+        admin_service_keys:Array.isArray(u?.adminServiceKeys)?u.adminServiceKeys:[],
+        admin_theme:String(u?.adminTheme||''),
+        admin_design_id:String(u?.adminDesignId||''),
+        module_permissions:u?.modulePermissions&&typeof u.modulePermissions==='object'?u.modulePermissions:{},
+        super_pale_pairs:Array.isArray(u?.superPalePairs)?u.superPalePairs:[],
+        super_pale_blocked_pairs:Array.isArray(u?.superPaleBlockedPairs)?u.superPaleBlockedPairs:[],
+        workspace_lottery_overrides:u?.workspaceLotteryOverrides&&typeof u.workspaceLotteryOverrides==='object'?u.workspaceLotteryOverrides:{},
+        workspace_settings:u?.workspaceSettings&&typeof u.workspaceSettings==='object'?u.workspaceSettings:{},
+        created_at:u?.createdAt||now(),
+        updated_at:now(),
+        created_by_id:h43CreatedBy(u)
+      };
+      const insertColumns=[];
+      const insertValues=[];
+      const placeholders=[];
+      for(const [columnName,column] of schemaColumns){
+        if(!Object.prototype.hasOwnProperty.call(valuesByColumn,columnName))continue;
+        const value=valuesByColumn[columnName];
+        insertColumns.push(columnName);
+        insertValues.push(['json','jsonb'].includes(String(column.data_type))?JSON.stringify(value??null):value);
+        const position=insertValues.length;
+        placeholders.push(['json','jsonb'].includes(String(column.data_type))?`$${position}::jsonb`:`$${position}`);
+      }
+      if(!insertColumns.includes('id')||!insertColumns.includes('username')||!insertColumns.includes('password_hash')||!insertColumns.includes('role_id')){
+        skipped++;
+        console.error('[H43 HF1][USERS] La tabla relacional no contiene las columnas de identidad obligatorias');
+        continue;
+      }
+      const updateColumns=insertColumns.filter(column=>!['id','password_hash','created_at'].includes(column));
+      const updateSql=updateColumns.map(column=>`${column}=EXCLUDED.${column}`).join(',');
+      try{
+        await queryable.query(
+          `INSERT INTO ${DURABLE_STATE_SCHEMA}.users(${insertColumns.join(',')})
+           VALUES(${placeholders.join(',')})
+           ON CONFLICT(id) DO UPDATE SET ${updateSql||'updated_at=NOW()'}`,
+          insertValues
+        );
+        synced++;
+      }catch(error){
+        skipped++;
+        console.error('[H43 HF1][USERS] No se pudo actualizar el espejo relacional sin afectar el estado durable:',String(error?.message||error));
+      }
+    }
+    return {ok:skipped===0,synced,skipped};
+  }catch(error){
+    console.error('[H43 HF1][USERS] El espejo relacional falló sin afectar el estado durable:',String(error?.message||error));
+    return {ok:false,synced:0,skipped:state.users.length,error:String(error?.message||error)};
+  }
 }
 async function durableDrain(){
   if(!durablePool||!durableReady||durableLeaseLost) return;
@@ -7603,7 +7686,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
