@@ -23,6 +23,8 @@ const http = require('http');
 // LIZLOTTERY_R50_H32_CONEXION_APK_ESTABLE_SIN_PARPADEO
 // LIZLOTTERY_R50_H33_SIN_FALSOS_CORTES_NI_PARPADEO
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
+// LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
+// LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -37,8 +39,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.222';
-const BUILD_ID = 'LIZLOTTERY-R50-H36-LIMPIAR-CON-CONFIRMACION-APK-SIN-CONGELARSE';
+const BUILD_VERSION = '1.0.224';
+const BUILD_ID = 'LIZLOTTERY-R50-H38-LOGIN-UNICO-CALENDARIO-RETROCESO-MONITOREO-ESTABLE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3257,7 +3259,7 @@ const POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36=String.raw`<script id="vf
   }
   function softSync(){
     recover();
-    ['refreshLotteries','refreshResults','loadLotteries','loadResults','checkDeviceGate'].forEach(function(name){
+    ['refreshLotteries','refreshResults','loadLotteries','loadResults'].forEach(function(name){
       var fn=window[name];
       if(typeof fn==='function'){
         try{setTimeout(function(){try{fn({source:'H36_SOFT_RECOVERY'});}catch(error){}},0);}catch(error){}
@@ -3342,52 +3344,224 @@ const POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36=String.raw`<script id="vf
 })();
 </script>`;
 
-// H29: defensa final para APK. El POS web nunca puede mostrar un login antiguo
-// dentro de la aplicación; la única pantalla de acceso es el login nativo incluido.
-const POS_APK_LOGIN_GUARD_H29=String.raw`<script id="vf215-apk-login-guard">
+// H38: sesión nativa instalada ANTES de que cargue cualquier script del POS.
+// El token viaja por el puente Android y, como respaldo, por el fragmento URL
+// (el fragmento nunca se envía al servidor). El login web no llega a inicializarse.
+const POS_APK_NATIVE_SESSION_HEAD_H38=String.raw`<style id="vf224-native-session-css">
+html.vf224-native-session #authScreen,
+html.vf224-native-session #loginBox,
+html.vf224-native-session #vf205-login-layer,
+html.vf224-native-session #vf204-login-layer,
+html.vf224-native-session #vf203-login-layer,
+html.vf224-native-session .vf-apk-web-login-hidden{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+</style>
+<script id="vf224-native-session-head">
 (function(){
   'use strict';
-  if(window.__vf215ApkLoginGuard)return;
-  window.__vf215ApkLoginGuard=true;
-  var stopped=false,timer=0;
-  function readToken(){
-    try{return sessionStorage.getItem('vf_pos_token')||sessionStorage.getItem('vf_token')||localStorage.getItem('vf_pos_token')||localStorage.getItem('vf_token')||window.__vfNativeToken||''}catch(e){return window.__vfNativeToken||''}
+  if(window.__vf224NativeSessionHead)return;
+  window.__vf224NativeSessionHead=true;
+  var TOKEN_KEYS=['vf_pos_token','vf_token'];
+  var nativeToken='';
+  var rejectionSent=false;
+  function clean(v){return String(v||'').trim()}
+  function bridgeToken(){
+    try{
+      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.getNativeSessionToken==='function'){
+        return clean(window.ValerioFixAndroid.getNativeSessionToken());
+      }
+    }catch(e){}
+    return '';
   }
-  function visible(el){
-    if(!el||!el.isConnected)return false;
-    var s=getComputedStyle(el),r=el.getBoundingClientRect();
-    return s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0'&&r.width>20&&r.height>15;
+  function hashToken(){
+    try{
+      var match=String(location.hash||'').match(/(?:^#|[&#])vf_native_token=([^&]+)/i);
+      return match?clean(decodeURIComponent(match[1])):'';
+    }catch(e){return ''}
   }
-  function hideLogin(){
-    ['#vf205-login-layer','#vf204-login-layer','#vf203-login-layer','.login','.login-card'].forEach(function(sel){
-      Array.prototype.slice.call(document.querySelectorAll(sel)).forEach(function(node){
-        if(node.querySelector&&node.querySelector('input[type="password"]')){
+  function storedToken(){
+    try{
+      return clean(localStorage.getItem('vf_pos_token')||localStorage.getItem('vf_token')||sessionStorage.getItem('vf_pos_token')||sessionStorage.getItem('vf_token'));
+    }catch(e){return ''}
+  }
+  function removeTokenHash(){
+    try{
+      if(!/vf_native_token=/i.test(String(location.hash||'')))return;
+      history.replaceState(history.state||null,'',location.pathname+location.search);
+    }catch(e){}
+  }
+  function hideWebLogin(){
+    try{document.documentElement.classList.add('vf224-native-session')}catch(e){}
+    var selectors=['#authScreen','#loginBox','#vf205-login-layer','#vf204-login-layer','#vf203-login-layer','.login','.login-card'];
+    selectors.forEach(function(sel){
+      try{
+        Array.prototype.slice.call(document.querySelectorAll(sel)).forEach(function(node){
+          if((sel==='.login'||sel==='.login-card')&&!(node.querySelector&&node.querySelector('input[type="password"]')))return;
+          node.classList.add('vf-apk-web-login-hidden');
           node.style.setProperty('display','none','important');
+          node.style.setProperty('visibility','hidden','important');
+          node.style.setProperty('opacity','0','important');
+          node.style.setProperty('pointer-events','none','important');
           node.setAttribute('aria-hidden','true');
-        }
-      });
+        });
+      }catch(e){}
     });
   }
-  function openNative(){
-    hideLogin();
+  function seed(value){
+    var t=clean(value);if(!t)return '';
+    nativeToken=t;window.__vfNativeToken=t;window.__vfNativeSessionToken=t;
     try{
-      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.showNativeLogin==='function'){
-        window.ValerioFixAndroid.showNativeLogin();
+      TOKEN_KEYS.forEach(function(k){localStorage.setItem(k,t);sessionStorage.setItem(k,t)});
+    }catch(e){}
+    try{window.token=t}catch(e){}
+    try{if(typeof token!=='undefined')token=t}catch(e){}
+    hideWebLogin();
+    return t;
+  }
+  nativeToken=seed(bridgeToken()||hashToken()||storedToken());
+  removeTokenHash();
+  if(!nativeToken)return;
+
+  // Evita que inicializaciones web antiguas borren la sesión nativa antes de boot().
+  try{
+    var oldRemove=Storage.prototype.removeItem;
+    Storage.prototype.removeItem=function(key){
+      if(!window.__vfH38AllowTokenClear&&nativeToken&&TOKEN_KEYS.indexOf(String(key))>=0){
+        try{this.setItem(String(key),nativeToken)}catch(e){}
+        return;
+      }
+      return oldRemove.call(this,key);
+    };
+  }catch(e){}
+
+  function authHeaders(input,init){
+    init=init||{};
+    var url='';
+    try{url=typeof input==='string'?input:(input&&input.url)||''}catch(e){}
+    try{
+      var parsed=new URL(url,location.href);
+      if(parsed.origin!==location.origin||parsed.pathname.indexOf('/api/')!==0)return init;
+    }catch(e){return init}
+    var headers=new Headers(init.headers||(input&&input.headers)||{});
+    if(!headers.has('Authorization'))headers.set('Authorization','Bearer '+nativeToken);
+    init.headers=headers;
+    return init;
+  }
+  function rejectSession(){
+    if(rejectionSent)return;rejectionSent=true;nativeToken='';
+    window.__vfH38SessionRejected=true;window.__vfH38AllowTokenClear=true;
+    try{TOKEN_KEYS.forEach(function(k){localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
+    try{
+      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.nativeSessionRejected==='function'){
+        window.ValerioFixAndroid.nativeSessionRejected();
+      }else if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.nativeLogout==='function'){
+        window.ValerioFixAndroid.nativeLogout();
       }
     }catch(e){}
   }
-  function scan(){
-    if(stopped||readToken())return;
-    var found=Array.prototype.slice.call(document.querySelectorAll('input[type="password"]')).some(visible);
-    if(found)openNative();
+  if(window.fetch){
+    var oldFetch=window.fetch;
+    window.fetch=function(input,init){
+      init=authHeaders(input,init);
+      return oldFetch.call(this,input,init).then(function(response){
+        if(response&&response.status===401)rejectSession();
+        return response;
+      });
+    };
   }
-  function start(){
-    scan();
-    if(typeof MutationObserver==='function')new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
-    timer=setInterval(function(){if(readToken()){clearInterval(timer);stopped=true;return}scan()},350);
-    setTimeout(function(){if(timer)clearInterval(timer)},15000);
+  try{
+    var oldOpen=XMLHttpRequest.prototype.open;
+    var oldSend=XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open=function(method,url){this.__vf224Url=url;return oldOpen.apply(this,arguments)};
+    XMLHttpRequest.prototype.send=function(body){
+      try{
+        var parsed=new URL(this.__vf224Url||'',location.href);
+        if(parsed.origin===location.origin&&parsed.pathname.indexOf('/api/')===0){
+          this.setRequestHeader('Authorization','Bearer '+nativeToken);
+        }
+      }catch(e){}
+      this.addEventListener('load',function(){if(this.status===401)rejectSession()});
+      return oldSend.call(this,body);
+    };
+  }catch(e){}
+  function maintain(){
+    if(rejectionSent||window.__vfH38SessionRejected)return;
+    seed(bridgeToken()||nativeToken);
+    hideWebLogin();
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+  window.LizLotteryNativeSessionH38={token:function(){return nativeToken},seed:seed,hide:hideWebLogin,reject:rejectSession};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',maintain,{once:true});else maintain();
+  if(typeof MutationObserver==='function'){
+    new MutationObserver(maintain).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
+  }
+  setInterval(maintain,1000);
+})();
+</script>`;
+
+// H38: botón Volver visible dentro del calendario y cierre seguro con Atrás.
+const POS_CALENDAR_BACK_H38=String.raw`<style id="vf224-calendar-back-css">
+html.apk-native #datePickerModal .date-picker-modal,
+html.sunmi-v2-pro #datePickerModal .date-picker-modal{position:relative!important}
+html.apk-native #vf224CalendarBack,
+html.sunmi-v2-pro #vf224CalendarBack{
+  position:absolute!important;top:9px!important;left:9px!important;z-index:50!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  min-width:82px!important;height:40px!important;padding:5px 10px!important;margin:0!important;
+  border:1px solid rgba(148,163,184,.55)!important;border-radius:10px!important;
+  background:#101d34!important;color:#f8fafc!important;font:800 13px/1 Arial,sans-serif!important;
+  box-sizing:border-box!important;touch-action:manipulation!important;-webkit-tap-highlight-color:transparent!important;
+}
+html.apk-native #vf224CalendarBack:active,
+html.sunmi-v2-pro #vf224CalendarBack:active{transform:scale(.97)!important;background:#172b49!important}
+html.apk-native #datePickerModal .date-picker-modal>h3:first-of-type,
+html.sunmi-v2-pro #datePickerModal .date-picker-modal>h3:first-of-type{
+  min-height:40px!important;padding-left:92px!important;padding-right:10px!important;box-sizing:border-box!important;text-align:center!important;
+}
+</style>
+<script id="vf224-calendar-back-runtime">
+(function(){
+  'use strict';
+  if(window.__vf224CalendarBack)return;window.__vf224CalendarBack=true;
+  function isNative(){
+    try{return !!(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.isNativeApp==='function'&&window.ValerioFixAndroid.isNativeApp())}catch(e){return /(?:[?&])apk_client=1(?:&|$)/i.test(location.search)}
+  }
+  function mark(){if(!isNative())return false;document.documentElement.classList.add('apk-native');return true}
+  function closeCalendar(){
+    try{if(window.PosDatePicker&&typeof window.PosDatePicker.cancel==='function'){window.PosDatePicker.cancel();return true}}catch(e){}
+    var shade=document.getElementById('datePickerModal');
+    if(shade&&(shade.classList.contains('show')||shade.getAttribute('aria-hidden')==='false')){
+      shade.classList.remove('show');shade.setAttribute('aria-hidden','true');return true;
+    }
+    return false;
+  }
+  function installBackGuard(){
+    if(window.__vf224CalendarNativeBackInstalled)return;
+    var old=typeof window.handleNativeBack==='function'?window.handleNativeBack:null;
+    if(!old)return;
+    window.__vf224CalendarNativeBackInstalled=true;
+    window.handleNativeBack=function(){
+      if(closeCalendar())return true;
+      try{return old.apply(this,arguments)===true}catch(e){return false}
+    };
+  }
+  function mount(){
+    if(!mark())return;
+    installBackGuard();
+    var modal=document.querySelector('#datePickerModal .date-picker-modal');if(!modal)return;
+    ['vf223CalendarBack','vf227CalendarBack','vf229CalendarBack','vf231CalendarBack'].forEach(function(id){var old=document.getElementById(id);if(old)old.remove()});
+    var button=document.getElementById('vf224CalendarBack');
+    if(!button){button=document.createElement('button');button.id='vf224CalendarBack';button.type='button';button.textContent='← Volver';button.title='Volver';button.setAttribute('aria-label','Volver');modal.insertBefore(button,modal.firstChild)}
+    if(button.getAttribute('data-bound')!=='1'){
+      button.setAttribute('data-bound','1');button.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();closeCalendar()},true);
+    }
+  }
+  window.LizLotteryCalendarBackH38={close:closeCalendar,mount:mount};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+  if(typeof MutationObserver==='function')new MutationObserver(mount).observe(document.documentElement,{subtree:true,childList:true});
 })();
 </script>`;
 
@@ -3754,6 +3928,11 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf210-independent-themes-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf213-pos-theme-clean-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf223-apk-single-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf224-native-session-head["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf224-native-session-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf224-calendar-back-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf216-pos-harmony-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf221-global-stability-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf222-clear-confirm-offline-responsive["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
@@ -3795,9 +3974,17 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
       }
-      if(lizAndroid&&!html.includes('vf215-apk-login-guard')){
+      if(lizAndroid&&!html.includes('vf224-native-session-head')){
+        const lower=html.toLowerCase();
+        const headOpen=lower.indexOf('<head');
+        const headEnd=headOpen>=0?lower.indexOf('>',headOpen):-1;
+        html=headEnd>=0
+          ?html.slice(0,headEnd+1)+'\n'+POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+html.slice(headEnd+1)
+          :POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+html;
+      }
+      if(lizAndroid&&!html.includes('vf224-calendar-back-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_APK_LOGIN_GUARD_H29+'\n'+html.slice(close):html+POS_APK_LOGIN_GUARD_H29;
+        html=close>=0?html.slice(0,close)+POS_CALENDAR_BACK_H38+'\n'+html.slice(close):html+POS_CALENDAR_BACK_H38;
       }
       if(!lizAndroid&&!html.includes('vf205-exact-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -3815,9 +4002,14 @@ function serveFile(req, res, file){
           let raw=fs.readFileSync(file,'utf8')
             .replace(/<script\s+id=["']vf20[3-5]-exact-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<script\s+id=["']vf20[3-5]-schedule-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-            .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+            .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf223-apk-single-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<script\s+id=["']vf224-native-session-head["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<style\s+id=["']vf224-native-session-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+            .replace(/<script\s+id=["']vf224-calendar-back-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
           const safeCss='<style id="vf215-apk-fallback-css">#vf205-login-layer,#vf204-login-layer,#vf203-login-layer{display:none!important}</style>';
-          const safeRuntime=safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_APK_LOGIN_GUARD_H29;
+          const safeRuntime=POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_CALENDAR_BACK_H38;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -4483,6 +4675,13 @@ function filterPaymentsByScope(auth,list){
     p.paidAtBranchId
   ].some(v=>ids.has(Number(v))));
 }
+function vf224StableBranchName(branch,id){
+  const numericId=Number(branch&&branch.id!==undefined?branch.id:id);
+  const text=String(branch&&((branch.name||branch.code))||'').trim();
+  if(text) return text;
+  if(numericId===1) return 'Banca Principal';
+  return Number.isFinite(numericId)&&numericId>0?'Banca '+numericId:'Banca';
+}
 function financialMonitoringSnapshot(db,auth,query={}){
   const from=String(query.from||'').trim();
   const to=String(query.to||'').trim();
@@ -4539,7 +4738,7 @@ function financialMonitoringSnapshot(db,auth,query={}){
     const branchTickets=tickets.filter(t=>Number(t.branchId)===Number(branch.id));
     const paidHere=payments.filter(p=>Number(p.paidAtBranchId||p.branchId)===Number(branch.id));
     return {
-      branchId:branch.id,branch:branch.name,
+      branchId:branch.id,branch:vf224StableBranchName(branch,branch.id),
       tickets:branchTickets.length,
       sold:branchTickets.reduce((a,t)=>a+ticketSold(t),0),
       prizes:branchTickets.reduce((a,t)=>a+ticketPrize(t),0),
@@ -8333,7 +8532,7 @@ const coreRequestHandler=async(req,res)=>{
     const canPay=t.status==='GANADOR' && Number(t.prize||0)>Number(t.paidAmount||0);
     const ticketDate=ticketDateKey(t,db);
     const hasOfficialResults=(t.plays||[]).some(play=>(db.results||[]).some(result=>String(result.lotteryId)===String(play.lotteryId)&&String(result.date||'')===ticketDate));
-    return send(res,200,{ok:true,valid:true,hasOfficialResults,data:{code:t.code,status:t.status,total:t.total,prize:t.prize||0,paidAmount:t.paidAmount||0,pendingPrize:Math.max(0,Number(t.prize||0)-Number(t.paidAmount||0)),canPay,branch:branch?.name||'',createdAt:t.createdAt}});
+    return send(res,200,{ok:true,valid:true,hasOfficialResults,data:{code:t.code,status:t.status,total:t.total,prize:t.prize||0,paidAmount:t.paidAmount||0,pendingPrize:Math.max(0,Number(t.prize||0)-Number(t.paidAmount||0)),canPay,branch:vf224StableBranchName(branch,t.branchId),createdAt:t.createdAt}});
   }
 
   if(url.pathname==='/api/customers' && req.method==='GET'){
@@ -9299,7 +9498,7 @@ const coreRequestHandler=async(req,res)=>{
     tickets=tickets.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).map(t=>{
       const branch=(db.branches||[]).find(b=>String(b.id)===String(t.branchId));
       const user=(db.users||[]).find(u=>String(u.id)===String(t.userId));
-      return {...t,branchName:branch?.name||branch?.code||'',userName:user?.username||user?.name||''};
+      return {...t,branchName:vf224StableBranchName(branch,t.branchId),userName:user?.username||user?.name||''};
     });
     const scopedBranchIds=new Set(tickets.map(t=>String(t.branchId)));
     const results=(db.results||[]).filter(r=>resultOnDates(r,dates) && (lotteryId==='all' || String(r.lotteryId)===String(lotteryId)));

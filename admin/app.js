@@ -7,12 +7,14 @@
 // LIZLOTTERY_R50_H32_CONEXION_ESTABLE_SIN_PARPADEO_UI
 // LIZLOTTERY_R50_H33_SIN_FALSOS_CORTES_NI_PARPADEO_UI
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO_UI
-const ADMIN_BUILD_VERSION='1.0.222-h36-limpiar-confirmacion-apk-offline-responsivo';
+// LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN_UI
+// LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE_UI
+const ADMIN_BUILD_VERSION='1.0.224-h38-login-unico-calendario-retroceso-monitoreo-estable';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H36-LIMPIAR-CON-CONFIRMACION-APK-SIN-CONGELARSE';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H38-LOGIN-UNICO-CALENDARIO-RETROCESO-MONITOREO-ESTABLE';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -97,7 +99,7 @@ function vf163DataRevisionOf(x){const n=Number(x?.dataRevision??x?.data?.dataRev
 function vf163SettingsRevisionOf(x){const n=Number(x?.settingsRevision??x?.data?.settingsRevision??x?.meta?.settingsRevision??0);return Number.isFinite(n)?n:0}
 function vf163RememberRevisions(x){const d=vf163DataRevisionOf(x),s=vf163SettingsRevisionOf(x);if(d>vf163HighestDataRevision)vf163HighestDataRevision=d;if(s>vf163HighestSettingsRevision)vf163HighestSettingsRevision=s;state._dataRevision=vf163HighestDataRevision;state._settingsRevision=vf163HighestSettingsRevision}
 function vf163IsStalePayload(x){const d=vf163DataRevisionOf(x),s=vf163SettingsRevisionOf(x);return (d>0&&vf163HighestDataRevision>0&&d<vf163HighestDataRevision)||(s>0&&vf163HighestSettingsRevision>0&&s<vf163HighestSettingsRevision)}
-function vf163ApplyBootstrap(next,source='bootstrap'){if(!next||next.ok===false)return false;if(vf163IsStalePayload(next)){console.warn('[V163 STALE IGNORADO]',source,vf163DataRevisionOf(next),vf163HighestDataRevision);return false}vf163RememberRevisions(next);state.data=next;if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;return true}
+function vf163ApplyBootstrap(next,source='bootstrap'){if(!next||next.ok===false)return false;if(vf163IsStalePayload(next)){console.warn('[V163 STALE IGNORADO]',source,vf163DataRevisionOf(next),vf163HighestDataRevision);return false}vf163RememberRevisions(next);state.data=vf224MergeMonitoringBootstrap(next,state.data);if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;return true}
 function vf163IsConfigMutation(path,opt={}){const m=String(opt.method||'GET').toUpperCase();if(!['POST','PATCH','PUT','DELETE'].includes(m))return false;const p=String(path||'').split('?')[0];return /^\/api\/(settings(?:\/|$)|lotteries(?:\/|$)|branches(?:\/|$)|result-sources(?:\/|$)|special-limits(?:\/|$)|schedules(?:\/|$)|printers(?:\/|$)|apk\/release(?:\/|$)|users\/[^/]+\/(?:permissions|lotteries|superpale)|devices(?:\/|$))/.test(p)}
 function vf217EnsureSmoothRefreshStyle(){
   if(document.getElementById('vf217-smooth-refresh-style'))return;
@@ -689,6 +691,27 @@ function vf152Utc4DateTime(iso){
 
   return `${z(d.getUTCDate())}/${z(d.getUTCMonth()+1)}/${d.getUTCFullYear()} ${z(displayHour)}:${z(d.getUTCMinutes())}:${z(d.getUTCSeconds())} ${period}`;
 }
+// H38: conserva el último nombre válido de cada banca durante refrescos parciales.
+const vf224BranchNameCache=new Map();
+function vf224StableBranchName(branch,id){
+  const branchId=Number(branch?.id??id);
+  const current=String(branch?.name||branch?.code||'').trim();
+  if(current){vf224BranchNameCache.set(String(branchId),current);return current;}
+  const cached=String(vf224BranchNameCache.get(String(branchId))||'').trim();
+  if(cached)return cached;
+  return branchId===1?'Banca Principal':(Number.isFinite(branchId)&&branchId>0?'Banca '+branchId:'Banca');
+}
+function vf224MergeMonitoringBootstrap(next,previous){
+  if(!next||typeof next!=='object')return next;
+  const oldById=new Map(((previous&&previous.branches)||[]).map(b=>[String(b.id),b]));
+  next.branches=Array.isArray(next.branches)?next.branches.map(b=>{
+    const old=oldById.get(String(b?.id))||{};
+    const name=String(b?.name||b?.code||old?.name||old?.code||'').trim()||vf224StableBranchName(b,b?.id);
+    const merged={...old,...b,name};vf224BranchNameCache.set(String(merged.id),name);return merged;
+  }):Array.from(oldById.values());
+  next.branches.forEach(b=>vf224StableBranchName(b,b.id));
+  return next;
+}
 function vf152MonitorFilters(){
   state.vf152MonitorFilters ||= {q:'',status:'all',branch:'all',from:'',to:''};
   return state.vf152MonitorFilters;
@@ -699,7 +722,7 @@ function vf152FilteredMonitorTickets(d){
     const q=String(f.q||'').trim().toLowerCase();
     const br=(d.branches||[]).find(b=>Number(b.id)===Number(t.branchId));
     const u=(d.users||[]).find(x=>Number(x.id)===Number(t.userId));
-    if(q){const hay=[t.code,br?.name,br?.code,u?.name,u?.username,t.status].map(x=>String(x||'').toLowerCase()).join(' ');if(!hay.includes(q))return false;}
+    if(q){const hay=[t.code,vf224StableBranchName(br,t.branchId),br?.code,u?.name,u?.username,t.status].map(x=>String(x||'').toLowerCase()).join(' ');if(!hay.includes(q))return false;}
     if(f.status!=='all'&&vf152MonitorStatusMeta(t.status).key!==f.status)return false;
     if(f.branch!=='all'&&String(t.branchId)!==String(f.branch))return false;
     const day=vf152Utc4Date(t.createdAt);
@@ -713,7 +736,7 @@ function vf152MonitorTicketRow(t,d){
   return `<article class="vf152-monitor-ticket" style="--ticket-accent:${m.border};--ticket-bg:${m.bg}">
     <div class="vf152-ticket-status-icon" title="${vf152Esc(m.label)}">${m.icon}</div>
     <div class="vf152-ticket-main"><div class="vf152-ticket-head"><b class="vf152-ticket-code">${vf152Esc(t.code)}</b>${vf152MonitorStatusBadge(t.status)}</div>
-    <div class="vf152-ticket-meta"><span>🏪 ${vf152Esc(br?.name||('Banca '+(t.branchId??'—')))}</span><span>👤 ${vf152Esc(u?.name||u?.username||('Usuario '+(t.userId??'—')))}</span><span>🕒 ${vf152Esc(vf152Utc4DateTime(t.createdAt))}</span></div></div>
+    <div class="vf152-ticket-meta"><span>🏪 ${vf152Esc(vf224StableBranchName(br,t.branchId))}</span><span>👤 ${vf152Esc(u?.name||u?.username||('Usuario '+(t.userId??'—')))}</span><span>🕒 ${vf152Esc(vf152Utc4DateTime(t.createdAt))}</span></div></div>
     <div class="vf152-ticket-money"><span>Venta <b>RD$ ${Number(t.total||0).toLocaleString('es-DO')}</b></span><span>Premio <b>RD$ ${Number(t.prize||0).toLocaleString('es-DO')}</b></span></div>
     <button type="button" class="btn vf152-view-ticket" onclick="vf152OpenTicketPreview('${vf152Esc(String(t.code||'')).replace(/&#39;/g,"\\'")}')">👁 VER TICKET</button>
   </article>`;
@@ -727,7 +750,7 @@ function vf152MonitoringHtml(d){
     <div class="card vf152-monitor-filters">
       <div><label class="small">Buscar ticket, banca o usuario</label><input id="vf152MonQ" class="inp" value="${vf152Esc(f.q)}" placeholder="Ej: VF-AB12CD, Banca Centro…"></div>
       <div><label class="small">Estado</label><select id="vf152MonStatus" class="inp"><option value="all">Todos</option>${['pendiente','vendido','ganador','pagado','anulado','perdedor','fraude'].map(k=>{const x={pendiente:'Pendiente',vendido:'Vendido',ganador:'Ganador / Sacado',pagado:'Pagado',anulado:'Anulado',perdedor:'Perdedor',fraude:'Fraude'}[k];return `<option value="${k}" ${f.status===k?'selected':''}>${x}</option>`}).join('')}</select></div>
-      <div><label class="small">Banca</label><select id="vf152MonBranch" class="inp"><option value="all">Todas las bancas</option>${(d.branches||[]).map(b=>`<option value="${b.id}" ${String(f.branch)===String(b.id)?'selected':''}>${vf152Esc(b.name)}</option>`).join('')}</select></div>
+      <div><label class="small">Banca</label><select id="vf152MonBranch" class="inp"><option value="all">Todas las bancas</option>${(d.branches||[]).map(b=>`<option value="${b.id}" ${String(f.branch)===String(b.id)?'selected':''}>${vf152Esc(vf224StableBranchName(b,b.id))}</option>`).join('')}</select></div>
       <div><label class="small">Desde</label><input id="vf152MonFrom" class="inp" type="date" value="${vf152Esc(f.from)}"></div>
       <div><label class="small">Hasta</label><input id="vf152MonTo" class="inp" type="date" value="${vf152Esc(f.to)}"></div>
       <div class="vf152-filter-actions"><button type="button" class="btn" onclick="vf152ApplyMonitorFilters()">🔎 Buscar</button><button type="button" class="btn ghost" onclick="vf152ClearMonitorFilters()">Limpiar</button></div>
@@ -755,7 +778,7 @@ async function vf152OpenMonitoringModule(ev){
     const next=await api('/api/bootstrap?_='+Date.now());
     if(seq!==vf152MonitorOpenSeq||reqId!==adminNavRequestId)return false;
     if(!next||next.ok===false)throw new Error(next?.message||'No se pudo cargar Monitoreo');
-    state.data=next;if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;render();setTimeout(()=>void vf170LoadFinancialMonitor(),0);return true;
+    state.data=vf224MergeMonitoringBootstrap(next,state.data);if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;render();setTimeout(()=>void vf170LoadFinancialMonitor(),0);return true;
   }catch(e){console.error('[V152 MONITOREO]',e);if(seq!==vf152MonitorOpenSeq)return false;state.tab='monitoreo';saveAdminTab('monitoreo');try{render();const main=document.querySelector('.main');if(main){const box=document.createElement('div');box.className='card';box.style.borderColor='#ef4444';box.innerHTML='<b style="color:#fca5a5">No se pudo cargar Monitoreo</b><div class="small" style="margin-top:6px"></div><button id="vf152MonitorRetryButton" type="button" class="btn" style="margin-top:8px">Reintentar</button>';box.querySelector('.small').textContent=String(e?.message||e);main.prepend(box)}}catch(_){}return false;}
 }
 function vf152BindMonitoringButton(){
@@ -765,14 +788,14 @@ function vf152BindMonitoringButton(){
 vf152BindMonitoringButton();
 function vf152ApplyMonitorFilters(){const f=vf152MonitorFilters();f.q=String(document.getElementById('vf152MonQ')?.value||'').trim();f.status=String(document.getElementById('vf152MonStatus')?.value||'all');f.branch=String(document.getElementById('vf152MonBranch')?.value||'all');f.from=String(document.getElementById('vf152MonFrom')?.value||'');f.to=String(document.getElementById('vf152MonTo')?.value||'');render();setTimeout(()=>void vf170LoadFinancialMonitor(),0)}
 function vf152ClearMonitorFilters(){state.vf152MonitorFilters={q:'',status:'all',branch:'all',from:'',to:''};render();setTimeout(()=>void vf170LoadFinancialMonitor(),0)}
-async function vf152RefreshMonitoring(){const r=await api('/api/bootstrap?_='+Date.now());if(!r||r.ok===false)return alert(r?.message||'No se pudo actualizar Monitoreo');state.data=r;if(r.user)state.user=r.user;if(r.role)state.role=r.role;render();setTimeout(()=>void vf170LoadFinancialMonitor(),0)}
+async function vf152RefreshMonitoring(){const r=await api('/api/bootstrap?_='+Date.now());if(!r||r.ok===false)return alert(r?.message||'No se pudo actualizar Monitoreo');state.data=vf224MergeMonitoringBootstrap(r,state.data);if(r.user)state.user=r.user;if(r.role)state.role=r.role;render();setTimeout(()=>void vf170LoadFinancialMonitor(),0)}
 async function vf170LoadFinancialMonitor(){
   const body=document.getElementById('vf170FinancialMonitorBody');if(!body)return;
   const f=vf152MonitorFilters();const qs=new URLSearchParams();if(f.from)qs.set('from',f.from);if(f.to)qs.set('to',f.to);
   body.innerHTML='<span class="small">Analizando tickets, pagos y premios…</span>';
   const r=await api('/api/monitoring/financial?'+qs.toString());if(!r.ok){body.innerHTML='<span style="color:#fca5a5">'+vf152Esc(r.message||'No se pudo analizar')+'</span>';return;}
   const x=r.data||{},s=x.summary||{},a=x.anomalyCounts||{};const alertas=Number(s.anomalies||0);
-  const rows=(x.byBranch||[]).map(b=>`<tr><td>${vf152Esc(b.branch)}</td><td>${Number(b.tickets||0)}</td><td>RD$ ${Number(b.sold||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.prizes||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.paidAtBranch||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.crossBranchPaid||0).toLocaleString('es-DO')}</td></tr>`).join('');
+  const rows=(x.byBranch||[]).map(b=>`<tr><td>${vf152Esc(String(b.branch||'').trim()||vf224StableBranchName((state.data?.branches||[]).find(x=>Number(x.id)===Number(b.branchId)),b.branchId))}</td><td>${Number(b.tickets||0)}</td><td>RD$ ${Number(b.sold||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.prizes||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.paidAtBranch||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(b.crossBranchPaid||0).toLocaleString('es-DO')}</td></tr>`).join('');
   body.innerHTML=`<div class="vf152-monitor-summary" style="margin:12px 0"><div><small>Integridad</small><b style="color:${alertas?'#facc15':'#22c55e'}">${Number(s.integrityScore??100)}%</b></div><div><small>Alertas</small><b>${alertas}</b></div><div><small>Pagos cruzados</small><b>${Number(s.crossBranchPayments||0)}</b></div><div><small>Premios pendientes</small><b>RD$ ${Number(s.pendingPrizes||0).toLocaleString('es-DO')}</b></div></div><div class="small" style="margin-bottom:10px">Huérfanos: <b>${Number(a.orphanPayments||0)}</b> · Descuadre pago/ticket: <b>${Number(a.paymentMismatch||0)}</b> · Pagado sobre premio: <b>${Number(a.paidOverPrize||0)}</b> · Anulados con pagos: <b>${Number(a.canceledWithPayments||0)}</b> · IDs de venta duplicados: <b>${Number(a.duplicateClientSaleIds||0)}</b></div><div class="vf155-table-scroll"><table class="table"><tr><th>Banca</th><th>Tickets</th><th>Vendido</th><th>Premios</th><th>Pagado aquí</th><th>Pago cruzado</th></tr>${rows||'<tr><td colspan="6">Sin datos.</td></tr>'}</table></div>`;
 }
 let vf152PreviewTicket=null;
@@ -785,7 +808,7 @@ async function vf152OpenTicketPreview(code){
   const r=await api('/api/tickets/'+encodeURIComponent(code)+'?_='+Date.now());if(!r||r.ok===false){if(info)info.innerHTML='<div class="vf152-preview-error">'+vf152Esc(r?.message||'No se pudo cargar el ticket')+'</div>';return;}
   const t=r.data||{};vf152PreviewTicket=t;const m=vf152MonitorStatusMeta(t.status);const d=state.data||{};const br=(d.branches||[]).find(b=>Number(b.id)===Number(t.branchId));const u=(d.users||[]).find(x=>Number(x.id)===Number(t.userId));
   if(title)title.textContent=t.code||code;if(status)status.innerHTML=vf152MonitorStatusBadge(t.status);
-  if(info)info.innerHTML=`<div class="vf152-info-grid"><div><small>Código</small><b>${vf152Esc(t.code||code)}</b></div><div><small>Estado</small><b style="color:${m.color}">${m.icon} ${vf152Esc(m.label)}</b></div><div><small>Banca</small><b>${vf152Esc(br?.name||('Banca '+(t.branchId??'—')))}</b></div><div><small>Usuario</small><b>${vf152Esc(u?.name||u?.username||('Usuario '+(t.userId??'—')))}</b></div><div><small>Fecha sistema UTC−4</small><b>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</b></div><div><small>Jugadas</small><b>${Array.isArray(t.plays)?t.plays.length:0}</b></div><div><small>Total vendido</small><b>RD$ ${Number(t.total||0).toLocaleString('es-DO')}</b></div><div><small>Premio</small><b>RD$ ${Number(t.prize||0).toLocaleString('es-DO')}</b></div><div><small>Pagado</small><b>RD$ ${Number(t.paidAmount||0).toLocaleString('es-DO')}</b></div></div>`;
+  if(info)info.innerHTML=`<div class="vf152-info-grid"><div><small>Código</small><b>${vf152Esc(t.code||code)}</b></div><div><small>Estado</small><b style="color:${m.color}">${m.icon} ${vf152Esc(m.label)}</b></div><div><small>Banca</small><b>${vf152Esc(vf224StableBranchName(br,t.branchId))}</b></div><div><small>Usuario</small><b>${vf152Esc(u?.name||u?.username||('Usuario '+(t.userId??'—')))}</b></div><div><small>Fecha sistema UTC−4</small><b>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</b></div><div><small>Jugadas</small><b>${Array.isArray(t.plays)?t.plays.length:0}</b></div><div><small>Total vendido</small><b>RD$ ${Number(t.total||0).toLocaleString('es-DO')}</b></div><div><small>Premio</small><b>RD$ ${Number(t.prize||0).toLocaleString('es-DO')}</b></div><div><small>Pagado</small><b>RD$ ${Number(t.paidAmount||0).toLocaleString('es-DO')}</b></div></div>`;
   if(thermal)thermal.textContent=String(t.thermal||'Ticket térmico no disponible');
   const st=String(t.status||'').toUpperCase();let btn='<button type="button" class="btn ghost" onclick="vf152CloseTicketPreview()">Cerrar</button><button type="button" class="btn vf152-reprint" onclick="vf152ReprintMonitorTicket()">🖨 Reimprimir</button>';
   if(st!=='ANULADO')btn+='<button type="button" class="btn vf152-cancel" onclick="vf152CancelMonitorTicket()">🚫 Anular</button>';
@@ -2859,7 +2882,7 @@ function vf156TicketPreviewHtml(t,mode='tickets'){
   return `<div class="vf156-overlay" onclick="if(event.target===this)vf156CloseModal('${mode==='prizes'?'vf156PrizePreviewHost':'vf156TicketPreviewHost'}')"><div class="vf156-preview-window" role="dialog" aria-modal="true">
     <header class="vf156-preview-head"><div><span class="vf156-eyebrow">${mode==='prizes'?'CENTRO DE PREMIOS':'CENTRO DE TICKETS'}</span><h2>${title}</h2><p>${vf152Esc(t.code||'')}</p></div><button class="vf156-close" onclick="vf156CloseModal('${mode==='prizes'?'vf156PrizePreviewHost':'vf156TicketPreviewHost'}')">✕</button></header>
     <div class="vf156-preview-status" style="--vf156-status:${status.border};--vf156-status-bg:${status.bg}"><span>${status.icon}</span><div><small>Estado actual</small><b>${vf152Esc(status.label)}</b></div></div>
-    <div class="vf156-preview-layout"><section class="vf156-preview-info"><div><small>Banca</small><b>${vf152Esc(br?.name||('Banca '+(t.branchId??'—')))}</b></div><div><small>Usuario</small><b>${vf152Esc(us?.name||us?.username||('Usuario '+(t.userId??'—')))}</b></div><div><small>Fecha UTC−4</small><b>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</b></div><div><small>Jugadas</small><b>${plays.length}</b></div><div><small>Total vendido</small><b>${vf156Money(t.total)}</b></div><div><small>Premio</small><b>${vf156Money(t.prize)}</b></div><div><small>Pagado</small><b>${vf156Money(t.paidAmount)}</b></div><div><small>Pendiente premio</small><b>${vf156Money(pending)}</b></div></section>
+    <div class="vf156-preview-layout"><section class="vf156-preview-info"><div><small>Banca</small><b>${vf152Esc(vf224StableBranchName(br,t.branchId))}</b></div><div><small>Usuario</small><b>${vf152Esc(us?.name||us?.username||('Usuario '+(t.userId??'—')))}</b></div><div><small>Fecha UTC−4</small><b>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</b></div><div><small>Jugadas</small><b>${plays.length}</b></div><div><small>Total vendido</small><b>${vf156Money(t.total)}</b></div><div><small>Premio</small><b>${vf156Money(t.prize)}</b></div><div><small>Pagado</small><b>${vf156Money(t.paidAmount)}</b></div><div><small>Pendiente premio</small><b>${vf156Money(pending)}</b></div></section>
     <section class="vf156-paper-panel"><div class="vf156-paper-title"><span>VISTA TÉRMICA</span><b>${vf152Esc(t.code||'')}</b></div><pre class="vf156-ticket-paper">${vf152Esc(t.thermal||'Sin contenido térmico')}</pre></section></div>
     <footer class="vf156-preview-actions">${payButton}<button class="btn" onclick="vf156ReprintTicket('${vf152Esc(t.code)}','${mode}')">🖨 Reimprimir</button><button class="btn danger" onclick="vf156CancelTicket('${vf152Esc(t.code)}','${mode}')">🚫 Anular</button>${vf183DeleteTicketButton(t.code,'btn danger')}<button class="btn ghost" onclick="vf156CloseModal('${mode==='prizes'?'vf156PrizePreviewHost':'vf156TicketPreviewHost'}')">Cerrar</button></footer>
   </div></div>`;
