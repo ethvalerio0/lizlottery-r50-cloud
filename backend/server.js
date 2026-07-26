@@ -40,8 +40,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.227';
-const BUILD_ID = 'LIZLOTTERY-R50-H41-POS-SIN-SCRIPT-ERROR-LOGIN-MODERNO-LIGERO';
+const BUILD_VERSION = '1.0.228';
+const BUILD_ID = 'LIZLOTTERY-R50-H42-LOGIN-MODERNO-UNICO-SIN-PARPADEO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2626,15 +2626,15 @@ const POS_H14_SCHEDULE_LOGIN_RUNTIME = `<script id="vf204-schedule-login-runtime
 // H26: los colores del APK se administran desde el modulo Diseno; no se inyectan botones flotantes.
 
 
-const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-runtime" data-vf227-android-safe="1">
+const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-runtime" data-vf228-modern-only="1">
 (function(){
   'use strict';
-  if(window.__vf205ExactLoginRuntime)return;
-  window.__vf205ExactLoginRuntime=true;
+  if(window.__vf228ModernLoginOnlyRuntime)return;
+  window.__vf228ModernLoginOnlyRuntime=true;
 
-  var KEY_REMEMBER='vf227_login_remember';
-  var KEY_USER='vf227_login_username';
-  var KEY_PASS='vf227_login_password';
+  var KEY_REMEMBER='vf228_login_remember';
+  var KEY_USER='vf228_login_username';
+  var KEY_PASS='vf228_login_password';
   var layer=null,userInput=null,passwordInput=null,rememberInput=null,submitButton=null,messageBox=null;
   var currentOriginal=null,busy=false,refreshTimer=0;
 
@@ -2642,6 +2642,7 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   function hasClass(node,name){return !!(node&&(' '+String(node.className||'')+' ').indexOf(' '+name+' ')>=0);}
   function addClass(node,name){if(!node||hasClass(node,name))return;node.className=text(String(node.className||'')+' '+name);}
   function removeClass(node,name){if(!node)return;node.className=text((' '+String(node.className||'')+' ').replace(new RegExp('\\s'+name+'(?=\\s)','g'),' '));}
+  function connected(node){try{return !!(node&&document.documentElement&&document.documentElement.contains(node));}catch(e){return false;}}
   function visible(node){
     if(!node||!node.getBoundingClientRect)return false;
     var style=window.getComputedStyle?window.getComputedStyle(node):node.currentStyle;
@@ -2650,7 +2651,6 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   }
   function dispatchValue(node,value){
     if(!node)return;
-    try{node.focus();}catch(e){}
     try{node.value=value;}catch(e){}
     try{
       var event1=document.createEvent('HTMLEvents');event1.initEvent('input',true,false);node.dispatchEvent(event1);
@@ -2696,15 +2696,42 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   }
   function findOriginal(){
     var passwords=document.querySelectorAll('input[type="password"]');
-    var best=null,i,candidate;
+    var visibleCandidate=null,hiddenCandidate=null,i,candidate;
     for(i=0;i<passwords.length;i++){
       if(hasClass(passwords[i],'vf205-login-input'))continue;
       candidate=candidateFromPassword(passwords[i]);
-      if(!candidate||!visible(candidate.container))continue;
-      if(!best)best=candidate;
-      if(candidate.form)return candidate;
+      if(!candidate)continue;
+      if(visible(candidate.container)&&!visibleCandidate)visibleCandidate=candidate;
+      if(!hiddenCandidate)hiddenCandidate=candidate;
+      if(visibleCandidate&&candidate.form)return candidate;
     }
-    return best;
+    return visibleCandidate||hiddenCandidate;
+  }
+  function originalAttached(original){return !!(original&&connected(original.password)&&connected(original.user));}
+  function originalHiddenByApplication(original){
+    if(!original||!original.hideTarget)return true;
+    var node=original.hideTarget,first=true,style,inline;
+    while(node&&node!==document.documentElement){
+      if(node.hidden===true||String(node.getAttribute&&node.getAttribute('aria-hidden')||'').toLowerCase()==='true')return true;
+      inline=node.style;
+      if(inline&&(inline.display==='none'||inline.visibility==='hidden'||String(inline.opacity)==='0'))return true;
+      if(!first){
+        try{
+          style=window.getComputedStyle?window.getComputedStyle(node):node.currentStyle;
+          if(style&&(style.display==='none'||style.visibility==='hidden'||String(style.opacity)==='0'))return true;
+        }catch(e){}
+      }
+      first=false;node=node.parentNode;
+    }
+    return false;
+  }
+  function posReady(){
+    var selectors=['#playsBox','#detailBox','#lotteriesBox','#numberInput','#amountInput','[data-pos-ready="1"]'];
+    var i,node;
+    for(i=0;i<selectors.length;i++){
+      try{node=document.querySelector(selectors[i]);if(node&&visible(node))return true;}catch(e){}
+    }
+    return false;
   }
   function readSaved(){
     try{
@@ -2715,9 +2742,7 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   function saveCredentials(){
     try{
       if(rememberInput&&rememberInput.checked){
-        localStorage.setItem(KEY_REMEMBER,'1');
-        localStorage.setItem(KEY_USER,text(userInput.value));
-        localStorage.setItem(KEY_PASS,String(passwordInput.value||''));
+        localStorage.setItem(KEY_REMEMBER,'1');localStorage.setItem(KEY_USER,text(userInput.value));localStorage.setItem(KEY_PASS,String(passwordInput.value||''));
       }else{
         localStorage.removeItem(KEY_REMEMBER);localStorage.removeItem(KEY_USER);localStorage.removeItem(KEY_PASS);
       }
@@ -2726,8 +2751,7 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   function setMessage(value,isError){
     if(!messageBox)return;
     var v=text(value);messageBox.innerHTML='';messageBox.appendChild(document.createTextNode(v));
-    messageBox.style.display=v?'block':'none';
-    removeClass(messageBox,'vf205-error');if(isError)addClass(messageBox,'vf205-error');
+    messageBox.style.display=v?'block':'none';removeClass(messageBox,'vf205-error');if(isError)addClass(messageBox,'vf205-error');
   }
   function setBusy(value){
     busy=!!value;
@@ -2758,7 +2782,7 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
     '#vf205-login-layer .vf205-submit:disabled{opacity:.70}'+
     '#vf205-login-layer .vf205-message{display:none;margin-top:10px;padding:9px 10px;border-radius:10px;background:#123b65;color:#c9f4ff;text-align:center;font-size:12px;font-weight:bold}'+
     '#vf205-login-layer .vf205-message.vf205-error{background:#7d193a;color:#ffe7ef}'+
-    '.vf205-original-login-hidden{position:fixed!important;left:-3000px!important;top:0!important;width:2px!important;height:2px!important;overflow:hidden!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important}'+
+    '.vf205-original-login-hidden{position:fixed!important;left:-10000px!important;top:-10000px!important;width:1px!important;height:1px!important;max-width:1px!important;max-height:1px!important;overflow:hidden!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;z-index:-2147483000!important}'+
     '#vf205-login-layer.vf205-keyboard{align-items:flex-start!important;padding-top:10px!important;padding-bottom:4px!important}'+
     '#vf205-login-layer.vf205-keyboard .vf205-brand{margin-bottom:8px}'+
     '#vf205-login-layer.vf205-keyboard .vf205-brand h1{font-size:23px;margin-top:7px}'+
@@ -2778,26 +2802,30 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
     var saved=readSaved();rememberInput.checked=saved.enabled;userInput.value=saved.user;passwordInput.value=saved.password;
     layer.querySelector('#vf205-login-form').onsubmit=submit;
     userInput.onfocus=passwordInput.onfocus=function(){addClass(layer,'vf205-keyboard');};
-    userInput.onblur=passwordInput.onblur=function(){setTimeout(function(){var a=document.activeElement;if(a!==userInput&&a!==passwordInput)removeClass(layer,'vf205-keyboard');},180);};
+    userInput.onblur=passwordInput.onblur=function(){setTimeout(function(){var active=document.activeElement;if(active!==userInput&&active!==passwordInput)removeClass(layer,'vf205-keyboard');},180);};
   }
-  function hideOriginal(){if(currentOriginal&&currentOriginal.hideTarget)addClass(currentOriginal.hideTarget,'vf205-original-login-hidden');}
-  function restoreOriginal(){if(currentOriginal&&currentOriginal.hideTarget)removeClass(currentOriginal.hideTarget,'vf205-original-login-hidden');}
-  function show(original){
-    createLayer();currentOriginal=original;hideOriginal();
-    addClass(layer,'vf205-visible');addClass(document.documentElement,'vf205-login-active');
-    setBusy(false);setMessage('',false);
+  function hideOriginal(){
+    if(!currentOriginal||!currentOriginal.hideTarget)return;
+    addClass(currentOriginal.hideTarget,'vf205-original-login-hidden');
+    try{currentOriginal.hideTarget.setAttribute('data-vf228-original-login-hidden','1');}catch(e){}
   }
-  function hide(){
+  function showModern(){
+    createLayer();hideOriginal();
+    if(!hasClass(layer,'vf205-visible')){
+      addClass(layer,'vf205-visible');addClass(document.documentElement,'vf205-login-active');
+      setBusy(false);setMessage('',false);
+    }
+  }
+  function hideModern(){
     if(!layer)return;
     removeClass(layer,'vf205-visible');removeClass(layer,'vf205-keyboard');removeClass(document.documentElement,'vf205-login-active');
-    restoreOriginal();currentOriginal=null;setBusy(false);setMessage('',false);
+    setBusy(false);setMessage('',false);
   }
   function originalError(original){
     if(!original||!original.container||!original.container.querySelectorAll)return '';
     var nodes=original.container.querySelectorAll('.error,.alert,.message,[role="alert"],.toast,.notification');
     var i,value;
     for(i=0;i<nodes.length;i++){
-      if(!visible(nodes[i]))continue;
       value=text(nodes[i].textContent||'');
       if(value&&value.length<220)return value;
     }
@@ -2808,40 +2836,38 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
     if(busy)return false;
     var username=text(userInput&&userInput.value),password=String(passwordInput&&passwordInput.value||'');
     if(!username||!password){setMessage('Ingrese el usuario y la contraseña.',true);return false;}
-    var original=findOriginal();
-    if(!original){setMessage('El acceso todavía se está preparando. Intente nuevamente.',true);return false;}
-    currentOriginal=original;hideOriginal();saveCredentials();
-    dispatchValue(original.user,username);dispatchValue(original.password,password);
+    if(!originalAttached(currentOriginal))currentOriginal=findOriginal();
+    if(!originalAttached(currentOriginal)){setMessage('El acceso todavía se está preparando. Intente nuevamente.',true);return false;}
+    hideOriginal();saveCredentials();
+    dispatchValue(currentOriginal.user,username);dispatchValue(currentOriginal.password,password);
     setMessage('',false);setBusy(true);
     try{
-      if(original.submit&&typeof original.submit.click==='function')original.submit.click();
-      else if(original.form&&typeof original.form.submit==='function')original.form.submit();
+      if(currentOriginal.submit&&typeof currentOriginal.submit.click==='function')currentOriginal.submit.click();
+      else if(currentOriginal.form&&typeof currentOriginal.form.submit==='function')currentOriginal.form.submit();
     }catch(e){setBusy(false);setMessage('No fue posible enviar el inicio de sesión.',true);return false;}
     setTimeout(function(){
-      var next=findOriginal();
-      if(!next){hide();return;}
-      currentOriginal=next;hideOriginal();setBusy(false);
-      var error=originalError(next);if(error)setMessage(error,true);
-    },1500);
+      if(posReady()||originalHiddenByApplication(currentOriginal)){hideModern();return;}
+      hideOriginal();setBusy(false);
+      var error=originalError(currentOriginal);if(error)setMessage(error,true);
+    },1600);
     return false;
   }
   function refresh(){
     clearTimeout(refreshTimer);
     refreshTimer=setTimeout(function(){
-      var original=findOriginal();
-      if(original){
-        if(!layer||!hasClass(layer,'vf205-visible'))show(original);
-        else{currentOriginal=original;hideOriginal();}
-      }else if(layer&&hasClass(layer,'vf205-visible'))hide();
-    },40);
+      if(posReady()||(originalAttached(currentOriginal)&&originalHiddenByApplication(currentOriginal))){hideModern();return;}
+      if(!originalAttached(currentOriginal))currentOriginal=findOriginal();
+      if(originalAttached(currentOriginal)){hideOriginal();showModern();}
+      else if(layer&&hasClass(layer,'vf205-visible'))hideModern();
+    },70);
   }
   function start(){
-    refresh();setInterval(refresh,500);
+    refresh();setInterval(refresh,700);
     if(window.MutationObserver){
-      try{new MutationObserver(refresh).observe(document.documentElement||document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});}catch(e){}
+      try{new MutationObserver(refresh).observe(document.documentElement||document.body,{childList:true,subtree:true});}catch(e){}
     }
     window.addEventListener('pageshow',refresh,false);
-    window.addEventListener('resize',function(){if(layer&&hasClass(layer,'vf205-visible')){var a=document.activeElement;if(a===userInput||a===passwordInput)addClass(layer,'vf205-keyboard');}},false);
+    window.addEventListener('resize',function(){if(layer&&hasClass(layer,'vf205-visible')){var active=document.activeElement;if(active===userInput||active===passwordInput)addClass(layer,'vf205-keyboard');}},false);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,false);else start();
 })();
@@ -4239,7 +4265,7 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
       }
-      // H41: login web único, ligero y compatible con WebView antiguo. No se inyecta sesión nativa.
+      // H42: login moderno único; el formulario original permanece oculto sin ciclo de restauración.
       if(lizAndroid&&!html.includes('vf224-calendar-back-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_CALENDAR_BACK_H38+'\n'+html.slice(close):html+POS_CALENDAR_BACK_H38;
