@@ -42,8 +42,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.232';
-const BUILD_ID = 'LIZLOTTERY-R50-H45-CUPOS-DISPOSITIVOS-USUARIOS-RECREABLES';
+const BUILD_VERSION = '1.0.233';
+const BUILD_ID = 'LIZLOTTERY-R50-H46-CUPO-MASTER-UTILIZABLE-ACTIVACION-1A1';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -4804,8 +4804,22 @@ function subAdminVendorDeviceQuotaState(db,auth){
   const configuredDeviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
   const legacyVendorLimit=normalizeSubAdminCountLimit(owner.vendorLimit,-1);
   const capacityByRegisteredDevices=registeredDevices.length;
-  const capacityByMaster=configuredDeviceLimit<0?capacityByRegisteredDevices:Math.min(configuredDeviceLimit,capacityByRegisteredDevices);
-  const effectiveLimit=legacyVendorLimit<0?capacityByMaster:Math.min(capacityByMaster,legacyVendorLimit);
+
+  // H46 MASTER_AUTHORIZED_SLOT:
+  // El Master autoriza cuántas cuentas puede crear el subadministrador.
+  // El SUNMI físico se vincula después, durante la activación segura 1 usuario = 1 dispositivo.
+  // La ausencia temporal de un equipo registrado no convierte el cupo autorizado en cero.
+  const masterUnlimited=configuredDeviceLimit<0;
+  const vendorUnlimited=legacyVendorLimit<0;
+  const unlimited=masterUnlimited&&vendorUnlimited;
+  const effectiveLimit=unlimited
+    ?-1
+    :(masterUnlimited
+      ?Math.max(0,legacyVendorLimit)
+      :(vendorUnlimited
+        ?Math.max(0,configuredDeviceLimit)
+        :Math.max(0,Math.min(configuredDeviceLimit,legacyVendorLimit))));
+  const capacityByMaster=effectiveLimit;
   const assignedByVendor=new Map();
   for(const device of registeredDevices){
     const userId=Number(device.userId||0);
@@ -4818,16 +4832,18 @@ function subAdminVendorDeviceQuotaState(db,auth){
   }
   const duplicateUserAssignments=[...assignedByVendor.entries()].filter(([,ids])=>ids.length>1).map(([userId,deviceIds])=>({userId,deviceIds}));
   const used=vendors.length;
-  const remaining=Math.max(0,effectiveLimit-used);
+  const remaining=unlimited?null:Math.max(0,effectiveLimit-used);
   const unassignedDevices=registeredDevices.filter(d=>!Number(d.userId||0)||(db.users||[]).every(u=>Number(u.id)!==Number(d.userId))).length;
   return {
     applicable:true,
     rule:'ONE_DEVICE_ONE_USER',
+    quotaSource:'MASTER_AUTHORIZED_SLOT',
+    activationRule:'PHYSICAL_DEVICE_REQUIRED_AT_ACTIVATION',
     limit:effectiveLimit,
     used,
     remaining,
-    unlimited:false,
-    overLimit:used>effectiveLimit,
+    unlimited,
+    overLimit:unlimited?false:used>effectiveLimit,
     registeredDevices:registeredDevices.length,
     masterDeviceLimit:configuredDeviceLimit,
     authorizedByMaster:configuredDeviceLimit,
@@ -4838,13 +4854,13 @@ function subAdminVendorDeviceQuotaState(db,auth){
     assignedUsers:[...assignedByVendor.keys()].filter(Boolean).length,
     unassignedDevices,
     duplicateUserAssignments,
-    message:remaining>0
-      ?`Puede crear ${remaining} usuario(s) adicional(es).`
-      :(configuredDeviceLimit===0
-        ?'El Administrador Master no ha autorizado dispositivos para este subadministrador.'
-        :(capacityByRegisteredDevices===0
-          ?'El cupo fue autorizado, pero todavía no existe un dispositivo físico registrado en este espacio.'
-          :`No hay cupos disponibles (${used}/${effectiveLimit}). Si eliminó un usuario, actualice la vista; el dispositivo liberado debe quedar disponible.`))
+    message:unlimited
+      ?'El Administrador Master autorizó cupo ilimitado. Cada usuario deberá vincularse a un solo dispositivo durante la activación.'
+      :(remaining>0
+        ?`Puede crear ${remaining} usuario(s) adicional(es). El dispositivo físico se vinculará durante la activación.`
+        :(configuredDeviceLimit===0
+          ?'El Administrador Master no ha autorizado cupos para este subadministrador.'
+          :`No hay cupos autorizados disponibles (${used}/${effectiveLimit}). Si eliminó un usuario, actualice la vista para recuperar el cupo.`))
   };
 }
 function subAdminLimitState(db,auth){
@@ -4866,7 +4882,7 @@ function subAdminLimitState(db,auth){
 function enforceSubAdminUserDeviceQuota(db,auth,res){
   if(!auth||!isSubAdmin(auth)) return true;
   const quota=subAdminVendorDeviceQuotaState(db,auth);
-  if(quota&&quota.used<quota.limit) return true;
+  if(quota&&(quota.unlimited||quota.used<quota.limit)) return true;
   send(res,409,{
     ok:false,
     code:'SUBADMIN_ONE_DEVICE_ONE_USER_LIMIT',

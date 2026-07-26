@@ -12,12 +12,12 @@
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN_UI
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE_UI
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE_UI
-const ADMIN_BUILD_VERSION='1.0.232-h45-cupos-dispositivos-usuarios-recreables';
+const ADMIN_BUILD_VERSION='1.0.233-h46-cupo-master-utilizable-activacion-1a1';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H45-CUPOS-DISPOSITIVOS-USUARIOS-RECREABLES';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H46-CUPO-MASTER-UTILIZABLE-ACTIVACION-1A1';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -1260,23 +1260,27 @@ function subAdminUserDeviceQuota(d=state.data||{}){
 function subAdminCanCreateVendor(d=state.data||{}){
   if(!isSubAdmin())return true;
   const q=subAdminUserDeviceQuota(d);
-  return !!q&&Number(q.remaining||0)>0;
+  return !!q&&(q.unlimited===true||Number(q.remaining||0)>0);
 }
 function subAdminUserDeviceQuotaMessage(d=state.data||{}){
   const q=subAdminUserDeviceQuota(d);
-  if(!q)return 'Primero registre un dispositivo físico para habilitar un usuario.';
-  return `Dispositivos registrados: ${Number(q.registeredDevices||0)} · Usuarios: ${Number(q.used||0)} · Máximo permitido ahora: ${Number(q.limit||0)}. La regla obligatoria es 1 dispositivo = 1 usuario.`;
+  if(!q)return 'El Master debe autorizar al menos un cupo para crear usuarios.';
+  const limitText=q.unlimited?'Ilimitado':Number(q.limit||0);
+  return `Cupo autorizado: ${limitText} · Usuarios creados: ${Number(q.used||0)} · Equipos registrados: ${Number(q.registeredDevices||0)}. El usuario puede crearse primero y el SUNMI se vincula durante la activación 1 a 1.`;
 }
 function subAdminUserDeviceQuotaCardHtml(d=state.data||{}){
   if(!isSubAdmin())return '';
   const q=subAdminUserDeviceQuota(d);
-  const remaining=Number(q?.remaining||0),over=!!q?.overLimit;
+  const unlimited=q?.unlimited===true;
+  const remaining=unlimited?null:Number(q?.remaining||0),over=!!q?.overLimit;
   const masterLimit=Number(q?.masterDeviceLimit??q?.authorizedByMaster??0);
   const registered=Number(q?.registeredDevices||0);
-  const color=over||remaining<=0?'#ef4444':'#22c55e';
+  const available=unlimited||remaining>0;
+  const color=over||!available?'#ef4444':'#22c55e';
   const masterText=masterLimit<0?'Sin límite':String(masterLimit);
-  const msg=q?.message||(remaining>0?'Puede crear un usuario nuevo.':'No hay cupos utilizables todavía.');
-  return `<div class="card" style="border:2px solid ${color};background:${over||remaining<=0?'#2b1116':'#0b2118'}"><h2 style="margin-bottom:6px">📱 Regla 1 dispositivo = 1 usuario</h2><div class="grid"><div><span class="small">Cupo autorizado por Master</span><div class="kpi">${masterText}</div></div><div><span class="small">Equipos físicos registrados</span><div class="kpi">${registered}</div></div><div><span class="small">Usuarios creados</span><div class="kpi">${Number(q?.used||0)}</div></div><div><span class="small">Cupos utilizables</span><div class="kpi">${remaining}</div></div></div><p class="small" style="margin:8px 0;color:${over||remaining<=0?'#fecaca':'#bbf7d0'}">${vf152Esc(msg)}</p><button type="button" class="btn smallbtn ghost" onclick="refresh()">Actualizar cupos</button>${masterLimit>registered&&remaining<=0?'<p class="small" style="color:#fde68a;margin-top:8px">El Master aumentó el límite, pero cada usuario todavía requiere un SUNMI físico registrado. Abra la APK nueva para registrar el equipo.</p>':''}</div>`;
+  const remainingText=unlimited?'∞':String(remaining);
+  const msg=q?.message||(available?'Puede crear un usuario nuevo.':'No hay cupos autorizados disponibles.');
+  return `<div class="card" style="border:2px solid ${color};background:${over||!available?'#2b1116':'#0b2118'}"><h2 style="margin-bottom:6px">📱 Regla 1 dispositivo = 1 usuario</h2><div class="grid"><div><span class="small">Cupo autorizado por Master</span><div class="kpi">${masterText}</div></div><div><span class="small">Equipos físicos registrados</span><div class="kpi">${registered}</div></div><div><span class="small">Usuarios creados</span><div class="kpi">${Number(q?.used||0)}</div></div><div><span class="small">Cupos utilizables</span><div class="kpi">${remainingText}</div></div></div><p class="small" style="margin:8px 0;color:${over||!available?'#fecaca':'#bbf7d0'}">${vf152Esc(msg)}</p><button type="button" class="btn smallbtn ghost" onclick="refresh()">Actualizar cupos</button><p class="small" style="color:#bfdbfe;margin-top:8px">El cupo del Master permite crear el usuario. El dispositivo físico se vincula después, cuando la APK solicita y recibe la activación.</p></div>`;
 }
 function toggleAllGrants(prefix,on){document.querySelectorAll('.'+prefix+'GrantChk').forEach(el=>{el.checked=!!on})}
 function toggleNewUserGrantsBox(){const roleEl=document.getElementById('newUserRole'); const box=document.getElementById('newUserGrantsBox'); if(!box||!roleEl)return; box.style.display=Number(roleEl.value)===3?'block':'none'}
@@ -1655,9 +1659,9 @@ if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>$
     ${isSuperAdmin()?`<div id="newUserGrantsBox" style="display:none;grid-column:1/-1">${adminGrantsFormHtml('newUser',[])}${subAdminDeviceLimitFormHtml('newUser',{deviceLimit:-1},false)}${subAdminThemeFormHtml('newUser',{adminTheme:'violeta'},false)}</div>`:''}
   </div>
   <br>
-  <button type="button" id="createUserBtn" class="btn" onclick="createUser()" ${isSubAdmin()&&!subAdminCanCreateVendor(d)?'disabled title="No hay cupo utilizable. Revise el cupo Master y los equipos físicos registrados"':''}>${isSubAdmin()&&!subAdminCanCreateVendor(d)?'Sin cupo utilizable':'Crear usuario'}</button>
+  <button type="button" id="createUserBtn" class="btn" onclick="createUser()" ${isSubAdmin()&&!subAdminCanCreateVendor(d)?'disabled title="No hay cupo utilizable. Revise el cupo Master y los equipos físicos registrados"':''}>${isSubAdmin()&&!subAdminCanCreateVendor(d)?'Sin cupo autorizado':'Crear usuario'}</button>
   <p id="newUserPasswordHint" class="small" style="color:#86efac"><b>PIN vendedor:</b> solamente números, mínimo 4 dígitos y sin límite de 10. Para administradores se conserva la contraseña fuerte.<br><b>Seguridad V144:</b> ninguna cuenta se crea automáticamente. Cada alta exige confirmación manual y una autorización de un solo uso del servidor.</p>
-  <p class="small">Escriba el nombre de la banca arriba del usuario. Si la banca no existe, se crea automáticamente al guardar. Para subadministradores, el Master debe autorizar el cupo y debe existir un dispositivo físico registrado. Al eliminar un usuario, su mismo dispositivo queda libre para recrearlo.${isSuperAdmin()?' Para Sub Administrador marque los servicios del panel que podrá usar.':''} Para activar equipos Sunmi use <b>★ Activar equipos</b>.</p>
+  <p class="small">Escriba el nombre de la banca arriba del usuario. Si la banca no existe, se crea automáticamente al guardar. Para subadministradores, el cupo autorizado por el Master permite crear primero el usuario. El dispositivo físico se vincula después durante la activación. Al eliminar un usuario, el cupo queda libre y el mismo nombre puede recrearse.${isSuperAdmin()?' Para Sub Administrador marque los servicios del panel que podrá usar.':''} Para activar equipos Sunmi use <b>★ Activar equipos</b>.</p>
 </div>
 <div class="card vf-sadmin-users-card"><h2>Usuarios registrados</h2><p class="small vf-sadmin-users-help">Vista móvil simplificada: cada usuario aparece como una tarjeta completa, sin desplazamiento lateral.</p><div class="vf-sadmin-users-list"><table class="table vf-sadmin-users-table"><tr><th>Bancas</th><th>Usuario</th><th>Estado</th><th>${isSuperAdmin()?'Permisos / Servicios':'Permisos granulares'}</th><th>Acceso / Sesión</th><th>Acciones</th></tr>${d.users.map(u=>{const branchIds=(u.branchIds&&u.branchIds.length?u.branchIds:[u.branchId]).map(Number);const mainBranchId=branchIds[0]||u.branchId||1;const mainBranch=(d.branches.find(b=>Number(b.id)===Number(mainBranchId))||{});const branchDisplay=mainBranch.name||('Banca '+mainBranchId);const sessions=(d.sessions||[]).filter(s=>Number(s.userId)===Number(u.id));const dev=(d.devices||[]).find(x=>Number(x.id)===Number(u.lastDeviceId)||x.code===u.lastDeviceCode);return `<tr${userRowHighlight(u)}><td><label class="small">Nombre banca</label><input id="userBranchName_${u.id}" class="inp" value="${branchNameEsc(branchDisplay)}" placeholder="Nombre manual de la banca" data-branch-id="${mainBranchId}"><button type="button" class="btn smallbtn" style="margin-top:4px" onclick="saveUserBranchName(${u.id})">Guardar banca</button></td><td><b>${u.name}</b><br><span class="small">${u.username}</span><br><span class="small">Rol: ${(d.roles.find(r=>Number(r.id)===Number(u.roleId))||{}).name||u.roleId}</span>${managedByLabel(u,d)}</td><td>${u.active&&!u.blocked?'Activo':'Sin acceso'}<br><span class="small">${u.blocked?'Bloqueado':'No bloqueado'}</span></td><td class="permGroups">${userPermColumnHtml(u,d)}</td><td><span class="small">Último acceso:<br><b>${u.lastLoginAt||'Sin acceso'}</b></span><br><span class="small">Dispositivo:<br><b>${u.lastDeviceCode||dev?.code||'—'}</b></span><br><button class="btn smallbtn" onclick="showUserSessions(${u.id})">Historial sesiones</button><div id="sessions_${u.id}" class="small"></div></td><td>${userActionButtons(u)}</td></tr>`}).join('')}</table></div></div>`);
 if(state.tab==='lotuser'){
