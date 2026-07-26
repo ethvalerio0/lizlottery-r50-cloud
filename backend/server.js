@@ -25,6 +25,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
+// LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
 const fs = require('fs');
@@ -39,8 +40,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.224';
-const BUILD_ID = 'LIZLOTTERY-R50-H38-LOGIN-UNICO-CALENDARIO-RETROCESO-MONITOREO-ESTABLE';
+const BUILD_VERSION = '1.0.226';
+const BUILD_ID = 'LIZLOTTERY-R50-H40-APK-LIMPIA-LOGIN-WEB-UNICO-SIN-BUCLE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3344,30 +3345,31 @@ const POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36=String.raw`<script id="vf
 })();
 </script>`;
 
-// H38: sesión nativa instalada ANTES de que cargue cualquier script del POS.
-// El token viaja por el puente Android y, como respaldo, por el fragmento URL
-// (el fragmento nunca se envía al servidor). El login web no llega a inicializarse.
-const POS_APK_NATIVE_SESSION_HEAD_H38=String.raw`<style id="vf224-native-session-css">
-html.vf224-native-session #authScreen,
-html.vf224-native-session #loginBox,
-html.vf224-native-session #vf205-login-layer,
-html.vf224-native-session #vf204-login-layer,
-html.vf224-native-session #vf203-login-layer,
-html.vf224-native-session .vf-apk-web-login-hidden{
+// H39 histórico (no utilizado por H40): sesión nativa anterior.
+// Cada llamada protegida transporta token, código de dispositivo y hardware.
+const POS_APK_NATIVE_SESSION_HEAD_H39=String.raw`<style id="vf225-native-session-css">
+html.vf225-native-session #authScreen,
+html.vf225-native-session #loginBox,
+html.vf225-native-session #vf205-login-layer,
+html.vf225-native-session #vf204-login-layer,
+html.vf225-native-session #vf203-login-layer,
+html.vf225-native-session .vf-apk-web-login-hidden{
   display:none!important;
   visibility:hidden!important;
   opacity:0!important;
   pointer-events:none!important;
 }
 </style>
-<script id="vf224-native-session-head">
+<script id="vf225-native-session-head">
 (function(){
   'use strict';
-  if(window.__vf224NativeSessionHead)return;
-  window.__vf224NativeSessionHead=true;
+  if(window.__vf225NativeSessionHead)return;
+  window.__vf225NativeSessionHead=true;
   var TOKEN_KEYS=['vf_pos_token','vf_token'];
   var nativeToken='';
+  var nativeDevice={};
   var rejectionSent=false;
+  var confirmBusy=false;
   function clean(v){return String(v||'').trim()}
   function bridgeToken(){
     try{
@@ -3376,6 +3378,20 @@ html.vf224-native-session .vf-apk-web-login-hidden{
       }
     }catch(e){}
     return '';
+  }
+  function bridgeDeviceInfo(){
+    try{
+      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.getDeviceInfo==='function'){
+        var parsed=JSON.parse(String(window.ValerioFixAndroid.getDeviceInfo()||'{}'));
+        return parsed&&typeof parsed==='object'?parsed:{};
+      }
+    }catch(e){}
+    return {};
+  }
+  function refreshDevice(){
+    var next=bridgeDeviceInfo();
+    if(next&&typeof next==='object')nativeDevice=next;
+    return nativeDevice;
   }
   function hashToken(){
     try{
@@ -3395,7 +3411,7 @@ html.vf224-native-session .vf-apk-web-login-hidden{
     }catch(e){}
   }
   function hideWebLogin(){
-    try{document.documentElement.classList.add('vf224-native-session')}catch(e){}
+    try{document.documentElement.classList.add('vf225-native-session')}catch(e){}
     var selectors=['#authScreen','#loginBox','#vf205-login-layer','#vf204-login-layer','#vf203-login-layer','.login','.login-card'];
     selectors.forEach(function(sel){
       try{
@@ -3414,23 +3430,21 @@ html.vf224-native-session .vf-apk-web-login-hidden{
   function seed(value){
     var t=clean(value);if(!t)return '';
     nativeToken=t;window.__vfNativeToken=t;window.__vfNativeSessionToken=t;
-    try{
-      TOKEN_KEYS.forEach(function(k){localStorage.setItem(k,t);sessionStorage.setItem(k,t)});
-    }catch(e){}
+    try{TOKEN_KEYS.forEach(function(k){localStorage.setItem(k,t);sessionStorage.setItem(k,t)})}catch(e){}
     try{window.token=t}catch(e){}
     try{if(typeof token!=='undefined')token=t}catch(e){}
     hideWebLogin();
     return t;
   }
+  nativeDevice=bridgeDeviceInfo();
   nativeToken=seed(bridgeToken()||hashToken()||storedToken());
   removeTokenHash();
   if(!nativeToken)return;
 
-  // Evita que inicializaciones web antiguas borren la sesión nativa antes de boot().
   try{
     var oldRemove=Storage.prototype.removeItem;
     Storage.prototype.removeItem=function(key){
-      if(!window.__vfH38AllowTokenClear&&nativeToken&&TOKEN_KEYS.indexOf(String(key))>=0){
+      if(!window.__vfH39AllowTokenClear&&nativeToken&&TOKEN_KEYS.indexOf(String(key))>=0){
         try{this.setItem(String(key),nativeToken)}catch(e){}
         return;
       }
@@ -3438,7 +3452,21 @@ html.vf224-native-session .vf-apk-web-login-hidden{
     };
   }catch(e){}
 
-  function authHeaders(input,init){
+  function addNativeHeaders(headers){
+    refreshDevice();
+    headers=headers instanceof Headers?headers:new Headers(headers||{});
+    if(!headers.has('Authorization'))headers.set('Authorization','Bearer '+nativeToken);
+    var deviceCode=clean(nativeDevice.deviceCode||nativeDevice.code);
+    var hardwareId=clean(nativeDevice.hardwareId||nativeDevice.androidId);
+    var apkVersion=clean(nativeDevice.apkVersion);
+    if(deviceCode&&!headers.has('X-Device-Code'))headers.set('X-Device-Code',deviceCode);
+    if(hardwareId&&!headers.has('X-Hardware-Id'))headers.set('X-Hardware-Id',hardwareId);
+    if(apkVersion&&!headers.has('X-Apk-Version'))headers.set('X-Apk-Version',apkVersion);
+    if(!headers.has('X-Clock-Source'))headers.set('X-Clock-Source','SERVER_ONLY');
+    if(!headers.has('X-Client-Type'))headers.set('X-Client-Type','apk-webview');
+    return headers;
+  }
+  function authOptions(input,init){
     init=init||{};
     var url='';
     try{url=typeof input==='string'?input:(input&&input.url)||''}catch(e){}
@@ -3446,14 +3474,12 @@ html.vf224-native-session .vf-apk-web-login-hidden{
       var parsed=new URL(url,location.href);
       if(parsed.origin!==location.origin||parsed.pathname.indexOf('/api/')!==0)return init;
     }catch(e){return init}
-    var headers=new Headers(init.headers||(input&&input.headers)||{});
-    if(!headers.has('Authorization'))headers.set('Authorization','Bearer '+nativeToken);
-    init.headers=headers;
+    init.headers=addNativeHeaders(init.headers||(input&&input.headers)||{});
     return init;
   }
   function rejectSession(){
     if(rejectionSent)return;rejectionSent=true;nativeToken='';
-    window.__vfH38SessionRejected=true;window.__vfH38AllowTokenClear=true;
+    window.__vfH39SessionRejected=true;window.__vfH39AllowTokenClear=true;
     try{TOKEN_KEYS.forEach(function(k){localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
     try{
       if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.nativeSessionRejected==='function'){
@@ -3463,12 +3489,22 @@ html.vf224-native-session .vf-apk-web-login-hidden{
       }
     }catch(e){}
   }
-  if(window.fetch){
-    var oldFetch=window.fetch;
+  function confirmSession(){
+    if(confirmBusy||rejectionSent||!nativeToken||!window.fetch)return;
+    confirmBusy=true;
+    var options=authOptions('/api/auth/me',{method:'GET',cache:'no-store'});
+    originalFetch.call(window,'/api/auth/me?native_confirm='+Date.now(),options).then(function(response){
+      if(response&&response.status===200)return null;
+      if(response&&(response.status===401||response.status===403))rejectSession();
+      return null;
+    }).catch(function(){}).then(function(){confirmBusy=false},function(){confirmBusy=false});
+  }
+  var originalFetch=window.fetch?window.fetch.bind(window):null;
+  if(originalFetch){
     window.fetch=function(input,init){
-      init=authHeaders(input,init);
-      return oldFetch.call(this,input,init).then(function(response){
-        if(response&&response.status===401)rejectSession();
+      init=authOptions(input,init);
+      return originalFetch(input,init).then(function(response){
+        if(response&&(response.status===401||response.status===403))confirmSession();
         return response;
       });
     };
@@ -3476,24 +3512,47 @@ html.vf224-native-session .vf-apk-web-login-hidden{
   try{
     var oldOpen=XMLHttpRequest.prototype.open;
     var oldSend=XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open=function(method,url){this.__vf224Url=url;return oldOpen.apply(this,arguments)};
+    XMLHttpRequest.prototype.open=function(method,url){this.__vf225Url=url;return oldOpen.apply(this,arguments)};
     XMLHttpRequest.prototype.send=function(body){
       try{
-        var parsed=new URL(this.__vf224Url||'',location.href);
+        var parsed=new URL(this.__vf225Url||'',location.href);
         if(parsed.origin===location.origin&&parsed.pathname.indexOf('/api/')===0){
-          this.setRequestHeader('Authorization','Bearer '+nativeToken);
+          var headers=addNativeHeaders({});
+          headers.forEach(function(value,key){try{this.setRequestHeader(key,value)}catch(e){}},this);
         }
       }catch(e){}
-      this.addEventListener('load',function(){if(this.status===401)rejectSession()});
+      this.addEventListener('load',function(){if(this.status===401||this.status===403)confirmSession()});
       return oldSend.call(this,body);
     };
   }catch(e){}
+  try{
+    if(window.WebSocket){
+      var NativeWebSocket=window.WebSocket;
+      var WrappedWebSocket=function(url,protocols){
+        var next=String(url||'');
+        try{
+          var parsed=new URL(next,location.href);
+          if((parsed.protocol==='ws:'||parsed.protocol==='wss:')&&parsed.host===location.host&&parsed.pathname==='/ws'){
+            refreshDevice();
+            if(!parsed.searchParams.get('token'))parsed.searchParams.set('token',nativeToken);
+            var code=clean(nativeDevice.deviceCode||nativeDevice.code);
+            if(code&&!parsed.searchParams.get('deviceCode'))parsed.searchParams.set('deviceCode',code);
+            if(!parsed.searchParams.get('client'))parsed.searchParams.set('client','pos');
+            next=parsed.toString();
+          }
+        }catch(e){}
+        return protocols===undefined?new NativeWebSocket(next):new NativeWebSocket(next,protocols);
+      };
+      WrappedWebSocket.prototype=NativeWebSocket.prototype;
+      try{Object.setPrototypeOf(WrappedWebSocket,NativeWebSocket)}catch(e){}
+      window.WebSocket=WrappedWebSocket;
+    }
+  }catch(e){}
   function maintain(){
-    if(rejectionSent||window.__vfH38SessionRejected)return;
-    seed(bridgeToken()||nativeToken);
-    hideWebLogin();
+    if(rejectionSent||window.__vfH39SessionRejected)return;
+    refreshDevice();seed(bridgeToken()||nativeToken);hideWebLogin();
   }
-  window.LizLotteryNativeSessionH38={token:function(){return nativeToken},seed:seed,hide:hideWebLogin,reject:rejectSession};
+  window.LizLotteryNativeSessionH39={token:function(){return nativeToken},device:function(){return nativeDevice},seed:seed,hide:hideWebLogin,reject:rejectSession,confirm:confirmSession};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',maintain,{once:true});else maintain();
   if(typeof MutationObserver==='function'){
     new MutationObserver(maintain).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
@@ -3974,19 +4033,12 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H14_SCHEDULE_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H14_SCHEDULE_LOGIN_RUNTIME;
       }
-      if(lizAndroid&&!html.includes('vf224-native-session-head')){
-        const lower=html.toLowerCase();
-        const headOpen=lower.indexOf('<head');
-        const headEnd=headOpen>=0?lower.indexOf('>',headOpen):-1;
-        html=headEnd>=0
-          ?html.slice(0,headEnd+1)+'\n'+POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+html.slice(headEnd+1)
-          :POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+html;
-      }
+      // H40: la APK usa el login web único. No se inyecta sesión nativa.
       if(lizAndroid&&!html.includes('vf224-calendar-back-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_CALENDAR_BACK_H38+'\n'+html.slice(close):html+POS_CALENDAR_BACK_H38;
       }
-      if(!lizAndroid&&!html.includes('vf205-exact-login-runtime')){
+      if(!html.includes('vf205-exact-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
       }
@@ -4008,8 +4060,7 @@ function serveFile(req, res, file){
             .replace(/<style\s+id=["']vf224-native-session-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
             .replace(/<script\s+id=["']vf224-calendar-back-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeCss='<style id="vf215-apk-fallback-css">#vf205-login-layer,#vf204-login-layer,#vf203-login-layer{display:none!important}</style>';
-          const safeRuntime=POS_APK_NATIVE_SESSION_HEAD_H38+'\n'+safeCss+'\n'+POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_CALENDAR_BACK_H38;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -6431,9 +6482,14 @@ function authBlockForRequest(db,auth,req,options={}){
 function rejectBlockedAuth(req,res,db,auth,options={}){
   const block=authBlockForRequest(db,auth,req,options);
   if(!block) return false;
-  revokeSessions(db,{sessionId:auth.session.id});
-  writeDb(db,{bumpRevision:false});
-  send(res,403,{ok:false,forceLogout:true,...block});
+  // H39: una solicitud sin encabezados de identidad se bloquea, pero no destruye
+  // una sesión válida. El siguiente intento del WebView puede reenviar la identidad.
+  const identityHeaderMissing=['DEVICE_IDENTITY_REQUIRED','DEVICE_HARDWARE_IDENTITY_REQUIRED'].includes(String(block.code||''));
+  if(!identityHeaderMissing){
+    revokeSessions(db,{sessionId:auth.session.id});
+    writeDb(db,{bumpRevision:false});
+  }
+  send(res,403,{ok:false,forceLogout:!identityHeaderMissing,retryIdentity:identityHeaderMissing,...block});
   return true;
 }
 function devicesLiveStatus(db,{purge=false}={}){
@@ -7310,7 +7366,7 @@ const coreRequestHandler=async(req,res)=>{
     const session=createSession(db,user,req,{deviceCode:device?.code||'',hardwareId:device?normalizeHardwareId(device.androidId||device.imei||hardwareFromRequest(req,body)):hardwareFromRequest(req,body),clientType});
     user.lastLoginAt=now();
     audit(db,'LOGIN',`Inicio de sesión seguro ${user.username}${device?' desde '+device.code:''}`,user.username); writeDb(db);
-    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
+    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
@@ -7460,7 +7516,7 @@ const coreRequestHandler=async(req,res)=>{
     // contra el hardware vinculado, y cualquier hardware presentado que no coincida se rechaza.
     const block=sessionBlockReason(db,auth,deviceCode,req.headers['x-hardware-id']||'',{requirePresentedHardware:false});
     if(block) return send(res,403,{ok:false,forceLogout:true,...block});
-    return send(res,200,{ok:true,user:safeUser(auth.user),role:auth.role,session:auth.session});
+    return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,user:safeUser(auth.user),role:auth.role,session:auth.session});
   }
   if(url.pathname==='/api/auth/logout' && req.method==='POST'){
     const auth=getAuth(req,db); if(auth){ db.sessions=db.sessions.filter(s=>Number(s.id)!==Number(auth.session.id)); audit(db,'LOGOUT',auth.user.username,auth.user.username); writeDb(db); } return send(res,200,{ok:true});
