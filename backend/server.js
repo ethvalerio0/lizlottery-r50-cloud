@@ -25,6 +25,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
+// LIZLOTTERY_R50_H48_ACTIVACION_SIMPLE_ROL_AUTOMATICO
 // LIZLOTTERY_R50_H45_CUPOS_DISPOSITIVOS_USUARIOS_RECREABLES
 // LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
@@ -42,8 +43,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.234';
-const BUILD_ID = 'LIZLOTTERY-R50-H47-SUBADMIN-CREA-DISPOSITIVO-APRUEBA-Y-ASIGNA-USUARIO';
+const BUILD_VERSION = '1.0.235';
+const BUILD_ID = 'LIZLOTTERY-R50-H48-ACTIVACION-SIMPLE-ROL-AUTOMATICO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -5192,7 +5193,7 @@ function h43ActivationPublic(db,d){
   const requested=(db.users||[]).find(u=>Number(u.id)===Number(d.requestedUserId));
   const owner=(db.users||[]).find(u=>Number(u.id)===Number(d.activationOwnerUserId||d.managedByUserId));
   const branch=(db.branches||[]).find(b=>Number(b.id)===Number(d.branchId));
-  return {...d,activationStatus:h43ActivationStatus(d),activationCode:h47ActivationCodePublic(d),activationFlow:'SUBADMIN_CODE_ASSIGNMENT',requestedUser:requested?safeUser(requested):null,owner:owner?safeUser(owner):null,branchName:vf224StableBranchName(branch,d.branchId)};
+  return {...d,activationStatus:h43ActivationStatus(d),activationCode:h47ActivationCodePublic(d),activationFlow:'ROLE_AUTO_CODE_ASSIGNMENT',requestedUser:requested?safeUser(requested):null,owner:owner?safeUser(owner):null,branchName:vf224StableBranchName(branch,d.branchId)};
 }
 function h43RecordActivation(db,d,user,req,body={},source='APK'){
   const owner=h43ActivationOwner(db,user);
@@ -5211,17 +5212,24 @@ function h43ActivationCredentials(db,body={}){
   return {provided:true,user};
 }
 
+// LIZLOTTERY_H48_ACTIVATION_SIMPLE_ROLE_AUTO
 // LIZLOTTERY_H47_SUBADMIN_DEVICE_CODE_ASSIGNMENT
 function h47NormalizeActivationCode(value){
   return String(value||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,40);
 }
 function h47GenerateActivationCode(db,ownerId){
-  const owner=String(Number(ownerId||0)).padStart(3,'0');
   let code='';
   do{
-    code=`SA-${owner}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const raw=crypto.randomBytes(4).toString('hex').toUpperCase();
+    code=`VF-${raw.slice(0,4)}-${raw.slice(4,8)}`;
   }while((db.devices||[]).some(d=>h47NormalizeActivationCode(d.activationCode)===code));
   return code;
+}
+function h48ActivationOwner(db,device){
+  const owner=(db.users||[]).find(u=>Number(u.id)===h47ActivationOwnerId(device));
+  if(!owner||owner.active===false||owner.blocked)return null;
+  if(isSuperAdminRole(db,owner.roleId)||isSubAdminRole(db,owner.roleId))return owner;
+  return null;
 }
 function h47FindDeviceByActivationCode(db,value){
   const code=h47NormalizeActivationCode(value);
@@ -6643,8 +6651,6 @@ function deviceStatusPayload(db, device, hardwareId){
     needsActivation,
     pendingApproval:!!device && device.authorized!==true,
     activationStatus:device?h43ActivationStatus(device):'PENDING_ACTIVATION',
-    activationOwnerUserId:device?.activationOwnerUserId||device?.managedByUserId||null,
-    requestedUserId:device?.requestedUserId||null,
     pendingAssignment:authorized && !device.userId,
     readyForLogin,
     enrollmentCode:device?ensureDeviceEnrollmentCode(device):enrollmentCodeFromHw(hardwareId),
@@ -7822,7 +7828,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_SELECTIVE_PRUNE_USER_DELETE_RELEASE'},h47:{activationFlow:'SUBADMIN_CREATES_DEVICE_CODE',apkSends:'ACTIVATION_CODE_AND_HARDWARE',subAdminApprovesAndAssignsUser:true,passwordNeverSentDuringEnrollment:true},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_SELECTIVE_PRUNE_USER_DELETE_RELEASE'},h47:{activationFlow:'SUBADMIN_CREATES_DEVICE_CODE',apkSends:'ACTIVATION_CODE_AND_HARDWARE',subAdminApprovesAndAssignsUser:true,passwordNeverSentDuringEnrollment:true},h48:{activationUi:'COMPACT_SINGLE_CODE',ownerDetection:'MASTER_OR_SUBADMIN_AUTOMATIC',ownerHiddenFromApk:true,genericActivationCode:true,shortMessages:true},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7982,11 +7988,11 @@ const coreRequestHandler=async(req,res)=>{
     let device=byHardware||byInstallation||byActivationCode;
 
     if(byHardware&&byActivationCode&&Number(byHardware.id)!==Number(byActivationCode.id)){
-      return send(res,409,{ok:false,code:'HARDWARE_ALREADY_REGISTERED',message:`Este SUNMI ya está registrado como ${byHardware.code}. El subadministrador debe revisar ese dispositivo.`});
+      return send(res,409,{ok:false,code:'HARDWARE_ALREADY_REGISTERED',message:`Este equipo ya está registrado. Revise su estado desde el panel.`});
     }
     if(!device){
-      if(!activationCode)return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación creado por el subadministrador.'});
-      return send(res,404,{ok:false,code:'ACTIVATION_CODE_NOT_FOUND',message:'El código de activación no existe o fue eliminado. Solicite uno nuevo al subadministrador.'});
+      if(!activationCode)return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación.'});
+      return send(res,404,{ok:false,code:'ACTIVATION_CODE_NOT_FOUND',message:'El código no es válido o ya no está disponible.'});
     }
     if(device.blocked)return send(res,403,{ok:false,code:'DEVICE_BLOCKED',message:'Este dispositivo está bloqueado.'});
 
@@ -7995,7 +8001,7 @@ const coreRequestHandler=async(req,res)=>{
       return send(res,403,{ok:false,code:'ACTIVATION_CODE_MISMATCH',message:'El código introducido no corresponde a este dispositivo.'});
     }
     if(!isDeviceActivated(db,device)&&!activationCode&&storedCode&&normalizeHardwareId(device.androidId)!==hardwareId){
-      return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación creado por el subadministrador.'});
+      return send(res,400,{ok:false,code:'ACTIVATION_CODE_REQUIRED',message:'Introduzca el código de activación.'});
     }
 
     const enrollmentGate=validateDeviceProofWithCompatibility(db,req,body,'ENROLL',device,{allowBind:!isDeviceActivated(db,device),allowUnknownEnrollment:false});
@@ -8013,14 +8019,14 @@ const coreRequestHandler=async(req,res)=>{
       return send(res,200,deviceCompatEnvelope(activeStatus));
     }
 
-    const owner=(db.users||[]).find(u=>Number(u.id)===h47ActivationOwnerId(device));
-    if(!owner||!isSubAdminRole(db,owner.roleId)||owner.active===false||owner.blocked){
-      return send(res,409,{ok:false,code:'ACTIVATION_OWNER_INVALID',message:'El subadministrador propietario no está disponible. El Master debe revisar el dispositivo.'});
+    const owner=h48ActivationOwner(db,device);
+    if(!owner){
+      return send(res,409,{ok:false,code:'ACTIVATION_OWNER_INVALID',message:'No se pudo identificar al responsable de esta activación. Revise el registro desde el panel.'});
     }
 
     const previousHardware=normalizeHardwareId(device.androidId||device.imei||'');
     if(previousHardware&&previousHardware!==hardwareId){
-      return send(res,409,{ok:false,code:'ACTIVATION_CODE_IN_USE',message:'Este código ya fue utilizado por otro dispositivo. El subadministrador debe crear uno nuevo o resetear el registro.'});
+      return send(res,409,{ok:false,code:'ACTIVATION_CODE_IN_USE',message:'Este código ya fue utilizado. Genere uno nuevo desde el panel.'});
     }
 
     device.androidId=hardwareId;
@@ -8038,7 +8044,7 @@ const coreRequestHandler=async(req,res)=>{
     device.activationStatus='PENDING_ACTIVATION';
     device.activationRequestedAt=now();
     device.authorizationRequestedAt=device.authorizationRequestedAt||device.activationRequestedAt;
-    device.activationRequestedFrom='H47_ACTIVATION_CODE';
+    device.activationRequestedFrom='H48_ROLE_AUTO_CODE';
     device.activationRequestedIp=requestIp(req);
     device.activationRequestedApkVersion=String(body.apkVersion||req.headers['x-apk-version']||'').slice(0,60);
     device.activationReviewedAt=null;
@@ -8050,7 +8056,7 @@ const coreRequestHandler=async(req,res)=>{
     dedupePendingDevicesByHardware(db,hardwareId,device.id,enrollmentProof.publicKey);
     audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · código ${storedCode} · propietario ${owner.username}`,'APK',{deviceCode:device.code,deviceId:device.id,managedByUserId:owner.id});
     writeDb(db);
-    wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,activationCode:storedCode,workspaceOwnerId:owner.id,managedByUserId:owner.id,activationStatus:'PENDING_ACTIVATION',hardwareId,model:device.model||'',message:'SUNMI pendiente de aprobación y asignación de usuario'});
+    wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,activationCode:storedCode,workspaceOwnerId:owner.id,managedByUserId:owner.id,activationStatus:'PENDING_ACTIVATION',hardwareId,model:device.model||'',message:'Equipo pendiente de aprobación'});
     const status=deviceStatusPayload(db,device,hardwareId);
     status.apkPolicy=apkPolicy;
     status.activationCode=storedCode;
@@ -8058,7 +8064,7 @@ const coreRequestHandler=async(req,res)=>{
     status.created=false;
     status.pendingApproval=true;
     status.readyForLogin=false;
-    status.message='Solicitud enviada. El subadministrador debe validar el SUNMI y asignarle uno de sus usuarios.';
+    status.message='Solicitud enviada. Espere la aprobación.';
     return send(res,200,deviceCompatEnvelope(status));
   }
   if(url.pathname==='/api/auth/device-status' && req.method==='GET'){
@@ -8567,8 +8573,9 @@ const coreRequestHandler=async(req,res)=>{
     const branchId=assertBranchScope(auth,db,requestedBranch,res)?requestedBranch:null;
     if(!branchId)return;
 
-    if(isSubAdmin(auth)&&!hasHw){
-      const activationCode=h47GenerateActivationCode(db,auth.user.id);
+    if((isSubAdmin(auth)||isSuperAdmin(auth))&&!hasHw){
+      const ownerId=Number(auth.user.id);
+      const activationCode=h47GenerateActivationCode(db,ownerId);
       const item={
         id:uid(),
         name:String(b.name||'SUNMI pendiente').trim().slice(0,100)||'SUNMI pendiente',
@@ -8576,8 +8583,8 @@ const coreRequestHandler=async(req,res)=>{
         branchId,
         userId:null,
         requestedUserId:null,
-        managedByUserId:Number(auth.user.id),
-        activationOwnerUserId:Number(auth.user.id),
+        managedByUserId:isSubAdmin(auth)?ownerId:null,
+        activationOwnerUserId:ownerId,
         activationCode,
         activationStatus:'WAITING_DEVICE',
         type:String(b.type||'ANDROID').toUpperCase(),
@@ -8596,16 +8603,16 @@ const coreRequestHandler=async(req,res)=>{
         activationRequestedAt:null,
         modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,
         createdAt:now(),
-        createdByUserId:Number(auth.user.id)
+        createdByUserId:ownerId
       };
       if(!enforceSubAdminDeviceLimit(db,auth,res,item))return;
       db.devices.push(item);
-      auditAuth(db,'DEVICE_SLOT_CREATE',`${item.code} · ${activationCode}`,auth,{deviceId:item.id,deviceCode:item.code,managedByUserId:auth.user.id});
+      auditAuth(db,'DEVICE_SLOT_CREATE',`${item.code} · ${activationCode}`,auth,{deviceId:item.id,deviceCode:item.code,managedByUserId:isSubAdmin(auth)?ownerId:null});
       writeDb(db);
-      return send(res,201,{ok:true,data:h43ActivationPublic(db,item),message:'Dispositivo creado. Introduzca el código en la APK y luego apruébelo asignando un usuario.'});
+      return send(res,201,{ok:true,data:h43ActivationPublic(db,item),message:'Equipo creado. Introduzca el código en la aplicación.'});
     }
 
-    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId,userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,activationOwnerUserId:isSubAdmin(auth)?Number(auth.user.id):null,activationCode:isSubAdmin(auth)?h47GenerateActivationCode(db,auth.user.id):'',activationStatus:hasHw?'PENDING_ACTIVATION':'WAITING_DEVICE',type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||b.hardwareId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:hasHw?false:b.authorized!==false,blocked:!!b.blocked,linked:hasHw,activatedAt:null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
+    const item={id:uid(),name:b.name||'Dispositivo',code:b.code||generateDeviceCode(db,b.type,b.model),branchId,userId:b.userId?Number(b.userId):null,managedByUserId:isSubAdmin(auth)?Number(auth.user.id):null,activationOwnerUserId:(isSubAdmin(auth)||isSuperAdmin(auth))?Number(auth.user.id):null,activationCode:(isSubAdmin(auth)||isSuperAdmin(auth))?h47GenerateActivationCode(db,auth.user.id):'',activationStatus:hasHw?'PENDING_ACTIVATION':'WAITING_DEVICE',type:b.type||'ANDROID',model:b.model||'',androidVersion:b.androidVersion||'',androidId:b.androidId||b.hardwareId||'',imei:b.imei||'',ip:b.ip||'',apkVersion:b.apkVersion||'',authorized:hasHw?false:b.authorized!==false,blocked:!!b.blocked,linked:hasHw,activatedAt:null,lastSeenAt:null,modulePermissions:b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null,createdAt:now()};
     if(item.userId){
       const vendor=(db.users||[]).find(u=>Number(u.id)===Number(item.userId));
       if(!vendor||Number(vendor.roleId)!==2)return send(res,400,{ok:false,code:'VENDOR_ROLE_INVALID',message:'Solo puede asignar un usuario vendedor válido'});

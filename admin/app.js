@@ -1,3 +1,4 @@
+// LIZLOTTERY_R50_H48_ACTIVACION_SIMPLE_ROL_AUTOMATICO_UI
 // LIZLOTTERY_R50_H45_CUPOS_DISPOSITIVOS_USUARIOS_RECREABLES_UI
 // LIZLOTTERY_R50_H43_CREATED_BY_ACTIVACIONES_MONITOREO_LOCAL
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
@@ -12,13 +13,14 @@
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN_UI
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE_UI
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE_UI
-const ADMIN_BUILD_VERSION='1.0.234-h47-subadmin-crea-dispositivo-aprueba-asigna-usuario';
+const ADMIN_BUILD_VERSION='1.0.235-h48-activacion-simple-rol-automatico';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H47-SUBADMIN-CREA-DISPOSITIVO-APRUEBA-Y-ASIGNA-USUARIO';
-const H47_ACTIVATION_FLOW='SUBADMIN_CREATES_DEVICE_CODE_APPROVES_ASSIGNS_USER';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H48-ACTIVACION-SIMPLE-ROL-AUTOMATICO';
+const H47_ACTIVATION_FLOW='ROLE_AUTO_CODE_APPROVAL_ASSIGNMENT';
+const H48_ACTIVATION_UI='COMPACT_SINGLE_CODE';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -548,29 +550,32 @@ function h47AssignableUsers(d,deviceId){
   return (d.users||[]).filter(u=>Number(u.roleId)===2&&u.active!==false&&!u.blocked&&!assigned.has(Number(u.id)));
 }
 async function h47CreateDeviceSlot(){
-  const name=String(prompt('Nombre para identificar el SUNMI:','SUNMI nuevo')||'').trim();
+  const suggested='Equipo '+String(((state.data?.devices||[]).length)+1);
+  const name=String(prompt('Nombre del equipo (opcional):',suggested)||'').trim();
   if(!name)return;
   const branchId=Number((state.data?.branches||[])[0]?.id||state.user?.branchId||1);
   const r=await api('/api/devices',{method:'POST',body:JSON.stringify({name,type:'ANDROID',model:'SUNMI',branchId,authorized:false,linked:false})});
-  if(!r.ok)return alert(r.message||'No se pudo crear el dispositivo.');
+  if(!r.ok)return alert(r.message||'No se pudo crear el equipo.');
   const code=h47ActivationCode(r.data);
   await refresh();
-  alert('Dispositivo creado.\n\nCódigo para introducir en la APK:\n'+(code||'No disponible')+'\n\nDespués de introducirlo, vuelva a esta sección para aprobar el SUNMI y asignarle un usuario.');
+  alert('Código de activación:\n\n'+(code||'No disponible')+'\n\nEscríbalo en el equipo.');
 }
 function h47SubAdminDeviceAssignmentCardHtml(d){
   if(!isSubAdmin())return '';
-  const devices=(d.devices||[]).filter(h47OwnedByCurrentSubadmin).sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  const devices=(d.devices||[]).filter(h47OwnedByCurrentSubadmin).sort((x,y)=>new Date(y.createdAt||0)-new Date(x.createdAt||0));
   const waiting=devices.filter(x=>String(x.activationStatus||'').toUpperCase()==='WAITING_DEVICE');
   const pending=devices.filter(x=>String(x.activationStatus||'').toUpperCase()==='PENDING_ACTIVATION');
   const unassigned=devices.filter(x=>String(x.activationStatus||'').toUpperCase()==='UNASSIGNED'&&x.blocked!==true&&deviceHw(x)!=='—');
   const active=devices.filter(x=>String(x.activationStatus||'').toUpperCase()==='ACTIVE'&&x.authorized===true&&Number(x.userId||0)>0);
   const userName=id=>(d.users||[]).find(u=>Number(u.id)===Number(id))?.username||'—';
-  const rowStyle='padding:12px;margin:9px 0;border-radius:12px;border:1px solid #334155;background:#0f172a';
-  const waitingHtml=waiting.map(x=>`<div style="${rowStyle}"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:210px"><b>${vf152Esc(x.name||x.code)}</b><br><span class="small">Código para la APK</span><div style="font:700 22px monospace;color:#38bdf8;margin-top:4px">${vf152Esc(h47ActivationCode(x)||'—')}</div><span class="small">Estado: esperando que el SUNMI introduzca el código.</span></div><button class="btn smallbtn" onclick="copyText('${String(h47ActivationCode(x)).replace(/'/g,"\\'")}')">Copiar código</button><button class="btn smallbtn danger" onclick="deviceDelete(${Number(x.id)},'${String(x.code||'').replace(/'/g,"\\'")}')">Eliminar</button></div></div>`).join('');
-  const pendingHtml=pending.map(x=>{const users=h47AssignableUsers(d,x.id);const select='pendUser_'+x.id;return `<div style="${rowStyle};border-color:#f59e0b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>${vf152Esc(x.name||x.code)}</b> · <span style="color:#fbbf24">Pendiente de validar</span><br><span class="small">SUNMI: ${vf152Esc(x.model||'ANDROID')} · HW …${vf152Esc(String(deviceHw(x)).slice(-8))}<br>Código: <b>${vf152Esc(h47ActivationCode(x)||'—')}</b></span></div><select id="${select}" class="inp" style="min-width:190px;max-width:240px"${users.length?'':' disabled'}><option value="">Asignar usuario creado…</option>${users.map(u=>`<option value="${u.id}">${vf152Esc(u.username)} · ${vf152Esc(u.name||'')}</option>`).join('')}</select><button class="btn" onclick="deviceActivateWithUser(${Number(x.id)},0,this)"${users.length?'':' disabled'}>✅ Validar y asignar</button><button class="btn ghost danger" onclick="vf243RejectActivation(${Number(x.id)})">Rechazar</button></div>${users.length?'':'<p class="small" style="color:#fca5a5;margin-bottom:0">No hay usuarios libres. Cree uno o desvincule otro dispositivo.</p>'}</div>`}).join('');
-  const unassignedHtml=unassigned.map(x=>{const users=h47AssignableUsers(d,x.id);const select='pendUser_'+x.id;return `<div style="${rowStyle};border-color:#8b5cf6"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>${vf152Esc(x.name||x.code)}</b> · <span style="color:#c4b5fd">Disponible para reasignar</span><br><span class="small">HW …${vf152Esc(String(deviceHw(x)).slice(-8))} · usuario anterior eliminado o desvinculado</span></div><select id="${select}" class="inp" style="min-width:190px;max-width:240px"${users.length?'':' disabled'}><option value="">Asignar usuario creado…</option>${users.map(u=>`<option value="${u.id}">${vf152Esc(u.username)} · ${vf152Esc(u.name||'')}</option>`).join('')}</select><button class="btn" onclick="deviceActivateWithUser(${Number(x.id)},0,this)"${users.length?'':' disabled'}>Asignar usuario</button></div></div>`}).join('');
-  const activeHtml=active.map(x=>`<div style="${rowStyle};border-color:#16a34a"><b>${vf152Esc(x.name||x.code)}</b> · <span style="color:#4ade80">Activo</span><br><span class="small">Usuario asignado: <b>${vf152Esc(userName(x.userId))}</b> · Código ${vf152Esc(x.code||'')} · Última conexión ${vf152Esc(x.lastSeenAt||'Sin conexión')}</span></div>`).join('');
-  return `<div class="card vf-sadmin-device-assignment"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h2 style="margin-bottom:4px">📱 Dispositivos y asignación de usuarios</h2><p class="small" style="margin:0">Cree el dispositivo, entregue el código a la APK y, cuando aparezca pendiente, valídelo y seleccione uno de los usuarios que usted creó.</p></div><button class="btn" onclick="h47CreateDeviceSlot()">＋ Crear dispositivo</button></div><div class="vf-h47-steps" style="margin-top:12px;padding:10px;border-radius:10px;background:#172554;color:#bfdbfe"><b>1.</b> Crear dispositivo · <b>2.</b> Introducir código en el SUNMI · <b>3.</b> Validar y asignar usuario</div>${waiting.length?`<h3>Esperando conexión (${waiting.length})</h3>${waitingHtml}`:''}${pending.length?`<h3>Solicitudes pendientes (${pending.length})</h3>${pendingHtml}`:''}${unassigned.length?`<h3>Disponibles para reasignar (${unassigned.length})</h3>${unassignedHtml}`:''}${active.length?`<h3>Dispositivos activos (${active.length})</h3>${activeHtml}`:''}${!devices.length?'<p class="small" style="margin-top:14px">Todavía no ha creado dispositivos. Pulse <b>Crear dispositivo</b>.</p>':''}</div>`;
+  const escCode=x=>String(h47ActivationCode(x)||'').replace(/'/g,"\\'");
+  const shell='padding:12px;margin:8px 0;border-radius:12px;border:1px solid #334155;background:#0f172a';
+  const waitingHtml=waiting.map(x=>`<div style="${shell}"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:170px"><b>${vf152Esc(x.name||'Equipo')}</b><div style="font:800 20px monospace;color:#38bdf8;margin-top:5px">${vf152Esc(h47ActivationCode(x)||'—')}</div></div><button class="btn smallbtn" onclick="copyText('${escCode(x)}')">Copiar</button><button class="btn smallbtn danger" onclick="deviceDelete(${Number(x.id)},'${String(x.code||'').replace(/'/g,"\\'")}')">Eliminar</button></div></div>`).join('');
+  const pendingHtml=pending.map(x=>{const users=h47AssignableUsers(d,x.id),select='pendUser_'+x.id;return `<div style="${shell};border-color:#f59e0b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:170px"><b>${vf152Esc(x.name||'Equipo')}</b><br><span class="small" style="color:#fbbf24">Pendiente de aprobación</span></div><select id="${select}" class="inp" style="min-width:165px;max-width:220px"${users.length?'':' disabled'}><option value="">Seleccionar usuario</option>${users.map(u=>`<option value="${u.id}">${vf152Esc(u.username)}</option>`).join('')}</select><button class="btn" onclick="deviceActivateWithUser(${Number(x.id)},0,this)"${users.length?'':' disabled'}>Aprobar</button><button class="btn ghost danger" onclick="vf243RejectActivation(${Number(x.id)})">Rechazar</button></div>${users.length?'':'<p class="small" style="color:#fca5a5;margin:8px 0 0">Cree un usuario disponible para continuar.</p>'}</div>`}).join('');
+  const unassignedHtml=unassigned.map(x=>{const users=h47AssignableUsers(d,x.id),select='pendUser_'+x.id;return `<div style="${shell};border-color:#8b5cf6"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:170px"><b>${vf152Esc(x.name||'Equipo')}</b><br><span class="small" style="color:#c4b5fd">Disponible</span></div><select id="${select}" class="inp" style="min-width:165px;max-width:220px"${users.length?'':' disabled'}><option value="">Seleccionar usuario</option>${users.map(u=>`<option value="${u.id}">${vf152Esc(u.username)}</option>`).join('')}</select><button class="btn" onclick="deviceActivateWithUser(${Number(x.id)},0,this)"${users.length?'':' disabled'}>Asignar</button></div></div>`}).join('');
+  const activeHtml=active.map(x=>`<div style="${shell};border-color:#16a34a"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${vf152Esc(x.name||'Equipo')}</b><br><span class="small">Usuario: <b>${vf152Esc(userName(x.userId))}</b></span></div><span style="color:#4ade80;font-weight:700">Activo</span></div></div>`).join('');
+  const totals=`<div style="display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 2px"><span class="badge">Esperando ${waiting.length}</span><span class="badge">Pendientes ${pending.length}</span><span class="badge">Activos ${active.length}</span></div>`;
+  return `<div class="card vf-sadmin-device-assignment" style="max-width:920px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Activación de equipos</h2><p class="small" style="margin:4px 0 0">Cree el código y apruebe el equipo cuando aparezca pendiente.</p></div><button class="btn" onclick="h47CreateDeviceSlot()">＋ Nuevo equipo</button></div>${totals}${waiting.length?`<h3>Códigos creados</h3>${waitingHtml}`:''}${pending.length?`<h3>Pendientes</h3>${pendingHtml}`:''}${unassigned.length?`<h3>Disponibles</h3>${unassignedHtml}`:''}${active.length?`<h3>Activos</h3>${activeHtml}`:''}${!devices.length?'<p class="small" style="margin-top:14px">No hay equipos registrados.</p>':''}</div>`;
 }
 function isEquiposFormFocused(){
   if(state.tab!=='equipos') return false;
@@ -1682,7 +1687,7 @@ ${pendingLoginDevicesCardHtml(d)}
 </div>`);
 
 if(state.tab==='control'){const liveList=filterDevicesList(devicesUiList(d),'live'); return layout(`<h1>Centro de control</h1><div class="grid"><div class="card"><div class="small">Servidor</div><div class="kpi">EN LÍNEA</div></div><div class="card"><div class="small">Versión</div><div class="kpi">v167</div></div><div class="card"><div class="small">Dispositivos WS</div><div class="kpi">${(state.wsStats&&state.wsStats.pos)||0} / ${d.devices.length}</div></div><div class="card"><div class="small">Conectados ahora</div><div class="kpi">${liveList.length}</div></div></div><div class="card"><h2>Control remoto</h2><button class="btn" onclick="forceSyncAll()">Forzar sincronización APK</button> <button class="btn ghost" onclick="refreshLiveDevices().then(()=>render())">Actualizar panel</button><p class="small">Bloquear usuario/dispositivo/banca/licencia expulsa al POS al instante por WebSocket. Lista en tiempo real (actualiza cada 12 s).</p></div>${pendingEquiposLinkHtml(d)}<div class="card"><h2>Dispositivos en tiempo real</h2><div style="overflow:auto;max-width:100%"><table class="table"><tr><th>Código / Banca</th><th>Nombre</th><th>Modelo / Android</th><th>Android ID / IMEI</th><th>IP</th><th>APK</th><th>Última conexión</th><th>Online</th><th>Auth</th><th>Bloq</th><th>Vinc</th><th>Sesiones</th><th>Acciones</th></tr>${devicesRows({...d,devices:liveList.length?liveList:devicesUiList(d)})}</table></div></div>`)}
-if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>${isSubAdmin()?'<p class="small">Vista de su perfil: cree sus usuarios, cree sus dispositivos y asigne cada SUNMI después de validar la solicitud.</p>':(isSuperAdmin()?'<p class="small">Como <b>Master</b> puede crear Sub Administradores, darles un panel completo o personalizado, fijar límites de dispositivos y revisar todas sus bancas y movimientos.</p>':'')}${isSubAdmin()?h47SubAdminDeviceAssignmentCardHtml(d):''}${subAdminUserDeviceQuotaCardHtml(d)}
+if(state.tab==='usuarios')return layout(`<h1>Gestión avanzada de usuarios</h1>${isSubAdmin()?'<p class="small">Cree usuarios y active sus equipos desde una sola pantalla.</p>':(isSuperAdmin()?'<p class="small">Como <b>Master</b> puede crear Sub Administradores, darles un panel completo o personalizado, fijar límites de dispositivos y revisar todas sus bancas y movimientos.</p>':'')}${isSubAdmin()?h47SubAdminDeviceAssignmentCardHtml(d):''}${subAdminUserDeviceQuotaCardHtml(d)}
 <div class="card" style="border-color:#22c55e">
   <h2>➕ Crear usuario nuevo</h2>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
