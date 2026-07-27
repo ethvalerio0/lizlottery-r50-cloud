@@ -3117,7 +3117,76 @@ async function vf184RefreshLiveSource(){const x=state.vf184LiveSource;if(!x||x.r
 async function vf184ConfirmLiveSource(){const x=state.vf184LiveSource;if(!x)return;const approvedCandidates=vf185ReadApprovedCandidates();if(!approvedCandidates.length)return alert('Seleccione o agregue al menos un resultado');for(const c of approvedCandidates){if(!c.lotteryId)return alert('Seleccione la lotería de cada resultado');if(!c.date)return alert('Indique la fecha');if(!/^\d{2}$/.test(c.first)||!/^\d{2}$/.test(c.second)||!/^\d{2}$/.test(c.third))return alert('Cada premio debe tener exactamente 2 dígitos')}if(!x.response?.previewToken)return alert('Actualice la página para generar una confirmación válida');let r;if(x.mode==='existing')r=await api('/api/result-sources/'+encodeURIComponent(x.id)+'/accept-preview',{method:'POST',body:JSON.stringify({patch:x.draft,previewToken:x.response.previewToken,approvedCandidates})});else r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({...x.draft,previewToken:x.response.previewToken,approvedCandidates})});if(!r.ok)return alert(r.message||'No se pudo activar la fuente');const sync=r.sync||{};vf184CloseLiveSource();alert(`Fuente confirmada y activa\nConfirmados: ${Number(sync.recognized||approvedCandidates.length)}\nNuevos: ${Number(sync.imported||0)}\nRevisión Master: ${Number(sync.conflicts||0)}\nBloqueados: ${Number(sync.rejected||0)}`);await refresh()}
 
 function vf185SystemMaintenanceHtml(){return `<section id="vf185SystemMaintenance" class="card" style="grid-column:1/-1;border-color:#ef4444"><span class="vf184-eyebrow">SOLO ADMINISTRADOR MASTER</span><h2>🧹 Análisis integral y limpieza general segura</h2><p class="small">La limpieza crea automáticamente un backup completo antes de borrar. Conserva el acceso del Master, funciones, diseños, loterías y configuración esencial para que el sistema siga funcionando.</p><div class="row"><button class="btn" onclick="vf185LoadSystemAnalysis()">🩺 Analizar lógica ahora</button><button class="btn ghost" onclick="vf185RepairSystemLogic()">🛠 Reparar solo inconsistencias seguras</button></div><div id="vf185AnalysisResult" style="margin-top:10px"></div><hr style="border-color:var(--vf-admin-border);margin:16px 0"><h3>Seleccionar información que se eliminará</h3><div class="vf185-clean-grid">${[['sales','Ventas, tickets, pagos y caja','Borra operaciones comerciales y cierres.'],['results','Resultados y revisiones','Borra resultados, historial y conflictos.'],['sources','Fuentes de resultados','Borra enlaces y configuraciones de fuentes.'],['customers','Clientes','Borra el registro de clientes.'],['access','Dispositivos y sesiones','Desautoriza equipos y cierra otras sesiones.'],['organization','Usuarios y bancas','Conserva únicamente al Master actual y crea Banca Principal.'],['audit','Auditoría y archivos eliminados','Borra registros históricos; el nuevo evento de limpieza se conserva.'],['technical','Pruebas técnicas y Go-Live','Borra aceptaciones físicas y estados de despliegue.']].map((x,i)=>`<label class="vf185-clean-option"><input class="vf185-clean-check" type="checkbox" value="${x[0]}" ${i<6?'checked':''}><span><b>${x[1]}</b><small>${x[2]}</small></span></label>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn ghost" onclick="document.querySelectorAll('.vf185-clean-check').forEach(x=>x.checked=true)">Seleccionar limpieza total</button><button class="btn danger" onclick="vf185PrepareSystemClean()">Preparar limpieza</button></div><div id="vf185CleanConfirmation"></div></section>`}
-function vf185InjectEnhancements(){vf185EnsureUiFixes();if(state.tab==='ajustes'&&isSuperAdmin()){const target=document.querySelector('.main .vf184-page-enter .grid')||document.querySelector('.main .vf184-page-enter');if(target&&!document.getElementById('vf185SystemMaintenance'))target.insertAdjacentHTML('beforeend',vf185SystemMaintenanceHtml())}}
+
+// LIZLOTTERY_H43_SP_GEO1_MASTER_LOCATION_UI
+function vfGeo1MasterCardHtml(){
+  const s=state.data?.settings||{};
+  const accuracy=Number(s.locationMaxAccuracyMeters||250);
+  const age=Number(s.locationMaxAgeSeconds||120);
+  return `<div class="card" id="vfGeo1MasterCard" style="border-color:#22c55e">
+    <h2>📍 Geolocalización obligatoria anti-fraude</h2>
+    <p class="small">La APK exige una ubicación nativa firmada para iniciar sesión y registrar cada venta. No puede desactivarse desde un subadministrador.</p>
+    <div class="grid">
+      <label>Precisión máxima permitida (metros)
+        <input id="vfGeo1Accuracy" class="inp" type="number" min="25" max="5000" value="${accuracy}">
+      </label>
+      <label>Antigüedad máxima (segundos)
+        <input id="vfGeo1Age" class="inp" type="number" min="15" max="600" value="${age}">
+      </label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="vfGeo1SavePolicy()">Guardar política</button>
+      <button class="btn ghost" onclick="vfGeo1LoadAudit()">Ver ubicaciones recientes</button>
+    </div>
+    <p class="small" style="margin-top:10px">Obligatoria en login: <b>Sí</b> · Obligatoria en venta: <b>Sí</b> · Ubicación simulada: <b>Bloqueada</b> · Firma del dispositivo: <b>Obligatoria</b>.</p>
+    <div id="vfGeo1AuditBox" style="margin-top:12px"></div>
+  </div>`;
+}
+async function vfGeo1SavePolicy(){
+  const locationMaxAccuracyMeters=Number(document.getElementById('vfGeo1Accuracy')?.value||250);
+  const locationMaxAgeSeconds=Number(document.getElementById('vfGeo1Age')?.value||120);
+  const r=await api('/api/settings',{method:'PATCH',body:JSON.stringify({
+    requireLocation:true,
+    locationRequiredForLogin:true,
+    locationRequiredForSales:true,
+    blockMockLocation:true,
+    locationMaxAccuracyMeters,
+    locationMaxAgeSeconds
+  })});
+  if(!r.ok)return alert(r.message||'No se pudo guardar la política de ubicación');
+  alert('Política de ubicación obligatoria guardada.');
+  await refresh();
+}
+async function vfGeo1LoadAudit(){
+  const box=document.getElementById('vfGeo1AuditBox');
+  if(box)box.innerHTML='<span class="small">Cargando ubicaciones...</span>';
+  const r=await api('/api/master/location-audit?limit=100');
+  if(!r.ok){
+    if(box)box.innerHTML='<span class="small" style="color:#ef4444">'+vf152Esc(r.message||'No se pudo cargar')+'</span>';
+    return;
+  }
+  const rows=Array.isArray(r.data)?r.data:[];
+  if(!box)return;
+  box.innerHTML=`<div class="vf155-table-scroll"><table class="table">
+    <tr><th>Fecha</th><th>Evento</th><th>Usuario</th><th>Equipo</th><th>Precisión</th><th>Coordenadas</th><th>Ticket</th></tr>
+    ${rows.map(row=>{
+      const loc=row.location||{};
+      const lat=Number(loc.latitude),lng=Number(loc.longitude);
+      const coord=Number.isFinite(lat)&&Number.isFinite(lng)?lat.toFixed(6)+', '+lng.toFixed(6):'—';
+      return `<tr>
+        <td>${vf152Esc(fmtDt(row.createdAt))}</td>
+        <td><b>${vf152Esc(row.purpose||'')}</b></td>
+        <td>${vf152Esc(row.username||'—')}</td>
+        <td>${vf152Esc(row.deviceCode||'—')}</td>
+        <td>${Number.isFinite(Number(loc.accuracy))?Math.round(Number(loc.accuracy))+' m':'—'}</td>
+        <td><code>${vf152Esc(coord)}</code></td>
+        <td>${vf152Esc(row.ticketCode||'—')}</td>
+      </tr>`;
+    }).join('')||'<tr><td colspan="7">Todavía no hay ubicaciones registradas.</td></tr>'}
+  </table></div>`;
+}
+
+function vf185InjectEnhancements(){vf185EnsureUiFixes();if(state.tab==='ajustes'&&isSuperAdmin()){const target=document.querySelector('.main .vf184-page-enter .grid')||document.querySelector('.main .vf184-page-enter');if(target&&!document.getElementById('vf185SystemMaintenance'))target.insertAdjacentHTML('beforeend',vf185SystemMaintenanceHtml())}if(state.tab==='syncapk'&&isSuperAdmin()){const target=document.querySelector('.main .vf184-page-enter .grid')||document.querySelector('.main .vf184-page-enter');if(target&&!document.getElementById('vfGeo1MasterCard'))target.insertAdjacentHTML('beforeend',vfGeo1MasterCardHtml())}}
 const vf185OriginalAfterContentRender=vf157AfterContentRender;vf157AfterContentRender=function(pos){vf185OriginalAfterContentRender(pos);setTimeout(vf185InjectEnhancements,20)};
 async function vf185LoadSystemAnalysis(){const host=document.getElementById('vf185AnalysisResult');if(host)host.innerHTML='<p class="small">Analizando…</p>';const r=await api('/api/master/system-analysis?_='+Date.now());if(!r.ok){if(host)host.innerHTML=`<p style="color:#fca5a5">${vf152Esc(r.message||'No se pudo analizar')}</p>`;return}const d=r.data||{},findings=d.findings||[];if(host)host.innerHTML=`<div class="row"><b>Estado: ${vf152Esc(d.status||'')}</b><span>Calificación: ${Number(d.score||0)}%</span><span>${Number(d.critical||0)} crítico(s)</span><span>${Number(d.warnings||0)} advertencia(s)</span></div><div class="vf185-analysis-findings">${findings.map(x=>`<div class="vf185-analysis-row ${vf152Esc(x.level||'')}"><b>${x.level==='error'?'❌':'⚠'} ${vf152Esc(x.code||'')}</b> · ${vf152Esc(x.message||'')}</div>`).join('')||'<div class="vf185-analysis-row">✅ No se detectaron inconsistencias lógicas.</div>'}</div>`}
 async function vf185RepairSystemLogic(){const password=prompt('Contraseña Master para crear backup y aplicar reparaciones seguras:');if(password===null)return;if(!confirm('Solo se corregirán inconsistencias seguras: sesiones vencidas, duplicados idénticos, configuraciones normalizadas y fuentes inválidas desactivadas. ¿Continuar?'))return;const r=await api('/api/master/system-analysis/repair',{method:'POST',body:JSON.stringify({password})});if(!r.ok)return alert(r.message||'No se pudo reparar');alert(`Reparación completada\nBackup: ${r.backup?.name||'creado'}\nResultados duplicados eliminados: ${Number(r.data?.repaired?.duplicateResultsRemoved||0)}\nSesiones vencidas eliminadas: ${Number(r.data?.repaired?.expiredSessions||0)}`);await vf185LoadSystemAnalysis();await refresh()}

@@ -26,6 +26,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
 // LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
+// LIZLOTTERY_H43_SP_GEO1_HF1_UUID_V4_TICKET_MONOCHROME
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -42,7 +43,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 
 const PORT = process.env.PORT || 3000;
 const BUILD_VERSION = '1.0.230';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-HF1-POSTGRES-USERS-SIN-BORRAR-HASH-SEGURO';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF1-UUID-PRINT-MONOCHROME';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -935,7 +936,7 @@ function ensureDb() {
   if (!fs.existsSync(DB_FILE)) {
     const db = {
       meta: { name: 'LOTERIAS DOMINICANAS', version: '1.0.132', deviceSeq: 0, createdAt: now() },
-      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:30, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
+      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:30, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
       permissions: [
         'dashboard:read','users:read','users:create','users:update','roles:read',
         'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update',
@@ -971,7 +972,7 @@ function ensureDb() {
   } else {
     const db = JSON.parse(fs.readFileSync(DB_FILE,'utf8'));
     db.meta ||= { name:'LOTERIAS DOMINICANAS', createdAt:now()}; db.meta.version = BUILD_VERSION; db.meta.buildId = BUILD_ID; db.meta.uiNote = 'v179: huella de código, detección de drift, APK estricta y rollback planificado.'; db.meta.deviceSeq = Number(db.meta.deviceSeq||0);
-    db.settings ||= {}; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, blockClosedLotteries: true }; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 30; db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
+    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, blockClosedLotteries: true }; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 30; db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
     // Rebranding seguro: solo migra valores exactos de la marca anterior.
     const legacyBrandValues = new Set(['ValerioFix','VALERIO FIX','VALERIOFIX','ValerioFix POS','ValerioFix POS/APK','ValerioFix Lotería Pro','VALERIOFIX LOTERIA']);
     if (legacyBrandValues.has(String(db.settings.companyName||''))) db.settings.companyName = 'LOTERIAS DOMINICANAS';
@@ -1001,7 +1002,7 @@ function ensureDb() {
     delete db.settings.autoAuthorizeOnActivation;
     db.lotteries = (db.lotteries||[]).map(l=>({group:'Dominicanas',allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),...l}));
     seedDefaultLotteries(db);
-    db.results ||= []; db.resultSources ||= []; db.resultSourceLogs ||= []; db.resultHistory ||= []; db.resultConflicts ||= []; db.resultPreviewAudit ||= []; db.payments ||= []; db.cashMovements ||= []; db.cashSessions ||= []; db.customers ||= []; db.dailyClosures ||= []; db.printers ||= [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }]; db.printQueue ||= []; db.hardwareAcceptanceRuns ||= []; db.goLiveApprovals ||= []; db.deploymentRollbackRequests ||= []; db.settings.payoutMultipliers ||= { directo:70, pale:1000, superpale:1000, tripleta:60000 }; db.audit ||= []; db.auditArchive ||= []; db.deletedTicketsArchive ||= []; db.recoveryLog ||= [];
+    db.results ||= []; db.locationAudit ||= []; db.resultSources ||= []; db.resultSourceLogs ||= []; db.resultHistory ||= []; db.resultConflicts ||= []; db.resultPreviewAudit ||= []; db.payments ||= []; db.cashMovements ||= []; db.cashSessions ||= []; db.customers ||= []; db.dailyClosures ||= []; db.printers ||= [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }]; db.printQueue ||= []; db.hardwareAcceptanceRuns ||= []; db.goLiveApprovals ||= []; db.deploymentRollbackRequests ||= []; db.settings.payoutMultipliers ||= { directo:70, pale:1000, superpale:1000, tripleta:60000 }; db.audit ||= []; db.auditArchive ||= []; db.deletedTicketsArchive ||= []; db.recoveryLog ||= [];
     db.settings.superPalePairs = normalizeSuperPalePairs(db.settings.superPalePairs||[]);
     db.settings.superPaleBlockedPairs = normalizeSuperPalePairs(db.settings.superPaleBlockedPairs||[]);
     db.settings.ticketPrintFontSize = normalizeTicketPrintFontSize(db.settings.ticketPrintFontSize);
@@ -4318,6 +4319,67 @@ const POS_THEME_HARMONY_RUNTIME_H30=String.raw`<script id="vf216-pos-harmony-run
 })();
 </script>`;
 
+
+// LIZLOTTERY_H43_SP_GEO1_SUPERPALE_SOURCE_PATCH
+const VF_SP_GEO1_POS_REPLACEMENTS=[
+  ["function canUseSuperPale(){return selectedLotteries.length>=2}","function canUseSuperPale(){return selectedLotteries.length===2}"],
+  ["function renderTypes(){const p=(data.settings&&data.settings.salesPermissions)||{}; selectedTypes=selectedTypes.filter(t=>t!=='superpale'); const all=[['directo','Directo','showDirecto'],['pale','Palé','showPale'],['tripleta','Tripleta','showTripleta'],['pega4','Pega 4','showPega4']].filter(x=>p[x[2]]!==false); typeGrid.innerHTML=all.map(t=>`<button class=\"typeBtn ${selectedTypes.includes(t[0])?'on':''}\" onclick=\"event.stopPropagation();toggleType('${t[0]}')\">${t[1]}</button>`).join(''); updateModeLabel()}","function renderTypes(){const p=(data.settings&&data.settings.salesPermissions)||{}; if(selectedTypes.includes('superpale')&&selectedTypes.length>1)selectedTypes=['superpale']; const all=[['directo','Directo','showDirecto'],['pale','Palé','showPale'],['superpale','Súper Palé','showSuperpale'],['tripleta','Tripleta','showTripleta'],['pega4','Pega 4','showPega4']].filter(x=>p[x[2]]!==false); typeGrid.innerHTML=all.map(t=>`<button class=\"typeBtn ${selectedTypes.includes(t[0])?'on':''}\" onclick=\"event.stopPropagation();toggleType('${t[0]}')\">${t[1]}</button>`).join(''); updateModeLabel()}"],
+  ["function toggleType(t){const p=(data.settings&&data.settings.salesPermissions)||{}; if(t==='superpale'&&selectedLotteries.length<2)return show('Súper Palé requiere 2 loterías seleccionadas'); if(p.multiTypes===false){selectedTypes=[t]} else {selectedTypes=selectedTypes.includes(t)?selectedTypes.filter(x=>x!==t):[...selectedTypes,t]} renderTypes()}","function toggleType(t){const p=(data.settings&&data.settings.salesPermissions)||{}; if(t==='superpale'){if(selectedLotteries.length!==2)return show('Súper Palé requiere exactamente 2 loterías diferentes'); selectedTypes=selectedTypes.includes('superpale')?[]:['superpale']; return renderTypes()} if(selectedTypes.includes('superpale'))selectedTypes=[]; if(p.multiTypes===false){selectedTypes=[t]} else {selectedTypes=selectedTypes.includes(t)?selectedTypes.filter(x=>x!==t):[...selectedTypes,t]} renderTypes()}"],
+  ["function previewPlaysFromNum(raw){if(!raw||!selectedLotteries.length)return []; let types=(selectedTypes.length?selectedTypes.slice():inferTypes(raw)).map(t=>t==='superpale'?'pale':t); types=[...new Set(types)]; const items=[]; for(const t of types){for(const lid of selectedLotteries){const l=lotteryById(lid); if(!l)continue; items.push({lotteryId:l.id,lottery:l.name,type:t,number:normalizeInputNumber(raw,t)})}} return items}","function previewPlaysFromNum(raw){if(!raw||!selectedLotteries.length)return []; let types=selectedTypes.length?selectedTypes.slice():inferTypes(raw); types=[...new Set(types)]; if(types.includes('superpale')){if(types.length!==1||selectedLotteries.length!==2)return []; const sp=buildSuperPalePlay(raw,0); return sp?[{...sp,superPaleConfirmed:true,superPaleMode:'manual'}]:[]} const items=[]; for(const t of types){for(const lid of selectedLotteries){const l=lotteryById(lid); if(!l)continue; items.push({lotteryId:l.id,lottery:l.name,type:t,number:normalizeInputNumber(raw,t)})}} return items}"],
+  ["function addPlay(){if(!guardMod('vender','No tienes permiso para vender'))return; sanitizeInputs(); const n=num.value, a=Number(amount.value||0); if(!String(n).replace(/\\D/g,''))return show('No hay jugada'); if(!a)return show('Digite monto'); if(!selectedLotteries.length)return show('Seleccione lotería'); let types=(selectedTypes.length?selectedTypes.slice():inferTypes(n)).map(t=>t==='superpale'?'pale':t); types=[...new Set(types)]; let items=[]; for(const t of types){for(const lid of selectedLotteries){const l=posLotteries().find(x=>Number(x.id)===Number(lid)); if(!l||!userCanSellLotteryLocal(l.id))return show('No tienes permiso para vender esta lotería'); if(!isOpen(l))return show('La lotería está cerrada'); if(l.allowedTypes&&!l.allowedTypes.includes(t))continue; items.push({lotteryId:l.id,lottery:l.name,type:t,number:normalizeInputNumber(n,t),amount:a})}} if(!items.length)return show('Ninguna lotería permite ese tipo de jugada'); const err=localLimitCheck(items); if(err)return show(err); const {merged,added}=mergeItemsInto(plays,items); num.value=''; amount.value=''; setFocus('num'); setTimeout(()=>num.focus(),30); draw(); clearDuplicateWarning(); refreshSavePrintPreviewIfOpen(); let m; if(merged&&added)m='Monto sumado a '+merged+' repetido(s) y agregado'; else if(merged)m='Monto sumado al número repetido'; else m='Agregado: '+types.map(typeName).join(', ')+(selectedLotteries.length>1?' en '+selectedLotteries.length+' loterías':''); show(m)}","function addPlay(){if(!guardMod('vender','No tienes permiso para vender'))return; sanitizeInputs(); const n=num.value, digits=String(n||'').replace(/\\D/g,''), a=Number(amount.value||0); if(!digits)return show('No hay jugada'); if(!a)return show('Digite monto'); if(!selectedLotteries.length)return show('Seleccione lotería'); let types=selectedTypes.length?selectedTypes.slice():inferTypes(n); types=[...new Set(types)]; let items=[]; if(types.includes('superpale')){if(types.length!==1)return show('Súper Palé debe seleccionarse como modalidad única'); if(selectedLotteries.length!==2)return show('Súper Palé requiere exactamente 2 loterías diferentes'); if(digits.length!==4)return show('Súper Palé requiere exactamente 4 dígitos: dos números del 00 al 99'); const sp=buildSuperPalePlay(n,a); if(!sp)return show('No se pudo crear el Súper Palé con esas loterías'); const l1=lotteryById(sp.lotteryId),l2=lotteryById(sp.linkedLotteryId); if(!l1||!l2||!isOpen(l1)||!isOpen(l2))return show('Las dos loterías del Súper Palé deben estar abiertas'); if(!isSuperPalePairAllowed(sp.lotteryId,sp.linkedLotteryId))return show('Esta combinación de loterías no está permitida para Súper Palé'); const d=digits.padStart(4,'0').slice(-4); if(!confirm('CONFIRMAR SÚPER PALÉ\\n\\n'+d.slice(0,2)+' en '+sp.lottery+' — primer premio\\n'+d.slice(2)+' en '+sp.linkedLottery+' — primer premio\\n\\nMonto: RD$ '+a.toFixed(2)+'\\n\\nAceptar: registrar como Súper Palé.\\nCancelar: no registrar.'))return show('Súper Palé cancelado'); sp.superPaleConfirmed=true; sp.superPaleMode='manual'; items=[sp]}else{for(const t of types){for(const lid of selectedLotteries){const l=posLotteries().find(x=>Number(x.id)===Number(lid)); if(!l||!userCanSellLotteryLocal(l.id))return show('No tienes permiso para vender esta lotería'); if(!isOpen(l))return show('La lotería está cerrada'); if(l.allowedTypes&&!l.allowedTypes.includes(t))continue; items.push({lotteryId:l.id,lottery:l.name,type:t,number:normalizeInputNumber(n,t),amount:a})}}} if(!items.length)return show('Ninguna lotería permite ese tipo de jugada'); const err=localLimitCheck(items); if(err)return show(err); const {merged,added}=mergeItemsInto(plays,items); num.value=''; amount.value=''; setFocus('num'); setTimeout(()=>num.focus(),30); draw(); clearDuplicateWarning(); refreshSavePrintPreviewIfOpen(); let m; if(merged&&added)m='Monto sumado a '+merged+' repetido(s) y agregado'; else if(merged)m='Monto sumado al número repetido'; else m='Agregado: '+types.map(typeName).join(', ')+(types.includes('superpale')?' entre 2 loterías':(selectedLotteries.length>1?' en '+selectedLotteries.length+' loterías':'')); show(m)}"]  ,
+  ["const r=await api('/api/tickets',{method:'POST',body:JSON.stringify({plays:snapshot,clientSaleId:saleReq.id,location:saleLocation})},30000);","const ticketRequest=isNativeApk()?lizNativeRequest:api; const r=await ticketRequest('/api/v1/tickets',{method:'POST',body:JSON.stringify({plays:snapshot,client_tx_id:saleReq.id,clientTxId:saleReq.id,clientSaleId:saleReq.id,location:saleLocation})},30000);"]
+  ,
+  ["async function vf180GetRequiredLocation(){\n  if(data.settings?.requireLocation!==true) return null;","async function vf180GetRequiredLocation(){\n  if(data.settings?.requireLocation!==true||!isNativeApk()) return null;"],
+  ["function newClientSaleId(){\n try{if(window.crypto&&typeof window.crypto.randomUUID==='function')return 'POS-'+window.crypto.randomUUID()}catch(e){}\n return 'POS-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);\n}","function isClientUuidV4(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'').trim())}\nfunction fallbackClientUuidV4(){const a=new Uint8Array(16);try{if(window.crypto&&window.crypto.getRandomValues)window.crypto.getRandomValues(a);else throw new Error('crypto-unavailable')}catch(e){for(let i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256)}a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;return [...a].map((b,i)=>(i===4||i===6||i===8||i===10?'-':'')+b.toString(16).padStart(2,'0')).join('')}\nfunction newClientSaleId(){try{if(isNativeApk()&&window.ValerioFixAndroid&&typeof ValerioFixAndroid.createClientTxId==='function'){const nativeId=String(ValerioFixAndroid.createClientTxId()||'').trim().toLowerCase();if(isClientUuidV4(nativeId))return nativeId}}catch(e){}try{if(window.crypto&&typeof window.crypto.randomUUID==='function'){const id=String(window.crypto.randomUUID()).toLowerCase();if(isClientUuidV4(id))return id}}catch(e){}return fallbackClientUuidV4()}"],
+  ["if(saved&&saved.id&&saved.key===key&&nowMs-Number(saved.at||0)<15*60*1000)return saved;","if(saved&&isClientUuidV4(saved.id)&&saved.key===key&&nowMs-Number(saved.at||0)<15*60*1000){saved.id=String(saved.id).trim().toLowerCase();return saved;}"],
+  ["return sp.printTicketWithQR(body,qrCode,fs)!==false;","return sp.printTicketWithQR(plainBody,qrCode,fs)!==false;"],
+  ["return openBrowserPrintWindow(body,qrCode,auto);","return openBrowserPrintWindow(plainBody,qrCode,auto);"]
+
+];
+function applySuperPaleSourcePatchSpGeo1(html){
+  let out=String(html||'');
+  for(const [from,to] of VF_SP_GEO1_POS_REPLACEMENTS){
+    const count=out.split(from).length-1;
+    if(count!==1)throw new Error(`SP_GEO1_POS_SOURCE_MISMATCH: ${count}`);
+    out=out.replace(from,to);
+  }
+  return out;
+}
+
+const POS_TICKET_MONOCHROME_CSS_HF1 = `<style id="vf-sp-geo1-hf1-ticket-monochrome">
+#savePrintPreviewPanel #savePrintThermal,
+#savePrintPreviewPanel #savePrintThermal *,
+#ticketPreviewPanel #ticketPreviewThermal,
+#ticketPreviewPanel #ticketPreviewThermal *,
+#copyPanel .copyPreview,
+#copyPanel .copyPreview *{
+  background:#fff!important;
+  color:#000!important;
+  border-color:#b8b8b8!important;
+  text-shadow:none!important;
+  box-shadow:none!important;
+  -webkit-text-fill-color:#000!important;
+}
+#savePrintPreviewPanel #savePrintThermal,
+#ticketPreviewPanel #ticketPreviewThermal,
+#copyPanel .copyPreview{
+  font-family:monospace!important;
+  filter:none!important;
+  forced-color-adjust:none;
+}
+</style>`;
+
+function injectTicketMonochromeCssHf1(html){
+  let out=String(html||'');
+  if(out.includes('vf-sp-geo1-hf1-ticket-monochrome'))return out;
+  const lower=out.toLowerCase();
+  const headOpen=lower.indexOf('<head');
+  const headEnd=headOpen>=0?lower.indexOf('>',headOpen):-1;
+  return headEnd>=0
+    ?out.slice(0,headEnd+1)+'\n'+POS_TICKET_MONOCHROME_CSS_HF1+'\n'+out.slice(headEnd+1)
+    :POS_TICKET_MONOCHROME_CSS_HF1+'\n'+out;
+}
+
 function serveFile(req, res, file){
   if(fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
   if(!fs.existsSync(file)) return sendPublicNotFound(res);
@@ -4337,6 +4399,7 @@ function serveFile(req, res, file){
   if(isPosIndex){
     try{
       let html=fs.readFileSync(file,'utf8');
+      html=injectTicketMonochromeCssHf1(applySuperPaleSourcePatchSpGeo1(html));
       // H26 elimina cualquier runtime visual flotante anterior y conserva solo los runtimes estables H14/H15.
       html=html
         .replace(/<script\s+id=["']vf20[2-4]-network-antifraud-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
@@ -4410,7 +4473,7 @@ function serveFile(req, res, file){
       try{
         let payload;
         if(lizAndroid){
-          let raw=fs.readFileSync(file,'utf8')
+          let raw=injectTicketMonochromeCssHf1(applySuperPaleSourcePatchSpGeo1(fs.readFileSync(file,'utf8')))
             .replace(/<script\s+id=["']vf20[3-5]-exact-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<script\s+id=["']vf20[3-5]-schedule-login-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<script\s+id=["']vf215-apk-login-guard["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
@@ -6088,16 +6151,104 @@ function validateSuperPalePlays(db, plays, user){
   for(const p of plays){
     if(String(p.type||'').toLowerCase()!=='superpale') continue;
     const linked=Number(p.linkedLotteryId||p.lotteryId2||0);
-    if(!linked) return {ok:false,message:'Súper Palé requiere dos loterías diferentes. Seleccione al menos 2 loterías habilitadas.'};
-    if(Number(p.lotteryId)===linked) return {ok:false,message:'Súper Palé no puede jugarse en una sola lotería.'};
-    if(!isSuperPalePairAllowed(db, p.lotteryId, linked, user)) return {ok:false,message:'Esta combinación de loterías no está permitida para Súper Palé en su usuario.'};
+    const digits=String(p.number||p.rawNumber||'').replace(/[^0-9]/g,'');
+    if(p.superPaleConfirmed!==true||String(p.superPaleMode||'')!=='manual') return {ok:false,code:'SUPERPALE_MANUAL_CONFIRMATION_REQUIRED',message:'Seleccione manualmente Súper Palé y confirme las dos loterías antes de agregar la jugada.'};
+    if(digits.length!==4) return {ok:false,code:'SUPERPALE_FOUR_DIGITS_REQUIRED',message:'Súper Palé requiere exactamente dos números de dos dígitos.'};
+    if(!linked) return {ok:false,code:'SUPERPALE_TWO_LOTTERIES_REQUIRED',message:'Súper Palé requiere exactamente dos loterías diferentes.'};
+    if(Number(p.lotteryId)===linked) return {ok:false,code:'SUPERPALE_DIFFERENT_LOTTERIES_REQUIRED',message:'Súper Palé no puede jugarse en una sola lotería.'};
+    if(!isSuperPalePairAllowed(db, p.lotteryId, linked, user)) return {ok:false,code:'SUPERPALE_PAIR_NOT_ALLOWED',message:'Esta combinación de loterías no está permitida para Súper Palé en su usuario.'};
     const lot=(db.lotteries||[]).find(l=>Number(l.id)===Number(p.lotteryId));
     const lot2=(db.lotteries||[]).find(l=>Number(l.id)===linked);
-    if(lot?.allowedTypes && !lot.allowedTypes.includes('superpale')) return {ok:false,message:`${lot.name} no permite Súper Palé`};
-    if(lot2?.allowedTypes && !lot2.allowedTypes.includes('superpale')) return {ok:false,message:`${lot2.name} no permite Súper Palé`};
+    if(lot?.allowedTypes && !lot.allowedTypes.includes('superpale')) return {ok:false,code:'SUPERPALE_LOTTERY_NOT_ALLOWED',message:`${lot.name} no permite Súper Palé`};
+    if(lot2?.allowedTypes && !lot2.allowedTypes.includes('superpale')) return {ok:false,code:'SUPERPALE_LINKED_LOTTERY_NOT_ALLOWED',message:`${lot2.name} no permite Súper Palé`};
   }
   return null;
 }
+
+// LIZLOTTERY_H43_SP_GEO1_NATIVE_SIGNED_LOCATION
+function geoPolicy(settings={}){
+  return {
+    required:true,
+    loginRequired:true,
+    salesRequired:true,
+    maxAccuracyMeters:Math.round(clampNumber(settings.locationMaxAccuracyMeters,25,5000,250)),
+    maxAgeSeconds:Math.round(clampNumber(settings.locationMaxAgeSeconds,15,600,120)),
+    blockMock:true
+  };
+}
+function normalizedGeoLocation(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+  const latitude=Number(raw.latitude??raw.lat);
+  const longitude=Number(raw.longitude??raw.lng);
+  const accuracy=Number(raw.accuracy);
+  const capturedAtEpochMs=Number(raw.capturedAtEpochMs||Date.parse(raw.capturedAt||''));
+  return {
+    latitude,longitude,accuracy,capturedAtEpochMs,
+    provider:String(raw.provider||'').trim().slice(0,40),
+    mock:raw.mock===true,
+    permissionGranted:raw.permissionGranted===true,
+    locationServicesEnabled:raw.locationServicesEnabled===true,
+    nativeAttested:raw.nativeAttested===true,
+    proofVersion:String(raw.proofVersion||''),
+    deviceSignature:String(raw.deviceSignature||'').trim(),
+    hardwareId:normalizeHardwareId(raw.hardwareId||''),
+    source:String(raw.source||'android-native').slice(0,40)
+  };
+}
+function geoProofPayload(location,hardwareId){
+  return [
+    'LIZLOC1',
+    normalizeHardwareId(hardwareId||location?.hardwareId||''),
+    Number(location?.latitude).toFixed(6),
+    Number(location?.longitude).toFixed(6),
+    Number(location?.accuracy).toFixed(2),
+    String(Math.trunc(Number(location?.capturedAtEpochMs||0))),
+    String(location?.provider||'').trim().toLowerCase(),
+    location?.mock===true?'1':'0'
+  ].join('|');
+}
+function verifyGeoSignature(device,location,hardwareId){
+  const publicKey=normalizeDevicePublicKey(device?.devicePublicKey||'');
+  if(!publicKey||!location?.deviceSignature||location.proofVersion!=='LIZLOC1')return false;
+  try{
+    const key=crypto.createPublicKey({key:Buffer.from(publicKey,'base64'),format:'der',type:'spki'});
+    return crypto.verify('sha256',Buffer.from(geoProofPayload(location,hardwareId),'utf8'),key,Buffer.from(location.deviceSignature,'base64'));
+  }catch{return false}
+}
+function validateNativeGeo(db,body,device,purpose,hardwareId){
+  const policy=geoPolicy(db.settings||{});
+  const required=String(purpose||'').toUpperCase()==='LOGIN'?policy.loginRequired:policy.salesRequired;
+  if(!required)return {ok:true,location:null,policy};
+  const location=normalizedGeoLocation(body?.location);
+  const fail=(code,message,detail={})=>({ok:false,status:428,body:{ok:false,code,message,locationRequired:true,policy,...detail}});
+  if(!location)return fail('LOCATION_REQUIRED','La ubicación obligatoria no fue recibida. Active la ubicación del equipo e intente nuevamente.');
+  if(!location.permissionGranted)return fail('LOCATION_PERMISSION_REQUIRED','Permiso de ubicación denegado. Actívelo en Ajustes para continuar.');
+  if(!location.locationServicesEnabled)return fail('LOCATION_SERVICES_DISABLED','La ubicación del equipo está apagada. Active GPS/Ubicación para continuar.');
+  if(!location.nativeAttested)return fail('LOCATION_NATIVE_ATTESTATION_REQUIRED','La ubicación debe ser obtenida directamente por la APK autorizada.');
+  if(!Number.isFinite(location.latitude)||location.latitude<-90||location.latitude>90||!Number.isFinite(location.longitude)||location.longitude<-180||location.longitude>180)return fail('LOCATION_COORDINATES_INVALID','Las coordenadas recibidas no son válidas.');
+  if(!Number.isFinite(location.accuracy)||location.accuracy<=0)return fail('LOCATION_ACCURACY_INVALID','La ubicación no informó una precisión válida.');
+  if(location.accuracy>policy.maxAccuracyMeters)return fail('LOCATION_ACCURACY_TOO_LOW',`La ubicación es muy imprecisa (${Math.round(location.accuracy)} m). Espere una señal mejor e intente nuevamente.`,{accuracy:location.accuracy,maxAccuracyMeters:policy.maxAccuracyMeters});
+  if(!Number.isFinite(location.capturedAtEpochMs)||location.capturedAtEpochMs<=0)return fail('LOCATION_TIME_INVALID','La ubicación no contiene una hora válida.');
+  const ageMs=Date.now()-location.capturedAtEpochMs;
+  if(ageMs < -30000)return fail('LOCATION_FROM_FUTURE','La hora de la ubicación no coincide con el servidor.');
+  if(ageMs > policy.maxAgeSeconds*1000)return fail('LOCATION_STALE','La ubicación está vencida. Espere una lectura nueva e intente nuevamente.',{ageSeconds:Math.round(ageMs/1000),maxAgeSeconds:policy.maxAgeSeconds});
+  if(policy.blockMock&&location.mock)return fail('MOCK_LOCATION_BLOCKED','Ubicación simulada detectada. Desactive aplicaciones de ubicación falsa para continuar.');
+  const expectedHardware=normalizeHardwareId(hardwareId||device?.androidId||device?.imei||'');
+  if(location.hardwareId&&expectedHardware&&location.hardwareId!==expectedHardware)return fail('LOCATION_DEVICE_MISMATCH','La ubicación pertenece a otra instalación.');
+  if(!verifyGeoSignature(device,location,expectedHardware))return fail('LOCATION_SIGNATURE_INVALID','No se pudo comprobar la autenticidad de la ubicación.');
+  return {ok:true,location:{latitude:location.latitude,longitude:location.longitude,accuracy:Number(location.accuracy.toFixed(2)),capturedAtEpochMs:Math.trunc(location.capturedAtEpochMs),capturedAt:new Date(location.capturedAtEpochMs).toISOString(),provider:location.provider,mock:false,source:'android-native-signed',validatedAt:now()},policy};
+}
+function recordGeoAudit(db,{purpose,user,device,branchId,location,ticketCode=''}) {
+  if(!location)return;
+  const row={id:uid(),purpose:String(purpose||'').toUpperCase(),userId:user?.id||null,username:user?.username||'',deviceId:device?.id||null,deviceCode:device?.code||'',branchId:Number(branchId||user?.branchId||device?.branchId||0)||null,ticketCode:String(ticketCode||''),location,createdAt:now()};
+  db.locationAudit ||= [];
+  db.locationAudit.unshift(row);
+  if(db.locationAudit.length>3000)db.locationAudit.length=3000;
+  if(user)user.lastLocation={...location,updatedAt:row.createdAt};
+  if(device)device.lastLocation={...location,updatedAt:row.createdAt};
+  return row;
+}
+
 function normalizePlay(p, idx=0){
   const type=(p.type && String(p.type).toLowerCase()) || detectType(p.number);
   const lotteryId=Number(p.lotteryId||p.lottery_id||1);
@@ -6105,6 +6256,7 @@ function normalizePlay(p, idx=0){
   const amount=Number(p.amount||p.monto||0);
   const out={ id: uid()+idx, lotteryId, lottery:p.lottery||'', type, number:formatNumber(p.number,type), rawNumber:String(p.number||''), amount };
   if(linkedLotteryId){ out.linkedLotteryId=linkedLotteryId; out.linkedLottery=p.linkedLottery||''; }
+  if(type==='superpale'){ out.superPaleConfirmed=p.superPaleConfirmed===true; out.superPaleMode=String(p.superPaleMode||''); }
   return out;
 }
 
@@ -7806,7 +7958,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7943,10 +8095,18 @@ const coreRequestHandler=async(req,res)=>{
       user.lastDeviceCode=device.code; user.lastDeviceId=device.id;
     }
 
+    let acceptedLoginLocation=null;
+    if(isNativeApkClient){
+      const geoGate=validateNativeGeo(db,body,device,'LOGIN',apkCtx.hardwareId||hardwareFromRequest(req,body));
+      if(!geoGate.ok)return send(res,geoGate.status,geoGate.body);
+      acceptedLoginLocation=geoGate.location;
+      recordGeoAudit(db,{purpose:'LOGIN',user,device,branchId:user.branchId,location:acceptedLoginLocation});
+    }
+
     const session=createSession(db,user,req,{deviceCode:device?.code||'',hardwareId:device?normalizeHardwareId(device.androidId||device.imei||hardwareFromRequest(req,body)):hardwareFromRequest(req,body),clientType});
     user.lastLoginAt=now();
     audit(db,'LOGIN',`Inicio de sesión seguro ${user.username}${device?' desde '+device.code:''}`,user.username); writeDb(db);
-    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
+    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,locationRequired:true,locationMode:'NATIVE_SIGNED_GEO1',locationPolicy:geoPolicy(db.settings),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
@@ -8873,6 +9033,12 @@ const coreRequestHandler=async(req,res)=>{
   if((url.pathname==='/api/tickets'||url.pathname==='/api/v1/tickets') && req.method==='POST'){
     const auth=requirePermModule(req,res,db,'sales:create','vender','No tienes permiso para vender'); if(!auth) return;
     const b=await readBody(req);
+    const h43SaleDevice=h43LocalDevice(db,auth,req);
+    const h43NativeSaleRequest=['apk','android','sunmi'].includes(String(b.clientType||'').trim().toLowerCase())||/LizLotteryAndroid\//i.test(String(req.headers['user-agent']||''));
+    const saleGeoGate=h43NativeSaleRequest
+      ?validateNativeGeo(db,b,h43SaleDevice,'SALE',hardwareFromRequest(req,b)||h43SaleDevice?.androidId||h43SaleDevice?.imei||'')
+      :{ok:true,location:null};
+    if(!saleGeoGate.ok)return send(res,saleGeoGate.status,saleGeoGate.body);
     const tx=clientTxInfo(req,b);
     if(!tx.ok)return send(res,400,{ok:false,code:tx.code,message:tx.message});
     const clientTxId=tx.value;
@@ -8901,9 +9067,10 @@ const coreRequestHandler=async(req,res)=>{
       b.managedByUserId=workspaceOwner?Number(workspaceOwner.id):null;
       const device=h43LocalDevice(db,auth,req);
       const customer=upsertCustomer(db,b);
-      const ticket={id:uid(),code:generateTicketCode(db),clientTxId,client_tx_id:clientTxId,clientSaleId:clientTxId,clientRequestHash:requestHash,branchId,userId:auth.user.id,deviceId:device?.id||null,deviceCode:device?.code||auth.session?.deviceCode||'',managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),serverAcceptedAtEpochMs,clockSource:'SERVER'};
+      const ticket={id:uid(),code:generateTicketCode(db),clientTxId,client_tx_id:clientTxId,clientSaleId:clientTxId,clientRequestHash:requestHash,branchId,userId:auth.user.id,deviceId:device?.id||null,deviceCode:device?.code||auth.session?.deviceCode||'',managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,customerId:customer?.id||null,customerName:b.customerName||b.customer||customer?.name||'',customerPhone:b.customerPhone||b.phone||customer?.phone||'',plays,total,location:saleGeoGate.location,status:'PENDIENTE',prize:0,paidAmount:0,cancelReason:'',createdAt:now(),updatedAt:now(),serverAcceptedAtEpochMs,clockSource:'SERVER'};
       ticket.thermal=ticketThermal(ticket,db);
       db.tickets.unshift(ticket);
+      recordGeoAudit(db,{purpose:'SALE',user:auth.user,device,branchId,location:saleGeoGate.location,ticketCode:ticket.code});
       refreshCustomerTotals(db);
       audit(db,'TICKET_CREATE',`${ticket.code} RD$ ${ticket.total} · tx ${clientTxId}`,auth.user.username,{clientTxId,serverAcceptedAtEpochMs});
       const write=writeDb(db);
@@ -9288,6 +9455,15 @@ const coreRequestHandler=async(req,res)=>{
     if(b.branchId!==undefined&&!isSuperAdmin(auth)&&!assertBranchScope(auth,db,b.branchId,res)) return;
     Object.assign(rule,b,{updatedAt:now(),updatedBy:auth.user.username}); audit(db,'LIMIT_UPDATE',JSON.stringify(rule),auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:rule});
   }
+
+  if(url.pathname==='/api/master/location-audit' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede consultar ubicaciones'});
+    const limit=Math.round(clampNumber(url.searchParams.get('limit'),1,500,100));
+    return send(res,200,{ok:true,data:(db.locationAudit||[]).slice(0,limit),policy:geoPolicy(db.settings)});
+  }
+
   if(url.pathname==='/api/settings' && req.method==='PATCH'){
     const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
     const b=await readBody(req);
@@ -9330,12 +9506,18 @@ const coreRequestHandler=async(req,res)=>{
       }
     });
     db.settings = {...db.settings, ...b};
+    db.settings.requireLocation=true;
+    db.settings.locationRequiredForLogin=true;
+    db.settings.locationRequiredForSales=true;
+    db.settings.blockMockLocation=true;
+    db.settings.locationMaxAccuracyMeters=Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250));
+    db.settings.locationMaxAgeSeconds=Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120));
     db.settings.ticketFontSizes = normalizeTicketFontSizes(db.settings);
     db.settings.updatedAt=now(); db.settings.updatedBy=auth.user.username;
     bumpSettingsRevision(db);
     audit(db,'SETTINGS_UPDATE','Configuración actualizada',auth.user.username); writeDb(db);
     const settingsSyncMeta={dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),serverTime:now()};
-    wsNotifyPos('settings:update',{...posDesignWsPayload(db.settings),salesPermissions:db.settings.salesPermissions,limits:db.settings.limits,screenPermissions:db.settings.screenPermissions,ticketPrintFontSize:db.settings.ticketPrintFontSize,ticketFontSizes:db.settings.ticketFontSizes,...settingsSyncMeta});
+    wsNotifyPos('settings:update',{...posDesignWsPayload(db.settings),salesPermissions:db.settings.salesPermissions,limits:db.settings.limits,screenPermissions:db.settings.screenPermissions,requireLocation:true,locationMaxAccuracyMeters:db.settings.locationMaxAccuracyMeters,locationMaxAgeSeconds:db.settings.locationMaxAgeSeconds,blockMockLocation:true,ticketPrintFontSize:db.settings.ticketPrintFontSize,ticketFontSizes:db.settings.ticketFontSizes,...settingsSyncMeta});
     wsNotifyAdmins('settings:update',{...posDesignWsPayload(db.settings),salesPermissions:db.settings.salesPermissions,limits:db.settings.limits,screenPermissions:db.settings.screenPermissions,...settingsSyncMeta});
     wsEmitSyncRefresh();
     return send(res,200,{ok:true,data:db.settings,...settingsSyncMeta});
