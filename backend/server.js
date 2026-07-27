@@ -2341,7 +2341,7 @@ function resetTicketsAfterResultRemoval(db, removed){
   const recalculated=recalcAllTicketsWithResults(db);
   return {reset,recalculated};
 }
-const POS_UNIQUE_PLAYS_RUNTIME_H7 = "<script id=\"vf197-unique-multilottery-preview-runtime\">\n(function(){\n  'use strict';\n  if(window.__vf197UniqueMultiLotteryPreview)return;\n  window.__vf197UniqueMultiLotteryPreview=true;\n\n  var pendingEdit=null;\n  var patchTimer=0;\n  var previewPatching=false;\n  var previewRootSeen=null;\n  var previewSignature='';\n  var lastRefreshPreviewSignature='';\n  window.__vf220StableEditableTicketPreview=true;\n\n  function digits(value){return String(value==null?'':value).replace(/\\D/g,'');}\n  function typeOf(play){return String(play&&play.type||'directo').toLowerCase();}\n  function linkedId(play){return Number(play&&(play.linkedLotteryId||play.lotteryId2)||0);}\n  function amount(value){var n=Number(value||0);return Number.isFinite(n)?Math.round(n*100)/100:0;}\n  function money(value){return amount(value).toFixed(2);}\n  function esc(value){return String(value==null?'':value).replace(/[&<>\"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch];});}\n  function typeLabel(type){\n    try{if(typeof typeName==='function')return String(typeName(type));}catch(error){}\n    return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[type]||type;\n  }\n  function formattedNumber(play){\n    var type=typeOf(play),raw=digits(play&&(play.number||play.rawNumber));\n    if(type==='pale'||type==='superpale'){raw=raw.padStart(4,'0').slice(-4);return raw.slice(0,2)+'-'+raw.slice(2);}\n    if(type==='tripleta'){raw=raw.padStart(6,'0').slice(-6);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4);}\n    if(type==='pega4'){raw=raw.padStart(8,'0').slice(-8);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6);}\n    return raw.padStart(2,'0').slice(-2);\n  }\n  function internalKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    var lotteryId=Number(play&&play.lotteryId||0);\n    if(type==='superpale'){\n      var pair=[lotteryId,linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return lotteryId+'|'+type+'|'+number;\n  }\n  function visibleKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    if(type==='superpale'){\n      var pair=[Number(play&&play.lotteryId||0),linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return type+'|'+number;\n  }\n  function mergeInternalPlays(){\n    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;\n    var merged=[],map=new Map();\n    plays.forEach(function(original){\n      if(!original)return;\n      var play=Object.assign({},original),key=internalKey(play),previous=map.get(key);\n      if(!previous){play.amount=amount(play.amount);map.set(key,play);merged.push(play);return;}\n      previous.amount=amount(previous.amount)+amount(play.amount);\n      if(!previous.lottery&&play.lottery)previous.lottery=play.lottery;\n      if(!previous.linkedLottery&&play.linkedLottery)previous.linkedLottery=play.linkedLottery;\n    });\n    plays.splice.apply(plays,[0,plays.length].concat(merged));\n  }\n  function visibleGroups(){\n    var groups=[],map=new Map();\n    if(typeof plays==='undefined'||!Array.isArray(plays))return groups;\n    plays.forEach(function(play,index){\n      if(!play)return;\n      var key=visibleKey(play),group=map.get(key);\n      if(!group){\n        group={key:key,type:typeOf(play),number:formattedNumber(play),rows:[],byLottery:new Map()};\n        map.set(key,group);groups.push(group);\n      }\n      group.rows.push({play:play,index:index});\n      var lid=String(Number(play.lotteryId||0))+'+'+String(linkedId(play)||0);\n      group.byLottery.set(lid,amount(group.byLottery.get(lid)||0)+amount(play.amount));\n    });\n    return groups;\n  }\n  function groupAmount(group){\n    var values=Array.from(group.byLottery.values()).map(amount);\n    if(!values.length)return 0;\n    var first=values[0];\n    var equal=values.every(function(v){return Math.abs(v-first)<0.009;});\n    return equal?first:first;\n  }\n  function groupLine(group,index){\n    return (index+1)+'. '+String(typeLabel(group.type)).toUpperCase()+' | '+group.number+' | RD$ '+money(groupAmount(group));\n  }\n  function syncPendingEdit(){\n    if(!pendingEdit||typeof plays==='undefined'||!Array.isArray(plays))return;\n    var primary=plays[pendingEdit.primaryIndex];\n    if(!primary)return;\n    var current=typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount);\n    if(current===pendingEdit.before)return;\n    pendingEdit.targets.forEach(function(target){\n      var candidate=plays[target.index];\n      if(!candidate||Number(candidate.lotteryId||0)!==target.lotteryId||linkedId(candidate)!==target.linkedLotteryId){\n        candidate=plays.find(function(p){return Number(p&&p.lotteryId||0)===target.lotteryId&&linkedId(p)===target.linkedLotteryId&&typeOf(p)===pendingEdit.oldType&&digits(p.number||p.rawNumber)===pendingEdit.oldNumber;});\n      }\n      if(!candidate)return;\n      candidate.type=primary.type;\n      candidate.number=primary.number;\n      candidate.rawNumber=primary.rawNumber||primary.number;\n      candidate.amount=amount(primary.amount);\n    });\n    pendingEdit=null;\n  }\n  function armEdit(group,primaryIndex){\n    var primary=typeof plays!=='undefined'&&Array.isArray(plays)?plays[primaryIndex]:null;\n    if(!primary)return;\n    pendingEdit={\n      primaryIndex:primaryIndex,\n      before:typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount),\n      oldType:typeOf(primary),oldNumber:digits(primary.number||primary.rawNumber),\n      targets:group.rows.map(function(row){return {index:row.index,lotteryId:Number(row.play.lotteryId||0),linkedLotteryId:linkedId(row.play)};})\n    };\n    setTimeout(function(){pendingEdit=null;},120000);\n  }\n  function removeGroup(group){\n    if(typeof plays==='undefined'||!Array.isArray(plays))return;\n    for(var i=plays.length-1;i>=0;i--)if(visibleKey(plays[i])===group.key)plays.splice(i,1);\n    try{if(typeof draw==='function')draw();}catch(error){}\n    try{if(typeof refreshSavePrintPreviewIfOpen==='function')refreshSavePrintPreviewIfOpen();}catch(error){}\n    try{if(typeof show==='function')show('Jugada eliminada de todas las loterías seleccionadas');}catch(error){}\n    schedulePreviewPatch();\n  }\n  function renderUniqueList(){\n    var box=document.getElementById('playsBox');\n    var groups=visibleGroups();\n    window.__vf197VisiblePlayGroups=groups.map(function(group){return group.key;});\n    if(box){\n      if(!groups.length)box.innerHTML='Sin jugadas';\n      else box.innerHTML=groups.map(function(group,index){\n        return '<div class=\"play vf197-unique-play\" data-vf197-group=\"'+index+'\">'+\n          '<span>'+esc(groupLine(group,index))+'</span>'+\n          '<button class=\"xbtn\" type=\"button\" onclick=\"vf197DeleteVisiblePlay('+index+',event)\">×</button></div>';\n      }).join('');\n    }\n    var detail=document.getElementById('detailBox');\n    if(detail)detail.innerHTML=groups.map(function(group,index){return esc(groupLine(group,index));}).join('<br>');\n  }\n  window.vf197DeleteVisiblePlay=function(index,event){\n    try{if(event){event.preventDefault();event.stopPropagation();}}catch(error){}\n    var group=visibleGroups()[Number(index)];if(group)removeGroup(group);\n  };\n\n  function buttonText(button){return String(button&&button.textContent||'').trim().toLowerCase();}\n  function findPreviewRoot(){\n    var nodes=document.querySelectorAll('h1,h2,h3,h4,strong,b,span,div');\n    for(var i=0;i<nodes.length;i++){\n      var own=String(nodes[i].textContent||'').trim();\n      if(own.indexOf('Vista previa editable del ticket')<0)continue;\n      var root=nodes[i];\n      for(var depth=0;depth<9&&root;depth++,root=root.parentElement){\n        var txt=String(root.textContent||'');\n        if(txt.indexOf('Guardar / Imprimir')>=0&&txt.indexOf('Cambiar lotería')>=0)return root;\n      }\n    }\n    return null;\n  }\n  function findActionRow(button,root){\n    var node=button&&button.parentElement;\n    for(var depth=0;depth<6&&node&&node!==root;depth++,node=node.parentElement){\n      var buttons=node.querySelectorAll('button');\n      var hasEdit=false,hasDelete=false;\n      for(var i=0;i<buttons.length;i++){var t=buttonText(buttons[i]);if(t==='editar')hasEdit=true;if(t==='eliminar')hasDelete=true;}\n      if(hasEdit&&hasDelete&&String(node.textContent||'').indexOf('RD$')>=0)return node;\n    }\n    return null;\n  }\n  function indexFromRow(row,fallback){\n    var buttons=row.querySelectorAll('button');\n    for(var i=0;i<buttons.length;i++){\n      var raw=String(buttons[i].getAttribute('onclick')||'');\n      var match=raw.match(/\\((?:\\s*)?(\\d+)/);\n      if(match)return Number(match[1]);\n    }\n    return fallback;\n  }\n  function prepareActionRow(row,group,groupIndex,primaryIndex){\n    var buttons=Array.prototype.slice.call(row.querySelectorAll('button'));\n    var edit=buttons.find(function(b){return buttonText(b)==='editar';});\n    var del=buttons.find(function(b){return buttonText(b)==='eliminar';});\n    if(!edit||!del)return;\n    if(!edit.__vf197EditBound){\n      edit.addEventListener('click',function(){armEdit(group,primaryIndex);},{capture:true});\n      edit.__vf197EditBound=true;\n    }\n    if(!del.__vf197DeleteBound){\n      del.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();removeGroup(group);},{capture:true});\n      del.__vf197DeleteBound=true;\n    }\n    var line=groupLine(group,groupIndex);\n    if(row.getAttribute('data-vf197-line')===line)return;\n    row.setAttribute('data-vf197-line',line);\n    while(row.firstChild)row.removeChild(row.firstChild);\n    var label=document.createElement('div');\n    label.className='vf197-preview-label';\n    label.textContent=line;\n    label.style.fontWeight='800';\n    label.style.fontSize='1em';\n    label.style.lineHeight='1.25';\n    label.style.minWidth='0';\n    var actions=document.createElement('div');\n    actions.className='vf197-preview-actions';\n    actions.style.display='flex';actions.style.gap='8px';actions.style.alignItems='center';\n    actions.appendChild(edit);actions.appendChild(del);\n    row.style.display='grid';row.style.gridTemplateColumns='minmax(0,1fr) auto';row.style.alignItems='center';row.style.gap='10px';\n    row.appendChild(label);row.appendChild(actions);\n  }\n  function updateVisibleCount(root,count){\n    var nodes=root.querySelectorAll('div,span,strong,b');\n    for(var i=0;i<nodes.length;i++){\n      var txt=String(nodes[i].textContent||'').trim();\n      if(/^\\d+\\s+jugadas?$/i.test(txt))nodes[i].textContent=count+' '+(count===1?'jugada':'jugadas');\n    }\n  }\n  function sectionType(line){\n    var value=String(line||'').toUpperCase();\n    if(value.indexOf('SUPER PALE')>=0||value.indexOf('SÚPER PALÉ')>=0)return 'superpale';\n    if(value.indexOf('TRIPLETA')>=0)return 'tripleta';\n    if(value.indexOf('PEGA 4')>=0)return 'pega4';\n    if(value.indexOf('DIRECTO')>=0)return 'directo';\n    if(value.indexOf('PALE')>=0||value.indexOf('PALÉ')>=0)return 'pale';\n    return '';\n  }\n  function sectionHeader(type){return '======= '+String(typeLabel(type)).toUpperCase()+' =======';}\n  function rewriteReceiptText(original,groups){\n    var lines=String(original||'').replace(/\\r/g,'').split('\\n');\n    var first=-1;\n    for(var i=0;i<lines.length;i++){if(sectionType(lines[i])){first=i;break;}}\n    if(first<0)return original;\n    var suffixStart=lines.length;\n    for(var j=first+1;j<lines.length;j++){\n      if(/^\\s*(TOTAL\\b|Total:|QR\\/CODIGO|ESTADO:|GRACIAS\\b)/i.test(lines[j])){suffixStart=j;break;}\n    }\n    var prefix=lines.slice(0,first);\n    var suffix=lines.slice(suffixStart);\n    var types=[];\n    groups.forEach(function(g){if(types.indexOf(g.type)<0)types.push(g.type);});\n    var body=[];\n    types.forEach(function(type){\n      var same=groups.filter(function(g){return g.type===type;});\n      if(!same.length)return;\n      body.push(sectionHeader(type));\n      same.forEach(function(g){body.push('   '+g.number+' | RD$ '+money(groupAmount(g)));});\n      body.push('------------------------------');\n    });\n    return prefix.concat(body,suffix).join('\\n').replace(/\\n{3,}/g,'\\n\\n');\n  }\n  function rewriteReceipt(root,groups){\n    var candidates=Array.prototype.slice.call(root.querySelectorAll('pre,textarea,code'));\n    if(!candidates.length){\n      candidates=Array.prototype.slice.call(root.querySelectorAll('div')).filter(function(el){\n        try{var ws=getComputedStyle(el).whiteSpace;return ws&&ws.indexOf('pre')===0;}catch(error){return false;}\n      });\n    }\n    candidates.forEach(function(el){\n      var original=el.tagName==='TEXTAREA'?el.value:String(el.textContent||'');\n      if(original.indexOf('RD$')<0||!sectionType(original))return;\n      var next=rewriteReceiptText(original,groups);\n      if(next===original)return;\n      if(el.tagName==='TEXTAREA')el.value=next;else el.textContent=next;\n    });\n  }\n  function playDataSignature(){\n    return visibleGroups().map(function(group){\n      return group.key+'|'+group.number+'|'+money(groupAmount(group))+'|'+group.rows.length;\n    }).join('||');\n  }\n  function editingInside(root){\n    var active=document.activeElement;\n    if(!active||!root||!root.contains(active))return false;\n    var tag=String(active.tagName||'').toUpperCase();\n    return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||active.isContentEditable===true;\n  }\n  function ensureStablePreviewStyle(root){\n    if(!root)return;\n    root.classList.add('vf220-stable-ticket-preview');\n    root.setAttribute('data-vf220-stable-preview','1');\n    var style=document.getElementById('vf220-stable-ticket-preview-css');\n    if(style)return;\n    style=document.createElement('style');\n    style.id='vf220-stable-ticket-preview-css';\n    style.textContent='.vf220-stable-ticket-preview{opacity:1!important;visibility:visible!important}.vf220-stable-ticket-preview *{animation-duration:0s!important;animation-delay:0s!important}.vf220-stable-ticket-preview .vf197-preview-label,.vf220-stable-ticket-preview .vf197-preview-actions{transition:none!important}';\n    (document.head||document.documentElement).appendChild(style);\n  }\n  function patchEditablePreview(force){\n    if(previewPatching)return;\n    var root=findPreviewRoot();\n    if(!root){previewRootSeen=null;previewSignature='';return;}\n    ensureStablePreviewStyle(root);\n    if(editingInside(root)&&!force)return;\n    var groups=visibleGroups();\n    var editButtons=Array.prototype.slice.call(root.querySelectorAll('button')).filter(function(b){return buttonText(b)==='editar';});\n    var signature=playDataSignature()+'|edit='+editButtons.length+'|root='+String(root.childElementCount||0);\n    if(!force&&root===previewRootSeen&&signature===previewSignature)return;\n    previewPatching=true;\n    try{\n      var rows=[];\n      editButtons.forEach(function(button){var row=findActionRow(button,root);if(row&&rows.indexOf(row)<0)rows.push(row);});\n      var byGroup=new Map();\n      rows.forEach(function(row,fallback){\n        var index=indexFromRow(row,fallback),play=(typeof plays!=='undefined'&&Array.isArray(plays))?plays[index]:null;\n        if(!play)return;\n        var key=visibleKey(play),entry=byGroup.get(key);\n        if(!entry){entry=[];byGroup.set(key,entry);}entry.push({row:row,index:index});\n      });\n      groups.forEach(function(group,groupIndex){\n        var entries=byGroup.get(group.key)||[];\n        if(!entries.length)return;\n        entries.forEach(function(entry,index){\n          var nextDisplay=index===0?'':'none';\n          if(entry.row.style.display!==nextDisplay)entry.row.style.display=nextDisplay;\n        });\n        prepareActionRow(entries[0].row,group,groupIndex,entries[0].index);\n      });\n      updateVisibleCount(root,groups.length);\n      rewriteReceipt(root,groups);\n      previewRootSeen=root;\n      previewSignature=signature;\n      lastRefreshPreviewSignature=playDataSignature();\n    }finally{\n      previewPatching=false;\n    }\n  }\n  function schedulePreviewPatch(force){\n    clearTimeout(patchTimer);\n    patchTimer=setTimeout(function(){patchEditablePreview(!!force);},120);\n  }\n\n  var originalDraw=typeof window.draw==='function'?window.draw:null;\n  window.draw=function(){\n    syncPendingEdit();\n    mergeInternalPlays();\n    var result;if(originalDraw)result=originalDraw.apply(this,arguments);\n    renderUniqueList();schedulePreviewPatch();return result;\n  };\n  function wrapPreviewFunction(name){\n    var fn=window[name];if(typeof fn!=='function'||fn.__vf197Wrapped)return;\n    var wrapped=function(){\n      var root=findPreviewRoot();\n      var signature=playDataSignature();\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&signature===lastRefreshPreviewSignature){\n        schedulePreviewPatch(false);\n        return;\n      }\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&editingInside(root))return;\n      var result=fn.apply(this,arguments);\n      lastRefreshPreviewSignature=signature;\n      schedulePreviewPatch(name!=='refreshSavePrintPreviewIfOpen');\n      return result;\n    };\n    wrapped.__vf197Wrapped=true;window[name]=wrapped;\n  }\n  function wrapKnownPreviewFunctions(){\n    ['openSavePrintPreview','showSavePrintPreview','refreshSavePrintPreviewIfOpen','renderSavePrintPreview','openTicketPreview','showTicketPreview'].forEach(wrapPreviewFunction);\n  }\n  function refresh(){try{wrapKnownPreviewFunctions();if(typeof draw==='function')draw();else renderUniqueList();schedulePreviewPatch();}catch(error){}}\n  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else setTimeout(refresh,0);\n  window.addEventListener('pageshow',refresh);\n  if(typeof MutationObserver==='function'){\n    var observer=new MutationObserver(function(mutations){\n      if(previewPatching)return;\n      var root=findPreviewRoot();\n      for(var i=0;i<mutations.length;i++){\n        var mutation=mutations[i];\n        if(mutation.type!=='childList')continue;\n        if(root&&(mutation.target===root||root.contains(mutation.target))){schedulePreviewPatch(false);return;}\n        var added=Array.prototype.slice.call(mutation.addedNodes||[]);\n        for(var j=0;j<added.length;j++){\n          var node=added[j];\n          var text=String(node&&node.textContent||'');\n          if(text.indexOf('Vista previa editable del ticket')>=0||text.indexOf('Guardar / Imprimir')>=0){schedulePreviewPatch(true);return;}\n        }\n      }\n    });\n    observer.observe(document.documentElement||document.body,{childList:true,subtree:true});\n  }\n  var wrapAttempts=0,wrapTimer=setInterval(function(){wrapKnownPreviewFunctions();if(++wrapAttempts>20)clearInterval(wrapTimer);},250);\n})();\n</script>";
+const POS_UNIQUE_PLAYS_RUNTIME_H7 = "<script id=\"vf197-unique-multilottery-preview-runtime\">\n(function(){\n  'use strict';\n  if(window.__vf197UniqueMultiLotteryPreview)return;\n  window.__vf197UniqueMultiLotteryPreview=true;\n\n  var pendingEdit=null;\n  var patchTimer=0;\n  var previewPatching=false;\n  var previewRootSeen=null;\n  var previewSignature='';\n  var lastRefreshPreviewSignature='';\n  window.__vf220StableEditableTicketPreview=true;\n\n  function digits(value){return String(value==null?'':value).replace(/\\D/g,'');}\n  function typeOf(play){return String(play&&play.type||'directo').toLowerCase();}\n  function linkedId(play){return Number(play&&(play.linkedLotteryId||play.lotteryId2)||0);}\n  function amount(value){var n=Number(value||0);return Number.isFinite(n)?Math.round(n*100)/100:0;}\n  function money(value){return amount(value).toFixed(2);}\n  function esc(value){return String(value==null?'':value).replace(/[&<>\"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch];});}\n  function typeLabel(type){\n    try{if(typeof typeName==='function')return String(typeName(type));}catch(error){}\n    return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[type]||type;\n  }\n  function formattedNumber(play){\n    var type=typeOf(play),raw=digits(play&&(play.number||play.rawNumber));\n    if(type==='pale'||type==='superpale'){raw=raw.padStart(4,'0').slice(-4);return raw.slice(0,2)+'-'+raw.slice(2);}\n    if(type==='tripleta'){raw=raw.padStart(6,'0').slice(-6);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4);}\n    if(type==='pega4'){raw=raw.padStart(8,'0').slice(-8);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6);}\n    return raw.padStart(2,'0').slice(-2);\n  }\n  function internalKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    var lotteryId=Number(play&&play.lotteryId||0);\n    if(type==='superpale'){\n      var pair=[lotteryId,linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return lotteryId+'|'+type+'|'+number;\n  }\n  function visibleKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    if(type==='superpale'){\n      var pair=[Number(play&&play.lotteryId||0),linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return type+'|'+number;\n  }\n  function mergeInternalPlays(){\n    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;\n    var merged=[],map=new Map();\n    plays.forEach(function(original){\n      if(!original)return;\n      var play=Object.assign({},original),key=internalKey(play),previous=map.get(key);\n      if(!previous){play.amount=amount(play.amount);map.set(key,play);merged.push(play);return;}\n      previous.amount=amount(previous.amount)+amount(play.amount);\n      if(!previous.lottery&&play.lottery)previous.lottery=play.lottery;\n      if(!previous.linkedLottery&&play.linkedLottery)previous.linkedLottery=play.linkedLottery;\n    });\n    plays.splice.apply(plays,[0,plays.length].concat(merged));\n  }\n  function visibleGroups(){\n    var groups=[],map=new Map();\n    if(typeof plays==='undefined'||!Array.isArray(plays))return groups;\n    plays.forEach(function(play,index){\n      if(!play)return;\n      var key=visibleKey(play),group=map.get(key);\n      if(!group){\n        group={key:key,type:typeOf(play),number:formattedNumber(play),rows:[],byLottery:new Map()};\n        map.set(key,group);groups.push(group);\n      }\n      group.rows.push({play:play,index:index});\n      var lid=String(Number(play.lotteryId||0))+'+'+String(linkedId(play)||0);\n      group.byLottery.set(lid,amount(group.byLottery.get(lid)||0)+amount(play.amount));\n    });\n    return groups;\n  }\n  function groupAmount(group){\n    var values=Array.from(group.byLottery.values()).map(amount);\n    if(!values.length)return 0;\n    var first=values[0];\n    var equal=values.every(function(v){return Math.abs(v-first)<0.009;});\n    return equal?first:first;\n  }\n  function groupLine(group,index){\n    return (index+1)+'. '+String(typeLabel(group.type)).toUpperCase()+' | '+group.number+' | RD$ '+money(groupAmount(group));\n  }\n  function syncPendingEdit(){\n    if(!pendingEdit||typeof plays==='undefined'||!Array.isArray(plays))return;\n    var primary=plays[pendingEdit.primaryIndex];\n    if(!primary)return;\n    var current=typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount);\n    if(current===pendingEdit.before)return;\n    pendingEdit.targets.forEach(function(target){\n      var candidate=plays[target.index];\n      if(!candidate||Number(candidate.lotteryId||0)!==target.lotteryId||linkedId(candidate)!==target.linkedLotteryId){\n        candidate=plays.find(function(p){return Number(p&&p.lotteryId||0)===target.lotteryId&&linkedId(p)===target.linkedLotteryId&&typeOf(p)===pendingEdit.oldType&&digits(p.number||p.rawNumber)===pendingEdit.oldNumber;});\n      }\n      if(!candidate)return;\n      candidate.type=primary.type;\n      candidate.number=primary.number;\n      candidate.rawNumber=primary.rawNumber||primary.number;\n      candidate.amount=amount(primary.amount);\n    });\n    pendingEdit=null;\n  }\n  function armEdit(group,primaryIndex){\n    var primary=typeof plays!=='undefined'&&Array.isArray(plays)?plays[primaryIndex]:null;\n    if(!primary)return;\n    pendingEdit={\n      primaryIndex:primaryIndex,\n      before:typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount),\n      oldType:typeOf(primary),oldNumber:digits(primary.number||primary.rawNumber),\n      targets:group.rows.map(function(row){return {index:row.index,lotteryId:Number(row.play.lotteryId||0),linkedLotteryId:linkedId(row.play)};})\n    };\n    setTimeout(function(){pendingEdit=null;},120000);\n  }\n  function removeGroup(group){\n    if(typeof plays==='undefined'||!Array.isArray(plays))return;\n    for(var i=plays.length-1;i>=0;i--)if(visibleKey(plays[i])===group.key)plays.splice(i,1);\n    try{if(typeof draw==='function')draw();}catch(error){}\n    try{if(typeof refreshSavePrintPreviewIfOpen==='function')refreshSavePrintPreviewIfOpen();}catch(error){}\n    try{if(typeof show==='function')show('Jugada eliminada de todas las loterías seleccionadas');}catch(error){}\n    schedulePreviewPatch();\n  }\n  function renderUniqueList(){\n    var box=document.getElementById('playsBox');\n    var groups=visibleGroups();\n    window.__vf197VisiblePlayGroups=groups.map(function(group){return group.key;});\n    if(box){\n      if(!groups.length)box.innerHTML='Sin jugadas';\n      else box.innerHTML=groups.map(function(group,index){\n        return '<div class=\"play vf197-unique-play\" data-vf197-group=\"'+index+'\">'+\n          '<span>'+esc(groupLine(group,index))+'</span>'+\n          '<button class=\"xbtn\" type=\"button\" onclick=\"vf197DeleteVisiblePlay('+index+',event)\">×</button></div>';\n      }).join('');\n    }\n    var detail=document.getElementById('detailBox');\n    if(detail)detail.innerHTML=groups.map(function(group,index){return esc(groupLine(group,index));}).join('<br>');\n  }\n  window.vf197DeleteVisiblePlay=function(index,event){\n    try{if(event){event.preventDefault();event.stopPropagation();}}catch(error){}\n    var group=visibleGroups()[Number(index)];if(group)removeGroup(group);\n  };\n\n  function buttonText(button){return String(button&&button.textContent||'').trim().toLowerCase();}\n  function findPreviewRoot(){\n    var nodes=document.querySelectorAll('h1,h2,h3,h4,strong,b,span,div');\n    for(var i=0;i<nodes.length;i++){\n      var own=String(nodes[i].textContent||'').trim();\n      if(own.indexOf('Vista previa editable del ticket')<0)continue;\n      var root=nodes[i];\n      for(var depth=0;depth<9&&root;depth++,root=root.parentElement){\n        var txt=String(root.textContent||'');\n        if(txt.indexOf('Guardar / Imprimir')>=0&&txt.indexOf('Cambiar lotería')>=0)return root;\n      }\n    }\n    return null;\n  }\n  function findActionRow(button,root){\n    var node=button&&button.parentElement;\n    for(var depth=0;depth<6&&node&&node!==root;depth++,node=node.parentElement){\n      var buttons=node.querySelectorAll('button');\n      var hasEdit=false,hasDelete=false;\n      for(var i=0;i<buttons.length;i++){var t=buttonText(buttons[i]);if(t==='editar')hasEdit=true;if(t==='eliminar')hasDelete=true;}\n      if(hasEdit&&hasDelete&&String(node.textContent||'').indexOf('RD$')>=0)return node;\n    }\n    return null;\n  }\n  function indexFromRow(row,fallback){\n    var buttons=row.querySelectorAll('button');\n    for(var i=0;i<buttons.length;i++){\n      var raw=String(buttons[i].getAttribute('onclick')||'');\n      var match=raw.match(/\\((?:\\s*)?(\\d+)/);\n      if(match)return Number(match[1]);\n    }\n    return fallback;\n  }\n  function prepareActionRow(row,group,groupIndex,primaryIndex){\n    var buttons=Array.prototype.slice.call(row.querySelectorAll('button'));\n    var edit=buttons.find(function(b){return buttonText(b)==='editar';});\n    var del=buttons.find(function(b){return buttonText(b)==='eliminar';});\n    if(!edit||!del)return;\n    if(!edit.__vf197EditBound){\n      edit.addEventListener('click',function(){armEdit(group,primaryIndex);},{capture:true});\n      edit.__vf197EditBound=true;\n    }\n    if(!del.__vf197DeleteBound){\n      del.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();removeGroup(group);},{capture:true});\n      del.__vf197DeleteBound=true;\n    }\n    var line=groupLine(group,groupIndex);\n    if(row.getAttribute('data-vf197-line')===line)return;\n    row.setAttribute('data-vf197-line',line);\n    while(row.firstChild)row.removeChild(row.firstChild);\n    var label=document.createElement('div');\n    label.className='vf197-preview-label';\n    label.textContent=line;\n    label.style.fontWeight='800';\n    label.style.fontSize='1em';\n    label.style.lineHeight='1.25';\n    label.style.minWidth='0';\n    var actions=document.createElement('div');\n    actions.className='vf197-preview-actions';\n    actions.style.display='flex';actions.style.gap='8px';actions.style.alignItems='center';\n    actions.appendChild(edit);actions.appendChild(del);\n    row.style.display='grid';row.style.gridTemplateColumns='minmax(0,1fr) auto';row.style.alignItems='center';row.style.gap='10px';\n    row.appendChild(label);row.appendChild(actions);\n  }\n  function updateVisibleCount(root,count){\n    var nodes=root.querySelectorAll('div,span,strong,b');\n    for(var i=0;i<nodes.length;i++){\n      var txt=String(nodes[i].textContent||'').trim();\n      if(/^\\d+\\s+jugadas?$/i.test(txt))nodes[i].textContent=count+' '+(count===1?'jugada':'jugadas');\n    }\n  }\n  function sectionType(line){\n    var value=String(line||'').toUpperCase();\n    if(value.indexOf('SUPER PALE')>=0||value.indexOf('SÚPER PALÉ')>=0)return 'superpale';\n    if(value.indexOf('TRIPLETA')>=0)return 'tripleta';\n    if(value.indexOf('PEGA 4')>=0)return 'pega4';\n    if(value.indexOf('DIRECTO')>=0)return 'directo';\n    if(value.indexOf('PALE')>=0||value.indexOf('PALÉ')>=0)return 'pale';\n    return '';\n  }\n  function sectionHeader(type){return '======= '+String(typeLabel(type)).toUpperCase()+' =======';}\n  function rewriteReceiptText(original,groups){\n    var lines=String(original||'').replace(/\\r/g,'').split('\\n');\n    var first=-1;\n    for(var i=0;i<lines.length;i++){if(sectionType(lines[i])){first=i;break;}}\n    if(first<0)return original;\n    var suffixStart=lines.length;\n    for(var j=first+1;j<lines.length;j++){\n      if(/^\\s*(TOTAL\\b|Total:|QR\\/CODIGO|ESTADO:|GRACIAS\\b)/i.test(lines[j])){suffixStart=j;break;}\n    }\n    var prefix=lines.slice(0,first);\n    var suffix=lines.slice(suffixStart);\n    var types=[];\n    groups.forEach(function(g){if(types.indexOf(g.type)<0)types.push(g.type);});\n    var body=[];\n    types.forEach(function(type){\n      var same=groups.filter(function(g){return g.type===type;});\n      if(!same.length)return;\n      body.push(sectionHeader(type));\n      same.forEach(function(g){body.push('   '+g.number+' | RD$ '+money(groupAmount(g)));});\n      body.push('------------------------------');\n    });\n    return prefix.concat(body,suffix).join('\\n').replace(/\\n{3,}/g,'\\n\\n');\n  }\n  function rewriteReceipt(root,groups){\n    var candidates=Array.prototype.slice.call(root.querySelectorAll('pre,textarea,code'));\n    if(!candidates.length){\n      candidates=Array.prototype.slice.call(root.querySelectorAll('div')).filter(function(el){\n        try{var ws=getComputedStyle(el).whiteSpace;return ws&&ws.indexOf('pre')===0;}catch(error){return false;}\n      });\n    }\n    candidates.forEach(function(el){\n      var original=el.tagName==='TEXTAREA'?el.value:String(el.textContent||'');\n      if(original.indexOf('RD$')<0||!sectionType(original))return;\n      var next=rewriteReceiptText(original,groups);\n      if(next===original)return;\n      if(el.tagName==='TEXTAREA')el.value=next;else el.textContent=next;\n    });\n  }\n  function playDataSignature(){\n    return visibleGroups().map(function(group){\n      return group.key+'|'+group.number+'|'+money(groupAmount(group))+'|'+group.rows.length;\n    }).join('||');\n  }\n  function editingInside(root){\n    var active=document.activeElement;\n    if(!active||!root||!root.contains(active))return false;\n    var tag=String(active.tagName||'').toUpperCase();\n    return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||active.isContentEditable===true;\n  }\n  function ensureStablePreviewStyle(root){\n    if(!root)return;\n    root.classList.add('vf220-stable-ticket-preview');\n    root.setAttribute('data-vf220-stable-preview','1');\n    var style=document.getElementById('vf220-stable-ticket-preview-css');\n    if(style)return;\n    style=document.createElement('style');\n    style.id='vf220-stable-ticket-preview-css';\n    style.textContent='.vf220-stable-ticket-preview:not(.hidden):not([aria-hidden=true]):not(.vf225-preview-closed){opacity:1!important;visibility:visible!important}.vf220-stable-ticket-preview *{animation-duration:0s!important;animation-delay:0s!important}.vf220-stable-ticket-preview .vf197-preview-label,.vf220-stable-ticket-preview .vf197-preview-actions{transition:none!important}';\n    (document.head||document.documentElement).appendChild(style);\n  }\n  function patchEditablePreview(force){\n    if(previewPatching)return;\n    var root=findPreviewRoot();\n    if(!root){previewRootSeen=null;previewSignature='';return;}\n    ensureStablePreviewStyle(root);\n    if(editingInside(root)&&!force)return;\n    var groups=visibleGroups();\n    var editButtons=Array.prototype.slice.call(root.querySelectorAll('button')).filter(function(b){return buttonText(b)==='editar';});\n    var signature=playDataSignature()+'|edit='+editButtons.length+'|root='+String(root.childElementCount||0);\n    if(!force&&root===previewRootSeen&&signature===previewSignature)return;\n    previewPatching=true;\n    try{\n      var rows=[];\n      editButtons.forEach(function(button){var row=findActionRow(button,root);if(row&&rows.indexOf(row)<0)rows.push(row);});\n      var byGroup=new Map();\n      rows.forEach(function(row,fallback){\n        var index=indexFromRow(row,fallback),play=(typeof plays!=='undefined'&&Array.isArray(plays))?plays[index]:null;\n        if(!play)return;\n        var key=visibleKey(play),entry=byGroup.get(key);\n        if(!entry){entry=[];byGroup.set(key,entry);}entry.push({row:row,index:index});\n      });\n      groups.forEach(function(group,groupIndex){\n        var entries=byGroup.get(group.key)||[];\n        if(!entries.length)return;\n        entries.forEach(function(entry,index){\n          var nextDisplay=index===0?'':'none';\n          if(entry.row.style.display!==nextDisplay)entry.row.style.display=nextDisplay;\n        });\n        prepareActionRow(entries[0].row,group,groupIndex,entries[0].index);\n      });\n      updateVisibleCount(root,groups.length);\n      rewriteReceipt(root,groups);\n      previewRootSeen=root;\n      previewSignature=signature;\n      lastRefreshPreviewSignature=playDataSignature();\n    }finally{\n      previewPatching=false;\n    }\n  }\n  function schedulePreviewPatch(force){\n    clearTimeout(patchTimer);\n    patchTimer=setTimeout(function(){patchEditablePreview(!!force);},120);\n  }\n\n  var originalDraw=typeof window.draw==='function'?window.draw:null;\n  window.draw=function(){\n    syncPendingEdit();\n    mergeInternalPlays();\n    var result;if(originalDraw)result=originalDraw.apply(this,arguments);\n    renderUniqueList();schedulePreviewPatch();return result;\n  };\n  function wrapPreviewFunction(name){\n    var fn=window[name];if(typeof fn!=='function'||fn.__vf197Wrapped)return;\n    var wrapped=function(){\n      var root=findPreviewRoot();\n      var signature=playDataSignature();\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&signature===lastRefreshPreviewSignature){\n        schedulePreviewPatch(false);\n        return;\n      }\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&editingInside(root))return;\n      var result=fn.apply(this,arguments);\n      lastRefreshPreviewSignature=signature;\n      schedulePreviewPatch(name!=='refreshSavePrintPreviewIfOpen');\n      return result;\n    };\n    wrapped.__vf197Wrapped=true;window[name]=wrapped;\n  }\n  function wrapKnownPreviewFunctions(){\n    ['openSavePrintPreview','showSavePrintPreview','refreshSavePrintPreviewIfOpen','renderSavePrintPreview','openTicketPreview','showTicketPreview'].forEach(wrapPreviewFunction);\n  }\n  function refresh(){try{wrapKnownPreviewFunctions();if(typeof draw==='function')draw();else renderUniqueList();schedulePreviewPatch();}catch(error){}}\n  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else setTimeout(refresh,0);\n  window.addEventListener('pageshow',refresh);\n  if(typeof MutationObserver==='function'){\n    var observer=new MutationObserver(function(mutations){\n      if(previewPatching)return;\n      var root=findPreviewRoot();\n      for(var i=0;i<mutations.length;i++){\n        var mutation=mutations[i];\n        if(mutation.type!=='childList')continue;\n        if(root&&(mutation.target===root||root.contains(mutation.target))){schedulePreviewPatch(false);return;}\n        var added=Array.prototype.slice.call(mutation.addedNodes||[]);\n        for(var j=0;j<added.length;j++){\n          var node=added[j];\n          var text=String(node&&node.textContent||'');\n          if(text.indexOf('Vista previa editable del ticket')>=0||text.indexOf('Guardar / Imprimir')>=0){schedulePreviewPatch(true);return;}\n        }\n      }\n    });\n    observer.observe(document.documentElement||document.body,{childList:true,subtree:true});\n  }\n  var wrapAttempts=0,wrapTimer=setInterval(function(){wrapKnownPreviewFunctions();if(++wrapAttempts>20)clearInterval(wrapTimer);},250);\n})();\n</script>";
 // H34: la vista previa editable solo se redibuja cuando cambian las jugadas; ignora reloj y sincronizaciones repetidas.
 const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-runtime">
 (function(){
@@ -3273,7 +3273,9 @@ const POS_GLOBAL_STABILITY_RUNTIME_H35=String.raw`<script id="vf221-global-stabi
   }
   function excluded(el){
     if(!el||!el.matches)return true;
-    return el.matches('#vf205-login-layer,#vf204-login-layer,#vf203-login-layer,.vf-sadmin-backdrop,.backdrop,[aria-hidden="true"],script,style,link');
+    if(el.matches('#vf205-login-layer,#vf204-login-layer,#vf203-login-layer,.vf-sadmin-backdrop,.backdrop,[aria-hidden="true"],script,style,link,.vf225-preview-closed,[id*="savePrintPreview"],[id*="SavePrintPreview"],[id*="ticketPreviewModal"],[id*="TicketPreviewModal"],[id*="ticket-preview-modal"]'))return true;
+    var text=String(el.textContent||'');
+    return text.indexOf('Vista previa editable del ticket')>=0&&text.indexOf('Guardar / Imprimir')>=0;
   }
   function candidate(el){
     if(excluded(el)||!visible(el))return false;
@@ -3433,7 +3435,7 @@ const POS_GLOBAL_STABILITY_RUNTIME_H35=String.raw`<script id="vf221-global-stabi
       'html.vf221-global-stable-ui .vf221-stable-surface{backface-visibility:hidden;-webkit-backface-visibility:hidden;}'+
       'html.vf221-global-stable-ui[data-vf221-background-sync="1"] .vf221-stable-surface{transition:none!important;}'+
       'html.vf221-global-stable-ui .vf221-hold-visible{visibility:visible!important;opacity:1!important;}'+
-      'html.vf221-global-stable-ui .vf220-stable-ticket-preview{visibility:visible!important;opacity:1!important;}';
+      'html.vf221-global-stable-ui .vf220-stable-ticket-preview:not(.hidden):not([aria-hidden="true"]):not(.vf225-preview-closed){visibility:visible!important;opacity:1!important;}';
     (document.head||document.documentElement).appendChild(style);
   }
 
@@ -4318,6 +4320,441 @@ const POS_THEME_HARMONY_RUNTIME_H30=String.raw`<script id="vf216-pos-harmony-run
 })();
 </script>`;
 
+const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-ticket-preview-css">
+/* H43 HF4: Súper Palé real + vista previa únicamente cuando corresponde. */
+#vf225-superpale-help{
+  margin-top:7px;
+  padding:7px 9px;
+  border:1px solid rgba(56,189,248,.45);
+  border-radius:10px;
+  background:rgba(8,30,52,.94);
+  color:#dbeafe;
+  font-size:11px;
+  line-height:1.35;
+}
+#vf225-superpale-help b{color:#fde68a}
+.vf225-preview-closed{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+.vf220-stable-ticket-preview.hidden,
+.vf220-stable-ticket-preview[aria-hidden="true"],
+.vf220-stable-ticket-preview.vf225-preview-closed{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+</style>
+<script id="vf225-superpale-ticket-preview-runtime">
+(function(){
+  'use strict';
+  if(window.__vf225SuperPaleTicketPreviewHF4)return;
+  window.__vf225SuperPaleTicketPreviewHF4=true;
+
+  var OPEN_INTENT_MS=2200;
+  var lastPreviewOpenIntent=0;
+  var installAttempts=0;
+
+  function now(){return Date.now?Date.now():(new Date()).getTime();}
+  function digits(value){return String(value==null?'':value).replace(/\D/g,'');}
+  function numberValue(value){var n=Number(value||0);return Number.isFinite? (Number.isFinite(n)?n:0) : (isFinite(n)?n:0);}
+  function notify(message){
+    try{if(typeof show==='function'){show(message);return;}}catch(error){}
+    try{alert(message);}catch(error){}
+  }
+  function currentTypes(){
+    try{return (typeof selectedTypes!=='undefined'&&Array.isArray(selectedTypes))?selectedTypes.slice():[];}catch(error){return [];}
+  }
+  function currentLotteries(){
+    var out=[],seen={};
+    try{
+      var source=(typeof selectedLotteries!=='undefined'&&Array.isArray(selectedLotteries))?selectedLotteries:[];
+      source.forEach(function(value){
+        var id=Number(value||0);
+        if(id>0&&!seen[id]){seen[id]=true;out.push(id);}
+      });
+    }catch(error){}
+    return out;
+  }
+  function superRequested(rawNumber){
+    var types=currentTypes();
+    if(types.indexOf('superpale')>=0)return true;
+    return !types.length&&digits(rawNumber).length===4&&currentLotteries().length===2;
+  }
+  function forceSuperPermission(){
+    try{
+      if(typeof data==='undefined'||!data)return;
+      data.settings=data.settings||{};
+      data.settings.salesPermissions=data.settings.salesPermissions||{};
+      data.settings.salesPermissions.showSuperpale=true;
+    }catch(error){}
+  }
+  function typeButtonIsSuper(button){
+    if(!button)return false;
+    var text=String(button.textContent||'').toLowerCase();
+    var click=String(button.getAttribute&&button.getAttribute('onclick')||'').toLowerCase();
+    return text.indexOf('súper palé')>=0||text.indexOf('super pale')>=0||text.indexOf('superpal')>=0||click.indexOf('superpale')>=0;
+  }
+  function updateSuperButtonState(){
+    var grid=document.getElementById('typeGrid');
+    if(!grid)return;
+    var active=currentTypes().indexOf('superpale')>=0;
+    var buttons=grid.querySelectorAll('button');
+    for(var i=0;i<buttons.length;i++){
+      if(typeButtonIsSuper(buttons[i]))buttons[i].classList.toggle('on',active);
+    }
+    var help=document.getElementById('vf225-superpale-help');
+    if(help)help.style.display=active?'block':'none';
+  }
+  function selectSuperPale(){
+    try{
+      if(typeof toggleType==='function'){toggleType('superpale');}
+      else if(typeof selectedTypes!=='undefined'){
+        var types=currentTypes();
+        var at=types.indexOf('superpale');
+        if(at>=0)types.splice(at,1);else types.push('superpale');
+        selectedTypes=types;
+        if(typeof renderTypes==='function')renderTypes();
+      }
+    }catch(error){notify('No se pudo seleccionar Súper Palé.');}
+    setTimeout(updateSuperButtonState,0);
+  }
+  function ensureSuperOption(){
+    forceSuperPermission();
+    var grid=document.getElementById('typeGrid');
+    if(!grid)return;
+    var buttons=grid.querySelectorAll('button');
+    var found=false;
+    for(var i=0;i<buttons.length;i++)if(typeButtonIsSuper(buttons[i])){found=true;break;}
+    if(!found){
+      var button=document.createElement('button');
+      button.type='button';
+      button.className='typeBtn';
+      button.setAttribute('data-vf225-superpale','1');
+      button.textContent='Súper Palé';
+      button.addEventListener('click',selectSuperPale,false);
+      grid.appendChild(button);
+    }
+    var panel=grid.parentElement||grid;
+    var help=document.getElementById('vf225-superpale-help');
+    if(!help){
+      help=document.createElement('div');
+      help.id='vf225-superpale-help';
+      help.innerHTML='<b>Súper Palé:</b> seleccione exactamente 2 loterías y escriba 4 dígitos: primer número para la primera lotería y segundo número para la lotería asociada.';
+      panel.appendChild(help);
+    }
+    updateSuperButtonState();
+  }
+  function lotteryById(id){
+    try{
+      var list=(typeof data!=='undefined'&&data&&Array.isArray(data.lotteries))?data.lotteries:[];
+      for(var i=0;i<list.length;i++)if(Number(list[i]&&list[i].id||0)===Number(id))return list[i];
+    }catch(error){}
+    return null;
+  }
+  function lotteryOpen(lottery){
+    if(!lottery||lottery.isOpen===false)return false;
+    try{if(typeof isOpen==='function')return !!isOpen(lottery);}catch(error){}
+    return true;
+  }
+  function canonicalSuperPale(rawNumber,rawAmount,lotteryIds){
+    var d=digits(rawNumber);
+    if(d.length!==4)return {ok:false,message:'Súper Palé requiere exactamente 2 números de dos dígitos (4 dígitos en total).'};
+    if(!Array.isArray(lotteryIds)||lotteryIds.length!==2||Number(lotteryIds[0])===Number(lotteryIds[1])){
+      return {ok:false,message:'Súper Palé requiere seleccionar exactamente 2 loterías diferentes.'};
+    }
+    var amountValue=numberValue(rawAmount);
+    if(!(amountValue>0))return {ok:false,message:'Digite un monto válido para el Súper Palé.'};
+    var first=lotteryById(lotteryIds[0]),second=lotteryById(lotteryIds[1]);
+    if(!first||!second)return {ok:false,message:'No se encontraron las dos loterías seleccionadas.'};
+    if(!lotteryOpen(first)||!lotteryOpen(second))return {ok:false,message:'Las dos loterías del Súper Palé deben estar abiertas.'};
+    var n1=d.slice(0,2),n2=d.slice(2,4);
+    if(Number(first.id)>Number(second.id)){
+      var tempLottery=first;first=second;second=tempLottery;
+      var tempNumber=n1;n1=n2;n2=tempNumber;
+    }
+    return {
+      ok:true,
+      play:{
+        lotteryId:Number(first.id),
+        lottery:String(first.name||''),
+        linkedLotteryId:Number(second.id),
+        lotteryId2:Number(second.id),
+        linkedLottery:String(second.name||''),
+        type:'superpale',
+        number:n1+n2,
+        rawNumber:n1+n2,
+        amount:amountValue
+      }
+    };
+  }
+  function sameSuperPale(a,b){
+    if(!a||!b||String(a.type||'').toLowerCase()!=='superpale')return false;
+    var pairA=[Number(a.lotteryId||0),Number(a.linkedLotteryId||a.lotteryId2||0)].sort(function(x,y){return x-y;}).join('+');
+    var pairB=[Number(b.lotteryId||0),Number(b.linkedLotteryId||b.lotteryId2||0)].sort(function(x,y){return x-y;}).join('+');
+    return pairA===pairB&&digits(a.number||a.rawNumber)===digits(b.number||b.rawNumber);
+  }
+  function appendSuperPale(play){
+    if(typeof plays==='undefined'||!Array.isArray(plays))return false;
+    var existing=null;
+    for(var i=0;i<plays.length;i++)if(sameSuperPale(plays[i],play)){existing=plays[i];break;}
+    if(existing)existing.amount=Math.round((numberValue(existing.amount)+numberValue(play.amount))*100)/100;
+    else plays.push(play);
+    return true;
+  }
+  function installAddPlay(){
+    var original=window.addPlay;
+    if(typeof original!=='function'||original.__vf225SuperPaleWrapped)return;
+    var wrapped=function(){
+      var rawNumber='';
+      var rawAmount='';
+      try{rawNumber=String(document.getElementById('num')&&document.getElementById('num').value||'');}catch(error){}
+      try{rawAmount=String(document.getElementById('amount')&&document.getElementById('amount').value||'');}catch(error){}
+      if(!superRequested(rawNumber))return original.apply(this,arguments);
+
+      var lotteryIds=currentLotteries();
+      var canonical=canonicalSuperPale(rawNumber,rawAmount,lotteryIds);
+      if(!canonical.ok){notify(canonical.message);return false;}
+
+      try{
+        if(typeof localLimitCheck==='function'){
+          var limitError=localLimitCheck([canonical.play]);
+          if(limitError){notify(limitError);return false;}
+        }
+      }catch(error){}
+
+      var previousTypes=currentTypes();
+      var remaining=previousTypes.filter(function(type){return String(type||'').toLowerCase()!=='superpale';});
+      var result;
+      if(remaining.length){
+        try{selectedTypes=remaining;result=original.apply(this,arguments);}
+        finally{
+          try{selectedTypes=previousTypes;}catch(error){}
+        }
+      }
+
+      if(!appendSuperPale(canonical.play)){
+        notify('No se pudo agregar el Súper Palé.');
+        return false;
+      }
+
+      try{
+        var numInput=document.getElementById('num');
+        var amountInput=document.getElementById('amount');
+        if(numInput)numInput.value='';
+        if(amountInput)amountInput.value='';
+        if(typeof setFocus==='function')setFocus('num');
+        if(typeof draw==='function')draw();
+        if(typeof renderTypes==='function')renderTypes();
+        if(numInput)setTimeout(function(){try{numInput.focus();}catch(error){}},30);
+      }catch(error){}
+      notify('Súper Palé agregado: '+String(canonical.play.lottery||'')+' + '+String(canonical.play.linkedLottery||'')+' · '+canonical.play.number.slice(0,2)+'-'+canonical.play.number.slice(2));
+      return result;
+    };
+    wrapped.__vf225SuperPaleWrapped=true;
+    wrapped.__vf225Original=original;
+    window.addPlay=wrapped;
+    try{addPlay=wrapped;}catch(error){}
+  }
+  function installRenderTypes(){
+    var original=window.renderTypes;
+    if(typeof original!=='function'||original.__vf225SuperPaleWrapped)return;
+    var wrapped=function(){
+      forceSuperPermission();
+      var result=original.apply(this,arguments);
+      ensureSuperOption();
+      return result;
+    };
+    wrapped.__vf225SuperPaleWrapped=true;
+    window.renderTypes=wrapped;
+    try{renderTypes=wrapped;}catch(error){}
+  }
+  function installMaxDigits(){
+    var original=window.maxDigitsForActive;
+    if(typeof original!=='function'||original.__vf225SuperPaleWrapped)return;
+    var wrapped=function(){
+      try{if(currentTypes().indexOf('superpale')>=0)return 4;}catch(error){}
+      return original.apply(this,arguments);
+    };
+    wrapped.__vf225SuperPaleWrapped=true;
+    window.maxDigitsForActive=wrapped;
+    try{maxDigitsForActive=wrapped;}catch(error){}
+  }
+  function installLotteryGuard(){
+    var original=window.toggleLottery;
+    if(typeof original!=='function'||original.__vf225SuperPaleWrapped)return;
+    var wrapped=function(id){
+      var selected=currentLotteries();
+      var adding=selected.indexOf(Number(id))<0;
+      if(currentTypes().indexOf('superpale')>=0&&adding&&selected.length>=2){
+        notify('Súper Palé permite exactamente 2 loterías. Quite una antes de seleccionar otra.');
+        return false;
+      }
+      return original.apply(this,arguments);
+    };
+    wrapped.__vf225SuperPaleWrapped=true;
+    window.toggleLottery=wrapped;
+    try{toggleLottery=wrapped;}catch(error){}
+  }
+
+  function textOf(el){return String(el&&el.textContent||'');}
+  function editablePreviewRoot(){
+    var nodes=document.querySelectorAll('h1,h2,h3,h4,strong,b,span,div');
+    for(var i=0;i<nodes.length;i++){
+      if(textOf(nodes[i]).trim().indexOf('Vista previa editable del ticket')<0)continue;
+      var root=nodes[i];
+      for(var depth=0;depth<10&&root;depth++,root=root.parentElement){
+        var text=textOf(root);
+        if(text.indexOf('Guardar / Imprimir')>=0&&text.indexOf('Cambiar lotería')>=0)return root;
+      }
+    }
+    return null;
+  }
+  function previewRoots(){
+    var out=[],seen=[];
+    function add(root){
+      if(!root||seen.indexOf(root)>=0)return;
+      if(root.id==='ticketPreviewBig'||(root.classList&&root.classList.contains('ticketPreviewBig')))return;
+      var text=textOf(root);
+      var exact=text.indexOf('Vista previa editable del ticket')>=0&&text.indexOf('Guardar / Imprimir')>=0;
+      var id=String(root.id||'').toLowerCase();
+      var marked=id.indexOf('saveprintpreview')>=0||id.indexOf('ticketpreviewmodal')>=0||id.indexOf('ticket-preview-modal')>=0;
+      if(!exact&&!marked)return;
+      seen.push(root);out.push(root);
+    }
+    add(editablePreviewRoot());
+    var selectors='[id*="savePrintPreview"],[id*="SavePrintPreview"],[id*="ticketPreviewModal"],[id*="TicketPreviewModal"],[id*="ticket-preview-modal"]';
+    var nodes=[];
+    try{nodes=document.querySelectorAll(selectors);}catch(error){}
+    for(var i=0;i<nodes.length;i++)add(nodes[i]);
+    return out;
+  }
+  function releaseStability(root){
+    if(!root)return;
+    try{root.__vf221Protected=false;}catch(error){}
+    try{
+      root.classList.remove('vf221-stable-surface','vf221-hold-visible');
+      root.style.removeProperty('display');
+      root.style.removeProperty('visibility');
+      root.style.removeProperty('opacity');
+      root.style.removeProperty('pointer-events');
+    }catch(error){}
+  }
+  function closePreview(){
+    var roots=previewRoots();
+    for(var i=0;i<roots.length;i++){
+      var root=roots[i];
+      releaseStability(root);
+      root.classList.add('vf225-preview-closed');
+      root.classList.remove('show','active','open');
+      root.setAttribute('aria-hidden','true');
+    }
+  }
+  function allowPreview(){
+    lastPreviewOpenIntent=now();
+    var roots=previewRoots();
+    for(var i=0;i<roots.length;i++){
+      var root=roots[i];
+      releaseStability(root);
+      root.classList.remove('vf225-preview-closed');
+      root.removeAttribute('data-vf225-closed');
+      if(root.getAttribute('aria-hidden')==='true')root.setAttribute('aria-hidden','false');
+    }
+  }
+  function ventaVisible(){
+    var venta=document.getElementById('venta');
+    if(!venta||venta.classList.contains('hidden'))return false;
+    try{return getComputedStyle(venta).display!=='none';}catch(error){return true;}
+  }
+  function wrapPreviewFunction(name,opening){
+    var fn=window[name];
+    if(typeof fn!=='function'||fn.__vf225PreviewWrapped)return;
+    var wrapped=function(){
+      if(opening){lastPreviewOpenIntent=now();allowPreview();}
+      var result=fn.apply(this,arguments);
+      setTimeout(opening?allowPreview:closePreview,0);
+      setTimeout(opening?allowPreview:closePreview,120);
+      return result;
+    };
+    wrapped.__vf225PreviewWrapped=true;
+    window[name]=wrapped;
+    try{eval(name+'=wrapped');}catch(error){}
+  }
+  function installPreviewFunctions(){
+    ['openSavePrintPreview','showSavePrintPreview','renderSavePrintPreview','openTicketPreview','showTicketPreview'].forEach(function(name){wrapPreviewFunction(name,true);});
+    ['closeSavePrintPreview','hideSavePrintPreview','cancelSavePrintPreview','closeTicketPreview','hideTicketPreview'].forEach(function(name){wrapPreviewFunction(name,false);});
+  }
+  function wrapNavigation(name){
+    var fn=window[name];
+    if(typeof fn!=='function'||fn.__vf225NavigationWrapped)return;
+    var wrapped=function(target){
+      var value=String(target==null?'':target).toLowerCase();
+      if(value&&value!=='venta'&&value!=='jugar'&&value!=='sale')closePreview();
+      return fn.apply(this,arguments);
+    };
+    wrapped.__vf225NavigationWrapped=true;
+    window[name]=wrapped;
+    try{eval(name+'=wrapped');}catch(error){}
+  }
+  function installNavigation(){
+    ['tab','menuGo','showScreen','openSection','setScreen'].forEach(wrapNavigation);
+  }
+  function clickText(target){
+    var node=target;
+    for(var depth=0;depth<5&&node;depth++,node=node.parentElement){
+      if(node.tagName==='BUTTON'||node.tagName==='A')return String(node.textContent||'').trim().toLowerCase();
+    }
+    return '';
+  }
+  document.addEventListener('click',function(event){
+    var target=event.target;
+    var button=target&&target.closest?target.closest('button,a'):null;
+    var text=clickText(target);
+    var onclick=String(button&&button.getAttribute&&button.getAttribute('onclick')||'').toLowerCase();
+    var openAction=text.indexOf('guardar / imprimir')>=0||text.indexOf('guardar/imprimir')>=0||text.indexOf('vista previa')>=0||onclick.indexOf('saveprintpreview')>=0||onclick.indexOf('ticketpreview')>=0;
+    if(openAction){
+      lastPreviewOpenIntent=now();
+      setTimeout(allowPreview,0);
+      setTimeout(allowPreview,180);
+      return;
+    }
+    var navigation=onclick.indexOf('tab(')>=0||onclick.indexOf('menugo(')>=0||(button&&button.closest&&button.closest('.menu'));
+    if(navigation&&text.indexOf('volver a vender')<0)setTimeout(closePreview,0);
+  },true);
+
+  function install(){
+    forceSuperPermission();
+    installRenderTypes();
+    installMaxDigits();
+    installLotteryGuard();
+    installAddPlay();
+    installPreviewFunctions();
+    installNavigation();
+    ensureSuperOption();
+    if(!ventaVisible()&&now()-lastPreviewOpenIntent>OPEN_INTENT_MS)closePreview();
+  }
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
+  else setTimeout(install,0);
+  window.addEventListener('hashchange',function(){setTimeout(function(){if(!ventaVisible())closePreview();},0);},false);
+  window.addEventListener('pageshow',function(){setTimeout(install,0);},false);
+  if(typeof MutationObserver==='function'){
+    var observer=new MutationObserver(function(){
+      install();
+      if(!ventaVisible()&&now()-lastPreviewOpenIntent>OPEN_INTENT_MS)closePreview();
+    });
+    observer.observe(document.documentElement||document.body,{childList:true,subtree:true});
+  }
+  var timer=setInterval(function(){
+    install();
+    if(++installAttempts>240)installAttempts=240;
+  },500);
+})();
+</script>`;
+
 function serveFile(req, res, file){
   if(fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
   if(!fs.existsSync(file)) return sendPublicNotFound(res);
@@ -4401,6 +4838,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
       }
+      if(!html.includes('vf225-superpale-ticket-preview-runtime')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_SUPERPALE_TICKET_PREVIEW_HF4+'\n'+html.slice(close):html+POS_SUPERPALE_TICKET_PREVIEW_HF4;
+      }
       const payload=Buffer.from(html,'utf8');
       headers['Content-Length']=String(payload.length);
       res.writeHead(200,headers);
@@ -4419,7 +4860,7 @@ function serveFile(req, res, file){
             .replace(/<style\s+id=["']vf224-native-session-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
             .replace(/<script\s+id=["']vf224-calendar-back-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_SUPERPALE_TICKET_PREVIEW_HF4;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -7806,7 +8247,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'TWO_LOTTERIES_FIRST_PRIZE_HF4',ticketPreviewMode:'EXPLICIT_OPEN_ONLY_HF4'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -10865,3 +11306,5 @@ runAutoImport=async function(){
 // LIZLOTTERY_H43_HF3_USERNAME_UNIQUE_PER_WORKSPACE
 
 // LIZLOTTERY_H43_HF3_HF1_POSTGRES_DOLLAR_QUOTE
+
+// LIZLOTTERY_H43_HF4_SUPERPALE_PREVIEW_EXPLICIT
