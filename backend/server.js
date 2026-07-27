@@ -25,7 +25,6 @@ const http = require('http');
 // LIZLOTTERY_R50_H36_LIMPIAR_CONFIRMACION_APK_OFFLINE_RESPONSIVO
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
-// LIZLOTTERY_R50_H45_CUPOS_DISPOSITIVOS_USUARIOS_RECREABLES
 // LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
@@ -42,8 +41,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.233';
-const BUILD_ID = 'LIZLOTTERY-R50-H46-CUPO-MASTER-UTILIZABLE-ACTIVACION-1A1';
+const BUILD_VERSION = '1.0.230';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-HF1-POSTGRES-USERS-SIN-BORRAR-HASH-SEGURO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -1171,50 +1170,10 @@ async function h43SyncUsersTable(state,queryable=durablePool){
         console.error('[H43 HF1][USERS] No se pudo actualizar el espejo relacional sin afectar el estado durable:',String(error?.message||error));
       }
     }
-    let removedStale=0;
-    const activeIds=rows.map(u=>Number(u?.id||0)).filter(id=>id>0);
-    const masterPresent=rows.some(u=>Number(u?.id||0)===1||isSuperAdminRole(state,u?.roleId));
-    if(activeIds.length&&masterPresent){
-      try{
-        const pruned=await queryable.query(
-          `DELETE FROM ${DURABLE_STATE_SCHEMA}.users
-           WHERE NOT (id::text = ANY($1::text[]))`,
-          [activeIds.map(String)]
-        );
-        removedStale=Number(pruned.rowCount||0);
-        if(removedStale)console.log(`[H44][USERS] ${removedStale} usuario(s) eliminado(s) del espejo relacional por no existir en el estado activo.`);
-      }catch(error){
-        console.warn('[H44][USERS] No se pudieron depurar usuarios eliminados del espejo relacional:',String(error?.message||error));
-      }
-    }
-    return {ok:skipped===0,synced,skipped,removedStale};
+    return {ok:skipped===0,synced,skipped};
   }catch(error){
     console.error('[H43 HF1][USERS] El espejo relacional falló sin afectar el estado durable:',String(error?.message||error));
     return {ok:false,synced:0,skipped:state.users.length,error:String(error?.message||error)};
-  }
-}
-async function h44DeleteUserMirrorRow(userId){
-  const id=Number(userId||0);
-  if(!id||!durablePool||!durableReady)return {ok:true,deleted:0,skipped:true};
-  try{
-    const result=await durablePool.query(`DELETE FROM ${DURABLE_STATE_SCHEMA}.users WHERE id=$1`,[id]);
-    return {ok:true,deleted:Number(result.rowCount||0)};
-  }catch(error){
-    console.warn('[H44][USERS] No se pudo borrar la fila relacional del usuario eliminado:',String(error?.message||error));
-    return {ok:false,deleted:0,error:String(error?.message||error)};
-  }
-}
-async function h44DeleteStaleMirrorUsername(state,username){
-  const clean=String(username||'').trim();
-  if(!clean||!durablePool||!durableReady)return {ok:true,deleted:0,skipped:true};
-  const active=(state?.users||[]).some(u=>String(u?.username||'').trim().toLowerCase()===clean.toLowerCase());
-  if(active)return {ok:true,deleted:0,active:true};
-  try{
-    const result=await durablePool.query(`DELETE FROM ${DURABLE_STATE_SCHEMA}.users WHERE LOWER(username)=LOWER($1)`,[clean]);
-    return {ok:true,deleted:Number(result.rowCount||0)};
-  }catch(error){
-    console.warn('[H44][USERS] No se pudo limpiar un nombre de usuario eliminado del espejo relacional:',String(error?.message||error));
-    return {ok:false,deleted:0,error:String(error?.message||error)};
   }
 }
 async function durableDrain(){
@@ -4690,15 +4649,10 @@ function ensureSubAdminWorkspaceIsolation(db){
     }
     for(const device of db.devices){
       const vendor=db.users.find(u=>Number(u.id)===Number(device.userId));
-      const requested=db.users.find(u=>Number(u.id)===Number(device.requestedUserId));
-      const belongs=Number(device.managedByUserId)===Number(subadmin.id)||Number(device.activationOwnerUserId)===Number(subadmin.id)||Number(vendor?.managedByUserId)===Number(subadmin.id)||Number(requested?.managedByUserId)===Number(subadmin.id)||ownedIds.has(Number(device.branchId));
-      if(belongs){
+      if(Number(device.managedByUserId)===Number(subadmin.id)||Number(vendor?.managedByUserId)===Number(subadmin.id)){
         device.managedByUserId=Number(subadmin.id);
-        device.activationOwnerUserId=Number(subadmin.id);
         if(vendor) device.branchId=Number(vendor.branchId||primary.id);
         else if(!ownedIds.has(Number(device.branchId))) device.branchId=Number(primary.id);
-        if(device.userId&&!vendor){device.userId=null;device.authorized=false;device.activatedAt=null;device.activationStatus='UNASSIGNED';device.linked=true}
-        if(device.requestedUserId&&!requested)device.requestedUserId=null;
       }
     }
     for(const ticket of db.tickets){
@@ -4757,110 +4711,53 @@ function effectiveLotteryById(db,auth,id){
   return effectiveLotteriesForAuth(db,auth,{includeInactive:true}).find(l=>Number(l.id)===Number(id))||null;
 }
 function deviceEligibleForSubAdminUserSlot(device){
-  // H45: un equipo físico sigue siendo un cupo real mientras el registro exista y no esté bloqueado.
-  // Desvincular o eliminar un usuario no debe hacer desaparecer el equipo disponible.
-  return !!(isPhysicalManagedDevice(device)&&device.blocked!==true);
-}
-function h45SubAdminOwnsDevice(db,owner,device){
-  if(!owner||!device)return false;
-  const ownerId=Number(owner.id||0);
-  if(!ownerId)return false;
-  if(Number(device.managedByUserId||0)===ownerId||Number(device.activationOwnerUserId||0)===ownerId)return true;
-  const ownedBranches=new Set(subAdminOwnedBranches(db,owner).map(b=>Number(b.id)).filter(Boolean));
-  if(ownedBranches.has(Number(device.branchId)))return true;
-  const relatedUserIds=[device.userId,device.requestedUserId].map(Number).filter(Boolean);
-  for(const userId of relatedUserIds){
-    const user=(db.users||[]).find(u=>Number(u.id)===userId);
-    if(user&&(Number(user.managedByUserId||0)===ownerId||Number(h43CreatedBy(user)||0)===ownerId))return true;
-  }
-  return false;
-}
-function h45NormalizeOwnedDeviceForQuota(db,owner,device){
-  if(!h45SubAdminOwnsDevice(db,owner,device))return false;
-  const ownerId=Number(owner.id);
-  device.managedByUserId=ownerId;
-  device.activationOwnerUserId=ownerId;
-  const currentUser=(db.users||[]).find(u=>Number(u.id)===Number(device.userId||0));
-  if(device.userId&&!currentUser){
-    device.userId=null;
-    device.authorized=false;
-    device.activatedAt=null;
-    device.activationStatus='UNASSIGNED';
-    device.linked=true;
-  }
-  const requestedUser=(db.users||[]).find(u=>Number(u.id)===Number(device.requestedUserId||0));
-  if(device.requestedUserId&&!requestedUser)device.requestedUserId=null;
-  return true;
+  // Un equipo físico registrado puede reservar un usuario aunque todavía esté pendiente de autorización.
+  // Equipos eliminados, bloqueados o desvinculados no habilitan nuevos usuarios.
+  return !!(isPhysicalManagedDevice(device)&&device.blocked!==true&&device.linked!==false);
 }
 function subAdminVendorDeviceQuotaState(db,auth){
   if(!auth||!isSubAdmin(auth)) return null;
   const owner=auth.user;
   const ownerId=Number(owner.id);
+  const branches=subAdminOwnedBranches(db,owner);
+  const branchIds=new Set(branches.map(b=>Number(b.id)).filter(Boolean));
   const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===ownerId&&Number(u.roleId)===2);
   const registeredDevices=(db.devices||[]).filter(d=>{
-    const owned=h45NormalizeOwnedDeviceForQuota(db,owner,d);
+    const owned=Number(workspaceOwnerIdForRecord(db,d))===ownerId||Number(d.managedByUserId)===ownerId||branchIds.has(Number(d.branchId));
     return owned&&deviceEligibleForSubAdminUserSlot(d);
   });
-  const configuredDeviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
+  const deviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
   const legacyVendorLimit=normalizeSubAdminCountLimit(owner.vendorLimit,-1);
-  const capacityByRegisteredDevices=registeredDevices.length;
-
-  // H46 MASTER_AUTHORIZED_SLOT:
-  // El Master autoriza cuántas cuentas puede crear el subadministrador.
-  // El SUNMI físico se vincula después, durante la activación segura 1 usuario = 1 dispositivo.
-  // La ausencia temporal de un equipo registrado no convierte el cupo autorizado en cero.
-  const masterUnlimited=configuredDeviceLimit<0;
-  const vendorUnlimited=legacyVendorLimit<0;
-  const unlimited=masterUnlimited&&vendorUnlimited;
-  const effectiveLimit=unlimited
-    ?-1
-    :(masterUnlimited
-      ?Math.max(0,legacyVendorLimit)
-      :(vendorUnlimited
-        ?Math.max(0,configuredDeviceLimit)
-        :Math.max(0,Math.min(configuredDeviceLimit,legacyVendorLimit))));
-  const capacityByMaster=effectiveLimit;
+  const capacityByDevices=deviceLimit<0?registeredDevices.length:Math.min(deviceLimit,registeredDevices.length);
+  const effectiveLimit=legacyVendorLimit<0?capacityByDevices:Math.min(capacityByDevices,legacyVendorLimit);
   const assignedByVendor=new Map();
   for(const device of registeredDevices){
     const userId=Number(device.userId||0);
     if(!userId) continue;
-    const user=(db.users||[]).find(u=>Number(u.id)===userId&&Number(u.managedByUserId)===ownerId&&Number(u.roleId)===2);
-    if(!user)continue;
     const list=assignedByVendor.get(userId)||[];
     list.push(Number(device.id));
     assignedByVendor.set(userId,list);
   }
   const duplicateUserAssignments=[...assignedByVendor.entries()].filter(([,ids])=>ids.length>1).map(([userId,deviceIds])=>({userId,deviceIds}));
   const used=vendors.length;
-  const remaining=unlimited?null:Math.max(0,effectiveLimit-used);
-  const unassignedDevices=registeredDevices.filter(d=>!Number(d.userId||0)||(db.users||[]).every(u=>Number(u.id)!==Number(d.userId))).length;
   return {
     applicable:true,
     rule:'ONE_DEVICE_ONE_USER',
-    quotaSource:'MASTER_AUTHORIZED_SLOT',
-    activationRule:'PHYSICAL_DEVICE_REQUIRED_AT_ACTIVATION',
     limit:effectiveLimit,
     used,
-    remaining,
-    unlimited,
-    overLimit:unlimited?false:used>effectiveLimit,
+    remaining:Math.max(0,effectiveLimit-used),
+    unlimited:false,
+    overLimit:used>effectiveLimit,
     registeredDevices:registeredDevices.length,
-    masterDeviceLimit:configuredDeviceLimit,
-    authorizedByMaster:configuredDeviceLimit,
+    masterDeviceLimit:deviceLimit,
     legacyVendorLimit,
-    capacityByDevices:capacityByRegisteredDevices,
-    capacityByRegisteredDevices,
-    capacityByMaster,
+    capacityByDevices,
     assignedUsers:[...assignedByVendor.keys()].filter(Boolean).length,
-    unassignedDevices,
+    unassignedDevices:registeredDevices.filter(d=>!Number(d.userId||0)).length,
     duplicateUserAssignments,
-    message:unlimited
-      ?'El Administrador Master autorizó cupo ilimitado. Cada usuario deberá vincularse a un solo dispositivo durante la activación.'
-      :(remaining>0
-        ?`Puede crear ${remaining} usuario(s) adicional(es). El dispositivo físico se vinculará durante la activación.`
-        :(configuredDeviceLimit===0
-          ?'El Administrador Master no ha autorizado cupos para este subadministrador.'
-          :`No hay cupos autorizados disponibles (${used}/${effectiveLimit}). Si eliminó un usuario, actualice la vista para recuperar el cupo.`))
+    message:used>=effectiveLimit
+      ?`No hay dispositivos disponibles para crear otro usuario (${used}/${effectiveLimit}). La regla obligatoria es 1 dispositivo = 1 usuario.`
+      :`Puede crear ${Math.max(0,effectiveLimit-used)} usuario(s) adicional(es).`
   };
 }
 function subAdminLimitState(db,auth){
@@ -4882,11 +4779,11 @@ function subAdminLimitState(db,auth){
 function enforceSubAdminUserDeviceQuota(db,auth,res){
   if(!auth||!isSubAdmin(auth)) return true;
   const quota=subAdminVendorDeviceQuotaState(db,auth);
-  if(quota&&(quota.unlimited||quota.used<quota.limit)) return true;
+  if(quota&&quota.used<quota.limit) return true;
   send(res,409,{
     ok:false,
     code:'SUBADMIN_ONE_DEVICE_ONE_USER_LIMIT',
-    message:quota?.message||`No puede crear otro usuario. Cupo Master: ${quota?.masterDeviceLimit??0}; dispositivos registrados: ${quota?.registeredDevices||0}; usuarios creados: ${quota?.used||0}; máximo utilizable: ${quota?.limit||0}.`,
+    message:`No puede crear otro usuario. Tiene ${quota?.registeredDevices||0} dispositivo(s) registrado(s), ${quota?.used||0} usuario(s) y un máximo efectivo de ${quota?.limit||0}. Cada dispositivo permite exactamente un usuario. El Administrador Master debe autorizar y registrar otro dispositivo.`,
     userDeviceQuota:quota,
     rule:'1_DEVICE_1_USER'
   });
@@ -7789,7 +7686,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_SELECTIVE_PRUNE_USER_DELETE_RELEASE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -8244,7 +8141,6 @@ const coreRequestHandler=async(req,res)=>{
     const creatingSubAdmin=isSubAdminRole(db,targetRoleId);
     if(isSubAdmin(auth)&&targetRoleId!==2) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'El subadministrador solo puede crear vendedores'});
     if(creatingSubAdmin&&!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear subadministradores'});
-    await h44DeleteStaleMirrorUsername(db,b.username);
     if(isSubAdmin(auth)&&!enforceSubAdminUserDeviceQuota(db,auth,res)) return;
     let branchId=0;
     if(!creatingSubAdmin){
@@ -8269,9 +8165,7 @@ const coreRequestHandler=async(req,res)=>{
     }
     auditAuth(db,'USER_CREATE',user.username,auth,{target:String(user.id),meta:{creationMode:'manual',roleId:targetRoleId,branchId,independentWorkspace:creatingSubAdmin}});
     writeDb(db);
-    const createdQuota=isSubAdmin(auth)?subAdminVendorDeviceQuotaState(db,auth):null;
-    wsEmitSyncRefresh(null,db,{source:'user-create',ownerUserId:isSubAdmin(auth)?auth.user.id:null});
-    return send(res,201,{ok:true,data:safeUser(user),workspace:creatingSubAdmin?{clean:true,branchId}:null,userDeviceQuota:createdQuota});
+    return send(res,201,{ok:true,data:safeUser(user),workspace:creatingSubAdmin?{clean:true,branchId}:null});
   }
   const userLotteriesRoute=url.pathname.match(/^\/api\/users\/(\d+)\/lotteries$/);
   if(userLotteriesRoute && req.method==='GET'){
@@ -8373,47 +8267,8 @@ const coreRequestHandler=async(req,res)=>{
     if(id===1) return send(res,400,{ok:false,message:'No puedes eliminar el administrador principal'});
     const u=db.users.find(x=>x.id===id); if(!u) return send(res,404,{ok:false,message:'Usuario no encontrado'}); if(!assertCanManageUser(auth,db,u,res)) return;
     revokeSessions(db,{userId:u.id});
-    const ownerId=Number(h43CreatedBy(u)||u.managedByUserId||0)||null;
-    const owner=ownerId?(db.users||[]).find(x=>Number(x.id)===ownerId):null;
-    const ownerBranches=new Set(owner?subAdminOwnedBranches(db,owner).map(b=>Number(b.id)):[]);
-    const primaryOwnerBranch=ownerBranches.size?[...ownerBranches][0]:null;
-    const releasedDevices=[];
-    for(const d of (db.devices||[])){
-      const wasAssigned=Number(d.userId||0)===id;
-      const wasRequested=Number(d.requestedUserId||0)===id;
-      if(!wasAssigned&&!wasRequested)continue;
-      revokeSessions(db,{deviceCode:d.code});
-      if(wasAssigned){
-        d.userId=null;
-        d.authorized=false;
-        d.activatedAt=null;
-        d.activationStatus='UNASSIGNED';
-        d.linked=true;
-        d.blocked=false;
-      }
-      if(wasRequested)d.requestedUserId=null;
-      if(ownerId){
-        d.managedByUserId=ownerId;
-        d.activationOwnerUserId=ownerId;
-        if(primaryOwnerBranch&&!ownerBranches.has(Number(d.branchId)))d.branchId=primaryOwnerBranch;
-      }
-      d.activationRequestedAt=null;
-      d.authorizationRequestedAt=null;
-      d.activationReviewedAt=now();
-      d.activationReviewedBy=auth.user.username;
-      d.activationRejectedReason='';
-      releasedDevices.push({id:d.id,code:d.code||'',wasAssigned,wasRequested});
-      wsNotifyDevice(d.code,'device:update',{code:d.code,authorized:false,userId:null,activationStatus:'UNASSIGNED',userDeleted:true,serverTime:now()});
-    }
     db.users=db.users.filter(x=>x.id!==id);
-    auditAuth(db,'USER_DELETE',`${u.username} · cupo liberado · ${releasedDevices.length} equipo(s) desvinculado(s)`,auth,{target:String(u.id),userId:u.id,managedByUserId:h43CreatedBy(u),meta:{releasedDevices}});
-    writeDb(db);
-    const mirror=await h44DeleteUserMirrorRow(u.id);
-    await h44DeleteStaleMirrorUsername(db,u.username);
-    const quotaAfterDelete=owner&&isSubAdminRole(db,owner.roleId)?subAdminVendorDeviceQuotaState(db,{user:owner,role:roleById(db,owner.roleId)}):null;
-    wsEmitForceLogout({userId:u.id,code:'USER_DELETED',message:'Usuario eliminado por el administrador.'});
-    wsEmitSyncRefresh(null,db,{source:'user-delete-quota-released',userId:u.id,ownerUserId:ownerId,releasedDevices:releasedDevices.length});
-    return send(res,200,{ok:true,message:`Usuario eliminado. Se liberó el cupo y ${releasedDevices.length} dispositivo(s) quedaron disponibles para una nueva asignación.`,releasedDevices,mirrorDeleted:Number(mirror.deleted||0),userDeviceQuota:quotaAfterDelete});
+    audit(db,'USER_DELETE',u.username,auth.user.username); writeDb(db); wsEmitForceLogout({userId:u.id,code:'USER_DELETED',message:'Usuario eliminado por el administrador.'}); return send(res,200,{ok:true});
   }
   if(url.pathname==='/api/branches' && req.method==='GET'){ const auth=requirePerm(req,res,db,'branches:read'); if(!auth) return; return send(res,200,{ok:true,data:filterByBranchScope(auth,db.branches||[],'id')}); }
   if(url.pathname==='/api/branches' && req.method==='POST'){
