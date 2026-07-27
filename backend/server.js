@@ -1330,6 +1330,24 @@ async function initializeDurableState(){
   await durablePool.query(`CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.users(id BIGINT PRIMARY KEY,username TEXT NOT NULL,role_id BIGINT NOT NULL,created_by_id BIGINT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await durablePool.query(`ALTER TABLE ${DURABLE_STATE_SCHEMA}.users ADD COLUMN IF NOT EXISTS created_by_id BIGINT`);
   await durablePool.query(`CREATE INDEX IF NOT EXISTS users_created_by_idx ON ${DURABLE_STATE_SCHEMA}.users(created_by_id)`);
+  await durablePool.query(`ALTER TABLE ${DURABLE_STATE_SCHEMA}.users DROP CONSTRAINT IF EXISTS users_username_key`);
+  await durablePool.query(`
+    DO $
+    DECLARE idx RECORD;
+    BEGIN
+      FOR idx IN
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname='${DURABLE_STATE_SCHEMA}'
+          AND tablename='users'
+          AND indexdef ILIKE 'CREATE UNIQUE INDEX%'
+          AND indexdef ~* '\\(\\s*username\\s*\\)'
+      LOOP
+        EXECUTE format('DROP INDEX IF EXISTS %I.%I','${DURABLE_STATE_SCHEMA}',idx.indexname);
+      END LOOP;
+    END $;
+  `);
+  await durablePool.query(`CREATE INDEX IF NOT EXISTS users_username_scope_idx ON ${DURABLE_STATE_SCHEMA}.users(lower(username),created_by_id,role_id)`);
   ensureDb();
   const localState=readDb();
   const localJson=JSON.stringify(localState);
@@ -5135,12 +5153,74 @@ function h43RecordActivation(db,d,user,req,body={},source='APK'){
   d.activationReviewedAt=null;d.activationReviewedBy=null;d.activationRejectedReason='';ensureDeviceEnrollmentCode(d);
   return {owner,user,device:d};
 }
-function h43ActivationCredentials(db,body={}){
+function h43UsernameNormalized(value){return String(value||'').trim().toLowerCase()}
+function h43VendorWorkspaceOwnerId(db,user){
+  if(!user||Number(user.roleId)!==2)return 0;
+  const owner=h43ActivationOwner(db,user);
+  return owner?Number(owner.id):0;
+}
+function h43UsernameConflictInWorkspace(db,username,targetRoleId,ownerUserId=0,excludeUserId=null){
+  const key=h43UsernameNormalized(username);
+  const roleId=Number(targetRoleId||0);
+  if(!key)return false;
+  return (db.users||[]).some(user=>{
+    if(excludeUserId&&Number(user.id)===Number(excludeUserId))return false;
+    if(h43UsernameNormalized(user.username)!==key)return false;
+    const existingRole=Number(user.roleId||0);
+    if(roleId===2){
+      return existingRole===2&&h43VendorWorkspaceOwnerId(db,user)===Number(ownerUserId||0);
+    }
+    if(isSuperAdminRole(db,roleId)||isSubAdminRole(db,roleId)){
+      return isSuperAdminRole(db,existingRole)||isSubAdminRole(db,existingRole);
+    }
+    return existingRole===roleId;
+  });
+}
+function h43PasswordCollisionForUsername(db,username,password,excludeUserId=null){
+  const key=h43UsernameNormalized(username);
+  if(!key||!String(password||''))return false;
+  return (db.users||[]).some(user=>{
+    if(excludeUserId&&Number(user.id)===Number(excludeUserId))return false;
+    if(h43UsernameNormalized(user.username)!==key)return false;
+    return verifyPassword(String(password),user.password||GENERIC_LOGIN_DUMMY_HASH);
+  });
+}
+function h43CredentialCandidates(db,username){
+  const key=h43UsernameNormalized(username);
+  return key?(db.users||[]).filter(user=>h43UsernameNormalized(user.username)===key):[];
+}
+function h43CredentialDeviceScope(db,device,candidates){
+  if(!device||!Array.isArray(candidates)||!candidates.length)return [];
+  const exactIds=[device.userId,device.requestedUserId].map(Number).filter(Number.isFinite);
+  for(const id of exactIds){
+    const exact=candidates.filter(user=>Number(user.id)===id);
+    if(exact.length)return exact;
+  }
+  const ownerId=h43ActivationOwnerId(db,device);
+  if(ownerId){
+    const scoped=candidates.filter(user=>Number(user.roleId)===2&&h43VendorWorkspaceOwnerId(db,user)===Number(ownerId));
+    if(scoped.length)return scoped;
+  }
+  return [];
+}
+function h43ResolveCredentialUser(db,username,password,device=null){
+  const candidates=h43CredentialCandidates(db,username);
+  if(!candidates.length)return {user:null,usernameFound:false,ambiguous:false,candidates:0};
+  const deviceScoped=h43CredentialDeviceScope(db,device,candidates);
+  const pool=deviceScoped.length?deviceScoped:candidates;
+  const matches=pool.filter(user=>verifyPassword(String(password||''),user.password||GENERIC_LOGIN_DUMMY_HASH));
+  if(matches.length===1)return {user:matches[0],usernameFound:true,ambiguous:false,candidates:candidates.length};
+  if(matches.length>1)return {user:null,usernameFound:true,ambiguous:true,candidates:candidates.length};
+  return {user:null,usernameFound:true,ambiguous:false,candidates:candidates.length};
+}
+function h43ActivationCredentials(db,body={},req=null){
   const username=String(body.username||body.user||'').trim(),password=String(body.password||body.pin||'');
-  if(!username&&!password)return {provided:false,user:null};
-  const user=(db.users||[]).find(u=>String(u.username||'').toLowerCase()===username.toLowerCase());
-  if(!user||!verifyPassword(password,user.password||GENERIC_LOGIN_DUMMY_HASH)||user.active===false||user.blocked)return {provided:true,user:null};
-  return {provided:true,user};
+  if(!username&&!password)return {provided:false,user:null,ambiguous:false};
+  const device=req?resolveApkDevice(db,req,body).device:null;
+  const resolved=h43ResolveCredentialUser(db,username,password,device);
+  const user=resolved.user;
+  if(!user||user.active===false||user.blocked)return {provided:true,user:null,ambiguous:!!resolved.ambiguous};
+  return {provided:true,user,ambiguous:false};
 }
 function h43VendorAuth(auth){return !!auth&&Number(auth.user?.roleId)===2}
 function h43LocalDevice(db,auth,req=null){
@@ -7726,7 +7806,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7781,11 +7861,11 @@ const coreRequestHandler=async(req,res)=>{
     const password=String(body.password||'');
     const rate=loginRateState(req,username);
     if(rate.blocked){ res.setHeader('Retry-After',String(rate.retryAfterSeconds)); return send(res,429,{ok:false,code:'LOGIN_RATE_LIMIT',message:'No se pudo iniciar sesión. Intente nuevamente más tarde.',retryAfterSeconds:rate.retryAfterSeconds}); }
-    const user=db.users.find(u=>u.username===username);
-    const passwordValid=verifyPassword(password,user?.password||GENERIC_LOGIN_DUMMY_HASH);
-    if(!user||!passwordValid){
+    const credentialResolution=h43ResolveCredentialUser(db,username,password,apkCtx?.device||null);
+    const user=credentialResolution.user;
+    if(!user){
       noteLoginFailure(req,username);
-      return genericCredentialLoginFailure(res,db,user?'BAD_PASSWORD':'USER_NOT_FOUND',username);
+      return genericCredentialLoginFailure(res,db,credentialResolution.ambiguous?'USERNAME_SCOPE_AMBIGUOUS':(credentialResolution.usernameFound?'BAD_PASSWORD':'USER_NOT_FOUND'),username);
     }
     clearLoginFailures(req,username);
     if(user.active===false) return genericCredentialLoginFailure(res,db,'USER_INACTIVE',username);
@@ -7870,8 +7950,8 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
-    const h43Cred=h43ActivationCredentials(db,body);
-    if(h43Cred.provided&&!h43Cred.user)return send(res,401,{ok:false,code:'ACTIVATION_CREDENTIALS_INVALID',message:'Usuario o contraseña incorrectos para solicitar la activación.'});
+    const h43Cred=h43ActivationCredentials(db,body,req);
+    if(h43Cred.provided&&!h43Cred.user)return send(res,401,{ok:false,code:h43Cred.ambiguous?'ACTIVATION_WORKSPACE_AMBIGUOUS':'ACTIVATION_CREDENTIALS_INVALID',message:h43Cred.ambiguous?'Ese usuario existe en más de un espacio con la misma contraseña. Use una contraseña diferente para identificar correctamente su espacio.':'Usuario o contraseña incorrectos para solicitar la activación.'});
     const hardwareId=hardwareFromRequest(req,body);
     if(!hardwareId) return send(res,400,{ok:false,code:'HARDWARE_ID_REQUIRED',message:'No se pudo leer el identificador del equipo'});
     const apkPolicy=apkVersionPolicy(db.settings,apkVersionFromRequest(req,body));
@@ -8174,9 +8254,8 @@ const coreRequestHandler=async(req,res)=>{
     b.password=String(b.password||'');
     if(!b.name) return send(res,400,{ok:false,message:'Nombre del usuario requerido'});
     if(!b.username) return send(res,400,{ok:false,message:'Usuario requerido'});
-    {const passwordError=userPasswordPolicyError(b.password,b.username,Number(b.roleId||2));if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
-    if(db.users.some(u=>String(u.username||'').toLowerCase()===b.username.toLowerCase())) return send(res,409,{ok:false,message:'Ese usuario ya existe'});
     const targetRoleId=Number(b.roleId||2);
+    {const passwordError=userPasswordPolicyError(b.password,b.username,targetRoleId);if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
     if(!canAssignRole(auth,db,targetRoleId)) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'No tienes permiso para asignar ese rol'});
     const creatingSubAdmin=isSubAdminRole(db,targetRoleId);
     if(isSubAdmin(auth)&&targetRoleId!==2) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'El subadministrador solo puede crear vendedores'});
@@ -8191,6 +8270,15 @@ const coreRequestHandler=async(req,res)=>{
     }
     const managedByUserId=isSubAdmin(auth)?Number(auth.user.id):null;
     const createdByUserId=Number(auth.user.id);
+    const usernameOwnerUserId=targetRoleId===2
+      ?Number(managedByUserId||subAdminOwnerForBranch(db,branchId)?.id||0)
+      :0;
+    if(h43UsernameConflictInWorkspace(db,b.username,targetRoleId,usernameOwnerUserId)){
+      return send(res,409,{ok:false,code:'USERNAME_EXISTS_IN_WORKSPACE',message:'Ese usuario ya existe dentro de este espacio administrativo'});
+    }
+    if(targetRoleId===2&&h43PasswordCollisionForUsername(db,b.username,b.password)){
+      return send(res,409,{ok:false,code:'USERNAME_PASSWORD_SCOPE_COLLISION',message:'Puede usar ese mismo nombre, pero por seguridad debe elegir una contraseña diferente para distinguir este espacio.'});
+    }
     let adminGrants=[];
     if(creatingSubAdmin) adminGrants=normalizeAdminGrants(b.adminGrants,targetRoleId);
     const adminServiceKeys=creatingSubAdmin?normalizeSubAdminServiceKeys(b.adminServiceKeys,b.adminGrants,targetRoleId):[];
@@ -8238,6 +8326,19 @@ const coreRequestHandler=async(req,res)=>{
   if(userPatch && req.method==='PATCH'){
     const auth=requirePerm(req,res,db,'users:update'); if(!auth) return; const id=Number(userPatch[1]); const u=db.users.find(x=>x.id===id); if(!u) return send(res,404,{ok:false,message:'Usuario no encontrado'}); if(!assertCanManageUser(auth,db,u,res)) return; const b=await readBody(req);
     if(b.roleId!==undefined && !canAssignRole(auth,db,Number(b.roleId))) return send(res,403,{ok:false,code:'ROLE_ESCALATION',message:'No tienes permiso para asignar ese rol'});
+    const proposedRoleId=Number(b.roleId!==undefined?b.roleId:u.roleId);
+    const proposedUsername=String(b.username!==undefined?b.username:u.username||'').trim();
+    if(!proposedUsername)return send(res,400,{ok:false,message:'Usuario requerido'});
+    const proposedBranchId=Number(b.branchId!==undefined?b.branchId:u.branchId||1);
+    const proposedOwnerUserId=proposedRoleId===2
+      ?Number(u.managedByUserId||subAdminOwnerForBranch(db,proposedBranchId)?.id||0)
+      :0;
+    if(h43UsernameConflictInWorkspace(db,proposedUsername,proposedRoleId,proposedOwnerUserId,u.id)){
+      return send(res,409,{ok:false,code:'USERNAME_EXISTS_IN_WORKSPACE',message:'Ese usuario ya existe dentro de este espacio administrativo'});
+    }
+    if(proposedRoleId===2&&b.password!==undefined&&h43PasswordCollisionForUsername(db,proposedUsername,String(b.password||''),u.id)){
+      return send(res,409,{ok:false,code:'USERNAME_PASSWORD_SCOPE_COLLISION',message:'Puede usar ese mismo nombre, pero por seguridad debe elegir una contraseña diferente para distinguir este espacio.'});
+    }
     if(isSubAdmin(auth)&&Number(u.id)===Number(auth.user.id)&&(b.roleId!==undefined||b.branchId!==undefined||b.branchIds!==undefined)) return send(res,403,{ok:false,code:'WORKSPACE_IDENTITY_LOCKED',message:'El subadministrador no puede cambiar su rol ni salir de su espacio independiente'});
     if(b.branchId!==undefined && !assertBranchScope(auth,db,Number(b.branchId),res)) return;
     if(b.branchIds!==undefined){
@@ -10760,3 +10861,5 @@ runAutoImport=async function(){
 // V190: compatibilidad de prueba criptográfica por hardware autorizado y sincronización visual estable.
 
 // LIZLOTTERY_H43_HF2_SUBADMIN_OWNS_DEVICE_APPROVAL
+
+// LIZLOTTERY_H43_HF3_USERNAME_UNIQUE_PER_WORKSPACE
