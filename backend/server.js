@@ -1664,7 +1664,13 @@ function wsNotifyAdmins(type, payload){
     if(c.clientType!=='admin') return false;
     if(!db) return !inferredOwner;
     const user=(db.users||[]).find(u=>Number(u.id)===Number(c.userId));
-    if(user&&isSuperAdminRole(db,user.roleId)) return true;
+    if(user&&isSuperAdminRole(db,user.roleId)){
+      // H43 HF2: las solicitudes propiedad de un subadministrador no se envían
+      // al buzón normal del Master. El Master conserva supervisión global desde
+      // Dispositivos y puede intervenir solo mediante una acción forzada explícita.
+      if(payload?.ownerOnly===true&&inferredOwner) return payload?.masterForce===true;
+      return true;
+    }
     if(!inferredOwner) return false;
     return wsClientOwnerId(db,c)===inferredOwner;
   });
@@ -5037,9 +5043,24 @@ function ensureUserCreatorHierarchy(db){
 }
 function h43ActivationOwner(db,user){
   if(!user)return null;
-  const creator=(db.users||[]).find(x=>Number(x.id)===Number(h43CreatedBy(user)));
-  if(creator&&isSubAdminRole(db,creator.roleId))return creator;
-  return subAdminOwnerForUser(db,user);
+  // H43 HF2: el propietario se resuelve por creador, administrador asignado o
+  // banca privada. Un vendedor creado por un subadministrador siempre vuelve a
+  // ese mismo subadministrador para su aprobación.
+  const ids=[h43CreatedBy(user),h43NumericId(user.managedByUserId)];
+  for(const id of ids){
+    const candidate=(db.users||[]).find(x=>Number(x.id)===Number(id));
+    if(candidate&&isSubAdminRole(db,candidate.roleId))return candidate;
+  }
+  return subAdminOwnerForUser(db,user)||subAdminOwnerForBranch(db,user.branchId);
+}
+function h43ActivationOwnerId(db,device){
+  if(!device)return null;
+  const explicit=h43NumericId(device.activationOwnerUserId??device.managedByUserId);
+  const explicitUser=(db.users||[]).find(x=>Number(x.id)===Number(explicit));
+  if(explicitUser&&isSubAdminRole(db,explicitUser.roleId))return Number(explicitUser.id);
+  const requested=(db.users||[]).find(x=>Number(x.id)===Number(device.requestedUserId||device.userId));
+  const owner=h43ActivationOwner(db,requested)||subAdminOwnerForDevice(db,device);
+  return owner?Number(owner.id):null;
 }
 function h43ActivationStatus(device){
   const st=String(device?.activationStatus||'').toUpperCase();
@@ -5072,13 +5093,32 @@ function h43ActivationInScope(auth,db,d){
 function h43ActivationRequestInScope(auth,db,d){
   if(!auth||!d)return false;
   if(isSuperAdmin(auth))return true;
-  if(!isSubAdmin(auth)||!d.requestedUserId)return false;
+  if(!isSubAdmin(auth))return false;
+  const ownerId=h43ActivationOwnerId(db,d);
+  if(ownerId&&ownerId===Number(auth.user.id))return true;
+  if(!d.requestedUserId)return false;
   const u=(db.users||[]).find(x=>Number(x.id)===Number(d.requestedUserId));
-  return !!u&&Number(h43CreatedBy(u)||0)===Number(auth.user.id);
+  return !!u&&Number(h43CreatedBy(u)||u.managedByUserId||0)===Number(auth.user.id);
 }
 function h43AssertActivationScope(auth,db,d,res){
   if(h43ActivationRequestInScope(auth,db,d))return true;
-  send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Esta solicitud de activación no pertenece a un usuario creado dentro de su espacio administrativo.'});return false;
+  send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Esta solicitud de activación no pertenece a su espacio administrativo.'});return false;
+}
+function h43CanDecideActivation(auth,db,d,body,res){
+  const ownerId=h43ActivationOwnerId(db,d);
+  if(isSubAdmin(auth)){
+    if(ownerId===Number(auth.user.id))return true;
+    send(res,403,{ok:false,code:'ACTIVATION_REQUEST_OUT_OF_SCOPE',message:'Este dispositivo pertenece a otro espacio administrativo.'});
+    return false;
+  }
+  if(isSuperAdmin(auth)){
+    if(!ownerId)return true;
+    if(body?.forceOwnerOverride===true||body?.force===true)return true;
+    send(res,409,{ok:false,code:'SUBADMIN_APPROVAL_REQUIRED',message:'Este dispositivo pertenece a un subadministrador. Debe ser aprobado por su propietario. El Master solo puede intervenir mediante una acción forzada explícita.',ownerUserId:ownerId,forceField:'forceOwnerOverride'});
+    return false;
+  }
+  send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden decidir activaciones.'});
+  return false;
 }
 function h43ActivationPublic(db,d){
   const requested=(db.users||[]).find(u=>Number(u.id)===Number(d.requestedUserId));
@@ -7686,7 +7726,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'CREATOR_SUBADMIN',subAdminRequestsOwnUsersOnly:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -7791,7 +7831,7 @@ const coreRequestHandler=async(req,res)=>{
       if(device.authorized!==true){
         const request=h43RecordActivation(db,device,user,req,body,'APK_LOGIN');
         audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${user.username}`,user.username,{deviceCode:device.code,deviceId:device.id,userId:user.id,managedByUserId:request.owner?.id||null});
-        writeDb(db);wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:user.id,requestedUserId:user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION'});
+        writeDb(db);wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:user.id,requestedUserId:user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION',ownerOnly:!!request.owner});
         return send(res,403,{ok:false,code:'PENDING_ACTIVATION',message:request.owner?`Solicitud enviada a ${request.owner.name||request.owner.username}. Espere su aprobación.`:'Solicitud enviada al Administrador Master. Espere su aprobación.',activation:{status:'PENDING_ACTIVATION',deviceCode:device.code,enrollmentCode:ensureDeviceEnrollmentCode(device),ownerUserId:request.owner?.id||null}});
       }
       if(device.linked===false) return denyLogin(res,db,'DEVICE_UNLINKED','Este dispositivo fue desvinculado',user);
@@ -7877,7 +7917,7 @@ const coreRequestHandler=async(req,res)=>{
       if(h43Cred.user){
         const request=h43RecordActivation(db,device,h43Cred.user,req,body,'DEVICE_ENROLL');
         audit(db,'DEVICE_ACTIVATION_REQUEST',`${device.code} · ${h43Cred.user.username}`,'APK',{deviceCode:device.code,deviceId:device.id,userId:h43Cred.user.id,managedByUserId:request.owner?.id||null});
-        wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:h43Cred.user.id,requestedUserId:h43Cred.user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION'});
+        wsNotifyAdmins('device:activation-request',{id:device.id,code:device.code,userId:h43Cred.user.id,requestedUserId:h43Cred.user.id,workspaceOwnerId:request.owner?.id||null,managedByUserId:request.owner?.id||null,activationStatus:'PENDING_ACTIVATION',ownerOnly:!!request.owner});
       }else if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt){device.authorizationRequestedAt=now();device.activationStatus='PENDING_ACTIVATION';device.activationRequestedAt=device.activationRequestedAt||device.authorizationRequestedAt;}
       writeDb(db,{bumpRevision:false});
       // V190_FIX_NO_ENROLL_HEARTBEAT_FLICKER
@@ -7913,7 +7953,7 @@ const coreRequestHandler=async(req,res)=>{
     audit(db,'DEVICE_ENROLL',`Equipo nuevo ${device.code} · ID ${enrollmentCode} · HW ${hardwareId}`,'APK');
     writeDb(db);
     console.log(`[APK-ENROLL] Nuevo ${device.code} · ${enrollmentCode} · IP ${requestIp(req)||'?'}`);
-    wsNotifyAdmins('device:enroll',{id:device.id,code:device.code,enrollmentCode,hardwareId,model:device.model||'',pendingApproval:true,userId:device.requestedUserId||null,requestedUserId:device.requestedUserId||null,workspaceOwnerId:device.activationOwnerUserId||null,managedByUserId:device.activationOwnerUserId||null,activationStatus:'PENDING_ACTIVATION',message:device.requestedUserId?'Solicitud enviada al subadministrador correspondiente':'Nuevo equipo APK — active con el ID del dispositivo'});
+    wsNotifyAdmins('device:enroll',{id:device.id,code:device.code,enrollmentCode,hardwareId,model:device.model||'',pendingApproval:true,userId:device.requestedUserId||null,requestedUserId:device.requestedUserId||null,workspaceOwnerId:device.activationOwnerUserId||null,managedByUserId:device.activationOwnerUserId||null,activationStatus:'PENDING_ACTIVATION',ownerOnly:!!device.activationOwnerUserId,message:device.requestedUserId?'Solicitud enviada al subadministrador propietario':'Nuevo equipo APK — active con el ID del dispositivo'});
     const st=deviceStatusPayload(db,device,hardwareId);
     return send(res,201,deviceCompatEnvelope({
       enrolled:true,
@@ -8327,16 +8367,22 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/device-activation-requests' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
     if(!isSuperAdmin(auth)&&!isSubAdmin(auth))return send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden consultar solicitudes de activación.'});
-    const rows=(db.devices||[]).filter(d=>h43ActivationStatus(d)==='PENDING_ACTIVATION'&&h43ActivationRequestInScope(auth,db,d)).sort((x,y)=>String(y.activationRequestedAt||y.createdAt||'').localeCompare(String(x.activationRequestedAt||x.createdAt||''))).map(d=>h43ActivationPublic(db,d));
-    return send(res,200,{ok:true,data:rows,global:isSuperAdmin(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null});
+    const masterForced=isSuperAdmin(auth)&&['all','forced','global'].includes(String(url.searchParams.get('scope')||'').toLowerCase());
+    const rows=(db.devices||[]).filter(d=>{
+      if(h43ActivationStatus(d)!=='PENDING_ACTIVATION')return false;
+      if(isSubAdmin(auth))return h43ActivationOwnerId(db,d)===Number(auth.user.id);
+      if(masterForced)return true;
+      return !h43ActivationOwnerId(db,d);
+    }).sort((x,y)=>String(y.activationRequestedAt||y.createdAt||'').localeCompare(String(x.activationRequestedAt||x.createdAt||''))).map(d=>h43ActivationPublic(db,d));
+    return send(res,200,{ok:true,data:rows,global:isSuperAdmin(auth),forcedGlobal:masterForced,ownerUserId:isSubAdmin(auth)?auth.user.id:null,policy:{subadminOwnsApproval:true,masterDefaultInbox:'MASTER_ONLY',masterForcedScope:'?scope=all'}});
   }
   const h43ActivationRoute=url.pathname.match(/^\/api\/device-activation-requests\/(\d+)\/(approve|reject)$/);
   if(h43ActivationRoute&&req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:update');if(!auth)return;
     if(!isSuperAdmin(auth)&&!isSubAdmin(auth))return send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden decidir activaciones.'});
     const d=(db.devices||[]).find(x=>Number(x.id)===Number(h43ActivationRoute[1]));if(!d)return send(res,404,{ok:false,message:'Solicitud no encontrada'});
-    if(!h43AssertActivationScope(auth,db,d,res))return;
     const body=await readBody(req);
+    if(!h43CanDecideActivation(auth,db,d,body,res))return;
     if(h43ActivationRoute[2]==='reject'){
       const reason=String(body.reason||'Solicitud rechazada por el administrador').trim().slice(0,240);
       revokeSessions(db,{deviceCode:d.code});d.authorized=false;d.userId=null;d.activationStatus='REJECTED';d.authorizationRejectedAt=now();d.activationReviewedAt=d.authorizationRejectedAt;d.activationReviewedBy=auth.user.username;d.activationRejectedReason=reason;
@@ -10712,3 +10758,5 @@ runAutoImport=async function(){
 };
 // ==================== FIN V189 ====================
 // V190: compatibilidad de prueba criptográfica por hardware autorizado y sincronización visual estable.
+
+// LIZLOTTERY_H43_HF2_SUBADMIN_OWNS_DEVICE_APPROVAL
