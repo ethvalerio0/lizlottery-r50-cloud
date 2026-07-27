@@ -4150,3 +4150,176 @@ designPresetsGridHtml=function(settings){
   ensureDom();
 })();
 // ====================== FIN VF MENU LATERAL ESTABLE CON SCROLL V1 ======================
+
+// ====================== VF SADMIN MENU SUNMI ANDROID7 V3 ======================
+(function(){
+  'use strict';
+  if(window.__vfSadminMenuSunmiAndroid7V3)return;
+  window.__vfSadminMenuSunmiAndroid7V3=true;
+
+  var MODE_CLASS='vf-sadmin-apk-menu-v3';
+  var OPEN_CLASS='vf-sadmin-menu-open-v3';
+  var STYLE_ID='vf-sadmin-apk-menu-v3-style';
+  var CLOSE_CLASS='vf-sadmin-menu-close-v3';
+  var BACKDROP_CLASS='vf-sadmin-menu-backdrop-v3';
+  var previousToggle=window.vf184ToggleSidebar;
+
+  function isSadmin(){
+    try{
+      return !!window.__VF_SADMIN_MODE__ || location.pathname==='/sadmin' || location.pathname.indexOf('/sadmin/')===0;
+    }catch(e){return false;}
+  }
+
+  function isAndroidLike(){
+    var ua='';
+    try{ua=String(navigator.userAgent||'');}catch(e){}
+    return /Android|LizLotteryAndroid|; wv\)/i.test(ua);
+  }
+
+  function isCompact(){
+    var inner=9999,screenWidth=9999;
+    try{inner=Number(window.innerWidth||document.documentElement.clientWidth||9999);}catch(e){}
+    try{screenWidth=Number(window.screen&&window.screen.width||9999);}catch(e){}
+    return isAndroidLike() || Math.min(inner,screenWidth)<=1024;
+  }
+
+  function active(){return isSadmin()&&isCompact();}
+
+  function ensureViewport(){
+    if(!active())return;
+    var meta=document.querySelector('meta[name="viewport"]');
+    if(!meta){
+      meta=document.createElement('meta');
+      meta.name='viewport';
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content','width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  }
+
+  function ensureStyle(){
+    if(document.getElementById(STYLE_ID))return;
+    var style=document.createElement('style');
+    style.id=STYLE_ID;
+    style.textContent='\
+html.'+MODE_CLASS+',html.'+MODE_CLASS+' body{width:100%!important;max-width:100%!important;height:100%!important;min-height:100%!important;overflow:hidden!important;}\
+html.'+MODE_CLASS+' body .vf184-shell,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-shell{display:block!important;width:100%!important;max-width:100%!important;height:100vh!important;min-height:100vh!important;overflow:hidden!important;}\
+html.'+MODE_CLASS+' body .vf184-sidebar,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-sidebar{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:0!important;display:flex!important;flex-direction:column!important;width:88vw!important;min-width:260px!important;max-width:320px!important;height:100vh!important;min-height:100vh!important;max-height:100vh!important;margin:0!important;padding:0!important;overflow:hidden!important;transform:translateX(-110%)!important;-webkit-transform:translateX(-110%)!important;transition:transform .20s ease!important;-webkit-transition:-webkit-transform .20s ease!important;z-index:2147483000!important;background:#081525!important;border-right:1px solid #29445d!important;box-shadow:16px 0 42px rgba(0,0,0,.48)!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body.'+OPEN_CLASS+' .vf184-sidebar{transform:translateX(0)!important;-webkit-transform:translateX(0)!important;}\
+html.'+MODE_CLASS+' body .vf184-side-brand{display:block!important;position:relative!important;flex:0 0 auto!important;padding:16px 56px 12px 14px!important;background:#0b1c30!important;border-bottom:1px solid #29445d!important;}\
+html.'+MODE_CLASS+' body .vf184-side-brand .brand,html.'+MODE_CLASS+' body .vf184-user-mini,html.'+MODE_CLASS+' body .vf184-user-mini div{display:block!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-user-mini{display:flex!important;align-items:center!important;justify-content:flex-start!important;}\
+html.'+MODE_CLASS+' body .vf184-nav,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-nav{display:block!important;flex:1 1 auto!important;width:100%!important;min-height:0!important;max-height:none!important;padding:10px 9px 18px!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;background:#081525!important;}\
+html.'+MODE_CLASS+' body .vf184-nav-section,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-nav-section{display:block!important;width:100%!important;margin:0 0 13px!important;}\
+html.'+MODE_CLASS+' body .vf184-nav-section>span,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-nav-section>span{display:block!important;padding:6px 10px!important;color:#8fd3f4!important;font-size:10px!important;font-weight:900!important;line-height:1.2!important;letter-spacing:.8px!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-nav button,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-nav button{display:flex!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;margin:0 0 5px!important;padding:10px 11px!important;gap:10px!important;border:1px solid #203b54!important;border-radius:10px!important;background:#10253a!important;color:#f4faff!important;text-align:left!important;opacity:1!important;visibility:visible!important;overflow:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-nav button.on{background:#155e75!important;border-color:#38bdf8!important;color:#ffffff!important;}\
+html.'+MODE_CLASS+' body .vf184-nav .vf159-nav-icon{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 25px!important;width:25px!important;min-width:25px!important;color:inherit!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-nav .vf159-nav-label,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-nav .vf159-nav-label{display:block!important;flex:1 1 auto!important;width:auto!important;min-width:0!important;max-width:none!important;color:inherit!important;font-size:13px!important;font-weight:800!important;line-height:1.25!important;white-space:normal!important;word-break:normal!important;overflow-wrap:break-word!important;overflow:visible!important;text-overflow:clip!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-side-actions,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-side-actions{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;flex:0 0 auto!important;gap:8px!important;padding:10px!important;background:#0b1c30!important;border-top:1px solid #29445d!important;}\
+html.'+MODE_CLASS+' body .vf184-pos-btn,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-pos-btn{display:block!important;font-size:11px!important;}\
+html.'+MODE_CLASS+' body .vf184-logout-btn,html.'+MODE_CLASS+' body.vf184-sidebar-collapsed .vf184-logout-btn{display:block!important;font-size:10px!important;}\
+html.'+MODE_CLASS+' body .vf184-workspace{display:grid!important;grid-template-rows:64px minmax(0,1fr)!important;width:100%!important;min-width:0!important;max-width:100%!important;height:100vh!important;min-height:100vh!important;margin:0!important;padding:0!important;overflow:hidden!important;}\
+html.'+MODE_CLASS+' body .vf184-topbar{position:relative!important;top:0!important;left:0!important;right:0!important;display:flex!important;height:64px!important;min-height:64px!important;padding:0 9px!important;z-index:20!important;}\
+html.'+MODE_CLASS+' body .vf184-menu-toggle{display:grid!important;place-items:center!important;flex:0 0 40px!important;width:40px!important;height:40px!important;opacity:1!important;visibility:visible!important;}\
+html.'+MODE_CLASS+' body .vf184-top-actions{gap:6px!important;}\
+html.'+MODE_CLASS+' body .vf184-live-pill,html.'+MODE_CLASS+' body .vf184-user-chip b{display:none!important;}\
+html.'+MODE_CLASS+' body .vf184-shell .main{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:11px!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;}\
+html.'+MODE_CLASS+' body .vf184-page-enter{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;}\
+.'+CLOSE_CLASS+'{position:absolute!important;right:10px!important;top:10px!important;display:flex!important;align-items:center!important;justify-content:center!important;width:38px!important;height:38px!important;padding:0!important;border:1px solid #35536d!important;border-radius:10px!important;background:#102a42!important;color:#ffffff!important;font-size:24px!important;line-height:1!important;z-index:4!important;}\
+.'+BACKDROP_CLASS+'{display:none;position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;background:rgba(2,8,23,.68)!important;z-index:2147482999!important;}\
+html.'+MODE_CLASS+' body.'+OPEN_CLASS+' .'+BACKDROP_CLASS+'{display:block!important;}\
+html.'+MODE_CLASS+' body.'+OPEN_CLASS+'{overflow:hidden!important;}\
+';
+    document.head.appendChild(style);
+  }
+
+  function closeMenu(){
+    if(document.body)document.body.classList.remove(OPEN_CLASS);
+  }
+
+  function toggleMenu(){
+    if(active()){
+      ensureAll();
+      document.body.classList.toggle(OPEN_CLASS);
+      return false;
+    }
+    if(typeof previousToggle==='function')return previousToggle.apply(this,arguments);
+    return false;
+  }
+
+  function ensureDom(){
+    if(!active()||!document.body)return;
+    var sidebar=document.querySelector('.vf184-sidebar');
+    if(sidebar){
+      var close=sidebar.querySelector('.'+CLOSE_CLASS);
+      if(!close){
+        close=document.createElement('button');
+        close.type='button';
+        close.className=CLOSE_CLASS;
+        close.setAttribute('aria-label','Cerrar menú');
+        close.appendChild(document.createTextNode('×'));
+        close.onclick=function(){closeMenu();};
+        var brand=sidebar.querySelector('.vf184-side-brand');
+        (brand||sidebar).appendChild(close);
+      }
+    }
+    var backdrop=document.querySelector('.'+BACKDROP_CLASS);
+    if(!backdrop){
+      backdrop=document.createElement('div');
+      backdrop.className=BACKDROP_CLASS;
+      backdrop.setAttribute('aria-hidden','true');
+      backdrop.onclick=function(){closeMenu();};
+      document.body.appendChild(backdrop);
+    }
+  }
+
+  function ensureAll(){
+    if(!isSadmin())return;
+    ensureViewport();
+    ensureStyle();
+    if(active()){
+      document.documentElement.classList.add(MODE_CLASS);
+      if(document.body){
+        document.body.classList.add(MODE_CLASS);
+        document.body.classList.remove('vf184-sidebar-collapsed');
+      }
+      try{localStorage.removeItem('vf184_sidebar_collapsed');}catch(e){}
+      ensureDom();
+    }else{
+      document.documentElement.classList.remove(MODE_CLASS);
+      if(document.body){
+        document.body.classList.remove(MODE_CLASS,OPEN_CLASS);
+      }
+    }
+  }
+
+  window.vf184ToggleSidebar=toggleMenu;
+  try{vf184ToggleSidebar=toggleMenu;}catch(e){}
+  window.vfSadminCerrarMenuV3=closeMenu;
+
+  document.addEventListener('click',function(event){
+    if(!active())return;
+    var node=event.target;
+    while(node&&node!==document){
+      if(node.matches&&node.matches('.vf184-nav button,.vf184-side-actions button')){
+        setTimeout(closeMenu,30);
+        return;
+      }
+      node=node.parentNode;
+    }
+  },true);
+
+  document.addEventListener('keydown',function(event){
+    if(event.key==='Escape')closeMenu();
+  },true);
+
+  window.addEventListener('resize',function(){
+    ensureAll();
+    closeMenu();
+  },false);
+
+  var observer=new MutationObserver(function(){ensureAll();});
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+  ensureAll();
+})();
+// ====================== FIN VF SADMIN MENU SUNMI ANDROID7 V3 ======================
