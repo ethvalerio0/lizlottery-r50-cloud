@@ -4333,6 +4333,24 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
   line-height:1.35;
 }
 #vf225-superpale-help b{color:#fde68a}
+#vf226-play-mode-status{
+  margin-top:7px;
+  padding:8px 10px;
+  border-radius:10px;
+  border:1px solid rgba(148,163,184,.42);
+  background:rgba(15,23,42,.96);
+  color:#cbd5e1;
+  font-size:11px;
+  font-weight:700;
+  line-height:1.35;
+}
+#vf226-play-mode-status[data-mode="superpale"]{
+  border-color:rgba(251,191,36,.78);
+  background:rgba(69,40,5,.96);
+  color:#fef3c7;
+  box-shadow:0 0 0 1px rgba(251,191,36,.15) inset;
+}
+#vf226-play-mode-status b{color:#fde68a}
 .vf225-preview-closed{
   display:none!important;
   visibility:hidden!important;
@@ -4379,10 +4397,8 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
     }catch(error){}
     return out;
   }
-  function superRequested(rawNumber){
-    var types=currentTypes();
-    if(types.indexOf('superpale')>=0)return true;
-    return !types.length&&digits(rawNumber).length===4&&currentLotteries().length===2;
+  function superRequested(){
+    return currentTypes().indexOf('superpale')>=0;
   }
   function forceSuperPermission(){
     try{
@@ -4404,22 +4420,36 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
     var active=currentTypes().indexOf('superpale')>=0;
     var buttons=grid.querySelectorAll('button');
     for(var i=0;i<buttons.length;i++){
-      if(typeButtonIsSuper(buttons[i]))buttons[i].classList.toggle('on',active);
+      if(typeButtonIsSuper(buttons[i])){
+        buttons[i].classList.toggle('on',active);
+        buttons[i].setAttribute('aria-pressed',active?'true':'false');
+      }
     }
     var help=document.getElementById('vf225-superpale-help');
     if(help)help.style.display=active?'block':'none';
+    var status=document.getElementById('vf226-play-mode-status');
+    if(status){
+      status.setAttribute('data-mode',active?'superpale':'normal');
+      status.innerHTML=active
+        ?'<b>MODO SÚPER PALÉ ACTIVO.</b> Dos números cruzados entre exactamente dos loterías. La jugada pedirá confirmación antes de agregarse.'
+        :'<b>MODO NORMAL.</b> Seleccionar dos loterías no crea Súper Palé. El Palé se registra normalmente en cada lotería seleccionada.';
+    }
   }
   function selectSuperPale(){
     try{
-      if(typeof toggleType==='function'){toggleType('superpale');}
-      else if(typeof selectedTypes!=='undefined'){
-        var types=currentTypes();
-        var at=types.indexOf('superpale');
-        if(at>=0)types.splice(at,1);else types.push('superpale');
-        selectedTypes=types;
+      var active=currentTypes().indexOf('superpale')>=0;
+      if(typeof selectedTypes!=='undefined'){
+        selectedTypes=active?[]:['superpale'];
         if(typeof renderTypes==='function')renderTypes();
+      }else if(typeof toggleType==='function'){
+        toggleType('superpale');
       }
-    }catch(error){notify('No se pudo seleccionar Súper Palé.');}
+      notify(active
+        ?'Modo Súper Palé desactivado. Las jugadas vuelven al modo normal.'
+        :'Modo Súper Palé activado. Seleccione exactamente dos loterías; antes de agregar se solicitará confirmación.');
+    }catch(error){
+      notify('No se pudo cambiar el modo Súper Palé.');
+    }
     setTimeout(updateSuperButtonState,0);
   }
   function ensureSuperOption(){
@@ -4443,8 +4473,15 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
     if(!help){
       help=document.createElement('div');
       help.id='vf225-superpale-help';
-      help.innerHTML='<b>Súper Palé:</b> seleccione exactamente 2 loterías y escriba 4 dígitos: primer número para la primera lotería y segundo número para la lotería asociada.';
+      help.innerHTML='<b>Súper Palé:</b> debe activarse manualmente. Seleccione exactamente 2 loterías y escriba 4 dígitos: primer número para la primera lotería y segundo número para la asociada.';
       panel.appendChild(help);
+    }
+    var status=document.getElementById('vf226-play-mode-status');
+    if(!status){
+      status=document.createElement('div');
+      status.id='vf226-play-mode-status';
+      status.setAttribute('data-mode','normal');
+      panel.appendChild(status);
     }
     updateSuperButtonState();
   }
@@ -4487,9 +4524,23 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
         type:'superpale',
         number:n1+n2,
         rawNumber:n1+n2,
-        amount:amountValue
+        amount:amountValue,
+        superPaleConfirmed:true,
+        playMode:'superpale_explicit'
       }
     };
+  }
+  function confirmSuperPale(play){
+    var n1=digits(play&&play.number).slice(0,2);
+    var n2=digits(play&&play.number).slice(2,4);
+    var message=
+      'CONFIRMAR SÚPER PALÉ\n\n'+
+      n1+' en '+String(play&&play.lottery||'Lotería 1')+' (primer premio)\n'+
+      n2+' en '+String(play&&play.linkedLottery||'Lotería 2')+' (primer premio)\n\n'+
+      'Monto: RD$ '+numberValue(play&&play.amount).toFixed(2)+'\n\n'+
+      'Aceptar: registrar como Súper Palé.\n'+
+      'Cancelar: no registrar la jugada.';
+    try{return window.confirm(message)===true;}catch(error){return false;}
   }
   function sameSuperPale(a,b){
     if(!a||!b||String(a.type||'').toLowerCase()!=='superpale')return false;
@@ -4513,11 +4564,15 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
       var rawAmount='';
       try{rawNumber=String(document.getElementById('num')&&document.getElementById('num').value||'');}catch(error){}
       try{rawAmount=String(document.getElementById('amount')&&document.getElementById('amount').value||'');}catch(error){}
-      if(!superRequested(rawNumber))return original.apply(this,arguments);
+      if(!superRequested())return original.apply(this,arguments);
 
       var lotteryIds=currentLotteries();
       var canonical=canonicalSuperPale(rawNumber,rawAmount,lotteryIds);
       if(!canonical.ok){notify(canonical.message);return false;}
+      if(!confirmSuperPale(canonical.play)){
+        notify('Súper Palé cancelado. No se agregó ninguna jugada.');
+        return false;
+      }
 
       try{
         if(typeof localLimitCheck==='function'){
@@ -4526,15 +4581,7 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
         }
       }catch(error){}
 
-      var previousTypes=currentTypes();
-      var remaining=previousTypes.filter(function(type){return String(type||'').toLowerCase()!=='superpale';});
-      var result;
-      if(remaining.length){
-        try{selectedTypes=remaining;result=original.apply(this,arguments);}
-        finally{
-          try{selectedTypes=previousTypes;}catch(error){}
-        }
-      }
+      var result=false;
 
       if(!appendSuperPale(canonical.play)){
         notify('No se pudo agregar el Súper Palé.');
@@ -4572,6 +4619,29 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
     window.renderTypes=wrapped;
     try{renderTypes=wrapped;}catch(error){}
   }
+  function installTypeGuard(){
+    var original=window.toggleType;
+    if(typeof original!=='function'||original.__vf226ExplicitModeWrapped)return;
+    var wrapped=function(type){
+      var normalized=String(type||'').toLowerCase();
+      if(normalized==='superpale'){
+        selectSuperPale();
+        return false;
+      }
+      try{
+        if(currentTypes().indexOf('superpale')>=0&&typeof selectedTypes!=='undefined'){
+          selectedTypes=[];
+        }
+      }catch(error){}
+      var result=original.apply(this,arguments);
+      setTimeout(updateSuperButtonState,0);
+      return result;
+    };
+    wrapped.__vf226ExplicitModeWrapped=true;
+    wrapped.__vf226Original=original;
+    window.toggleType=wrapped;
+    try{toggleType=wrapped;}catch(error){}
+  }
   function installMaxDigits(){
     var original=window.maxDigitsForActive;
     if(typeof original!=='function'||original.__vf225SuperPaleWrapped)return;
@@ -4593,7 +4663,9 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
         notify('Súper Palé permite exactamente 2 loterías. Quite una antes de seleccionar otra.');
         return false;
       }
-      return original.apply(this,arguments);
+      var result=original.apply(this,arguments);
+      setTimeout(updateSuperButtonState,0);
+      return result;
     };
     wrapped.__vf225SuperPaleWrapped=true;
     window.toggleLottery=wrapped;
@@ -4728,6 +4800,7 @@ const POS_SUPERPALE_TICKET_PREVIEW_HF4=String.raw`<style id="vf225-superpale-tic
   function install(){
     forceSuperPermission();
     installRenderTypes();
+    installTypeGuard();
     installMaxDigits();
     installLotteryGuard();
     installAddPlay();
@@ -6528,6 +6601,9 @@ function isSuperPalePairAllowed(db, lotIdA, lotIdB, user){
 function validateSuperPalePlays(db, plays, user){
   for(const p of plays){
     if(String(p.type||'').toLowerCase()!=='superpale') continue;
+    if(p.superPaleConfirmed!==true || String(p.playMode||'')!=='superpale_explicit'){
+      return {ok:false,code:'SUPERPALE_EXPLICIT_CONFIRMATION_REQUIRED',message:'Debe seleccionar manualmente la modalidad Súper Palé y confirmar la combinación antes de registrar la jugada.'};
+    }
     const linked=Number(p.linkedLotteryId||p.lotteryId2||0);
     if(!linked) return {ok:false,message:'Súper Palé requiere dos loterías diferentes. Seleccione al menos 2 loterías habilitadas.'};
     if(Number(p.lotteryId)===linked) return {ok:false,message:'Súper Palé no puede jugarse en una sola lotería.'};
@@ -6546,6 +6622,10 @@ function normalizePlay(p, idx=0){
   const amount=Number(p.amount||p.monto||0);
   const out={ id: uid()+idx, lotteryId, lottery:p.lottery||'', type, number:formatNumber(p.number,type), rawNumber:String(p.number||''), amount };
   if(linkedLotteryId){ out.linkedLotteryId=linkedLotteryId; out.linkedLottery=p.linkedLottery||''; }
+  if(type==='superpale'){
+    out.superPaleConfirmed=p.superPaleConfirmed===true;
+    out.playMode=String(p.playMode||'');
+  }
   return out;
 }
 
@@ -8247,7 +8327,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'TWO_LOTTERIES_FIRST_PRIZE_HF4',ticketPreviewMode:'EXPLICIT_OPEN_ONLY_HF4'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'EXPLICIT_CONFIRMATION_TWO_LOTTERIES_HF5',superPaleSelection:'MANUAL_ONLY_HF5',ticketPreviewMode:'EXPLICIT_OPEN_ONLY_HF4'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -11308,3 +11388,5 @@ runAutoImport=async function(){
 // LIZLOTTERY_H43_HF3_HF1_POSTGRES_DOLLAR_QUOTE
 
 // LIZLOTTERY_H43_HF4_SUPERPALE_PREVIEW_EXPLICIT
+
+// LIZLOTTERY_H43_HF5_SUPERPALE_EXPLICIT_CONFIRMATION
