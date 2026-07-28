@@ -33,6 +33,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF11_SCROLL_ANDROID7_SUBADMIN_DEVICE_REPAIR_PERMISSION
 // LIZLOTTERY_H43_SP_GEO1_HF12_NATIVE_APK_SCROLL_PERSISTENT_LONG_TICKET_PREVIEW
 // LIZLOTTERY_H43_SP_GEO1_HF14_LOGIN_FORWARD_RELIABLE_NO_PREMATURE_HIDE
+// LIZLOTTERY_H43_SP_GEO1_HF15_TICKET_WORKSPACE_STABLE_NETWORK_NO_FLICKER
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -48,8 +49,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.233';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF14-LOGIN-RELIABLE-NATIVE-TOUCH-NORMAL-TICKET-SCROLL';
+const BUILD_VERSION = '1.0.234';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF15-TICKET-WORKSPACE-SINGLE-SCROLL-NETWORK-STABLE-NO-FLICKER';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6154,6 +6155,262 @@ html[data-vf233-offline="1"] .offline-overlay{
 })();
 </script>`;
 
+
+
+// LIZLOTTERY_H43_SP_GEO1_HF15_TICKET_WORKSPACE_SINGLE_SCROLL_NETWORK_STABLE
+const POS_TICKET_WORKSPACE_RUNTIME_HF15 = String.raw`<style id="vf236-ticket-workspace-hf15-css">
+/* HF15: ventanas nuevas con un solo contenedor desplazable. Compatible con Android 7.1. */
+body.vfHf15ModalOpen{overflow:hidden!important}
+#ticketPreviewPanel,#savePrintPreviewPanel,#editPlayModal{box-sizing:border-box!important}
+
+#ticketPreviewPanel{
+ display:none!important;position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;
+ z-index:2147482500!important;margin:0!important;padding:0!important;overflow:hidden!important;
+ background:#07111f!important
+}
+#ticketPreviewPanel.vfHf15Open{display:block!important}
+#ticketPreviewPanel .vfHf15Card{
+ position:absolute!important;top:5px!important;right:6px!important;bottom:5px!important;left:6px!important;
+ max-width:420px!important;margin:0 auto!important;padding:0!important;overflow:hidden!important;
+ border:1px solid #334155!important;border-radius:16px!important;background:#f8fafc!important;color:#0f172a!important;
+ box-shadow:none!important
+}
+#ticketPreviewPanel .vfHf15Head{
+ position:absolute!important;top:0!important;right:0!important;left:0!important;height:58px!important;
+ display:flex!important;align-items:center!important;gap:8px!important;padding:7px 8px!important;box-sizing:border-box!important;
+ background:#0f172a!important;color:#fff!important;border-bottom:1px solid #334155!important;z-index:3!important
+}
+#ticketPreviewPanel .vfHf15Title{min-width:0!important;flex:1 1 auto!important}
+#ticketPreviewPanel .vfHf15Title strong{display:block!important;font-size:17px!important;line-height:1.15!important;color:#fff!important}
+#ticketPreviewPanel .vfHf15Title small{display:block!important;margin-top:2px!important;font-size:10px!important;color:#cbd5e1!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.vfHf15ScrollControls{display:flex!important;gap:4px!important;flex:0 0 auto!important}
+.vfHf15ScrollBtn,.vfHf15Close{
+ width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;margin:0!important;padding:0!important;
+ border:1px solid #475569!important;border-radius:9px!important;background:#1e293b!important;color:#fff!important;
+ font-size:17px!important;font-weight:900!important;line-height:32px!important;text-align:center!important
+}
+#ticketPreviewPanel .vfHf15Body{
+ position:absolute!important;top:58px!important;right:0!important;bottom:112px!important;left:0!important;
+ margin:0!important;padding:9px!important;overflow-y:scroll!important;overflow-x:hidden!important;
+ -webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;box-sizing:border-box!important;background:#f8fafc!important
+}
+#ticketPreviewPanel .vfHf15Stats{display:table!important;width:100%!important;border-spacing:6px 0!important;margin:0 0 8px!important}
+#ticketPreviewPanel .vfHf15Stat{display:table-cell!important;width:50%!important;padding:8px!important;border:1px solid #dbe3ed!important;border-radius:10px!important;background:#fff!important}
+#ticketPreviewPanel .vfHf15Stat small{display:block!important;font-size:9px!important;color:#64748b!important;text-transform:uppercase!important;font-weight:800!important}
+#ticketPreviewPanel .vfHf15Stat strong{display:block!important;margin-top:2px!important;font-size:15px!important;color:#0f172a!important}
+#ticketPreviewPanel .vfHf15Row{margin:0 0 8px!important;padding:9px!important;border:1px solid #dbe3ed!important;border-radius:11px!important;background:#fff!important}
+#ticketPreviewPanel .vfHf15RowTop{display:flex!important;align-items:center!important;gap:6px!important}
+#ticketPreviewPanel .vfHf15Num{font-size:18px!important;font-weight:900!important;color:#0f172a!important}
+#ticketPreviewPanel .vfHf15Type{padding:3px 7px!important;border-radius:10px!important;background:#e0f2fe!important;color:#075985!important;font-size:9px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf15Meta{margin-top:3px!important;font-size:11px!important;color:#64748b!important;white-space:normal!important;word-break:break-word!important}
+#ticketPreviewPanel .vfHf15Amount{margin-top:3px!important;font-size:14px!important;font-weight:900!important;color:#0f766e!important}
+#ticketPreviewPanel .vfHf15RowActions{display:flex!important;gap:7px!important;margin-top:7px!important}
+#ticketPreviewPanel .vfHf15RowActions button{flex:1 1 50%!important;min-height:38px!important;border:0!important;border-radius:9px!important;font-size:12px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf15Edit{background:#dbeafe!important;color:#1d4ed8!important}
+#ticketPreviewPanel .vfHf15Delete{background:#ffe4e6!important;color:#be123c!important}
+#ticketPreviewPanel .vfHf15ReceiptBox{margin-top:10px!important;border:1px solid #cbd5e1!important;border-radius:10px!important;overflow:hidden!important;background:#fff!important}
+#ticketPreviewPanel .vfHf15ReceiptLabel{padding:7px 9px!important;border-bottom:1px solid #e2e8f0!important;background:#f1f5f9!important;color:#475569!important;font-size:10px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf15Receipt{display:block!important;margin:0!important;padding:9px!important;min-height:80px!important;white-space:pre-wrap!important;word-break:break-word!important;background:#fff!important;color:#000!important;font:10px/1.28 monospace!important}
+#ticketPreviewPanel .vfHf15Empty{padding:18px 10px!important;text-align:center!important;border:1px dashed #cbd5e1!important;border-radius:10px!important;background:#fff!important;color:#64748b!important}
+#ticketPreviewPanel .vfHf15Foot{
+ position:absolute!important;right:0!important;bottom:0!important;left:0!important;height:112px!important;
+ display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;padding:8px!important;box-sizing:border-box!important;
+ border-top:1px solid #dbe3ed!important;background:#fff!important;z-index:3!important
+}
+#ticketPreviewPanel .vfHf15Foot button{min-height:42px!important;margin:0!important;padding:7px!important;border:0!important;border-radius:10px!important;font-size:12px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf15Back{background:#e2e8f0!important;color:#334155!important}
+#ticketPreviewPanel .vfHf15Lottery{background:#dbeafe!important;color:#1d4ed8!important}
+#ticketPreviewPanel .vfHf15View{background:#ede9fe!important;color:#6d28d9!important}
+#ticketPreviewPanel .vfHf15Print{background:#0e7490!important;color:#fff!important}
+#ticketPreviewPanel .vfHf15CancelCopy{grid-column:1 / span 2!important;background:#ffe4e6!important;color:#be123c!important}
+
+/* Editor individual: cabecera y botones fijos, un único cuerpo desplazable. */
+#editPlayModal{display:none!important;position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;z-index:2147482600!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#07111f!important}
+#editPlayModal.show{display:block!important}
+#editPlayModal .editPlayModal{position:absolute!important;top:5px!important;right:6px!important;bottom:5px!important;left:6px!important;max-width:420px!important;height:auto!important;max-height:none!important;margin:0 auto!important;padding:0!important;overflow:hidden!important;border:1px solid #334155!important;border-radius:16px!important;background:#0b1628!important;box-shadow:none!important}
+#editPlayModal .vfHf15EditHead{position:absolute!important;top:0!important;right:0!important;left:0!important;height:56px!important;display:flex!important;align-items:center!important;gap:7px!important;padding:7px 8px!important;box-sizing:border-box!important;border-bottom:1px solid #29405d!important;background:#0f1d32!important;z-index:4!important}
+#editPlayModal .vfHf15EditHead h3{flex:1 1 auto!important;min-width:0!important;margin:0!important;color:#fff!important;font-size:17px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+#editPlayModal .vfHf15EditBody{position:absolute!important;top:56px!important;right:0!important;bottom:65px!important;left:0!important;margin:0!important;padding:10px 12px 18px!important;overflow-y:scroll!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;box-sizing:border-box!important;background:#0b1628!important}
+#editPlayModal .vfHf15EditBody input,#editPlayModal .vfHf15EditBody select{min-height:45px!important}
+#editPlayModal .vfHf15EditFoot{position:absolute!important;right:0!important;bottom:0!important;left:0!important;height:65px!important;display:flex!important;gap:8px!important;align-items:center!important;padding:8px 10px!important;box-sizing:border-box!important;border-top:1px solid #29405d!important;background:#0b1628!important;z-index:4!important}
+#editPlayModal .vfHf15EditFoot .btn{flex:1 1 50%!important;min-width:0!important;min-height:43px!important;margin:0!important;border-radius:10px!important;font-size:13px!important}
+
+/* Imprimir: se conserva la lógica segura HF6, pero la ventana es completamente nueva. */
+#savePrintPreviewPanel{display:none!important;position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;z-index:2147482700!important;margin:0!important;padding:0!important;overflow:hidden!important;background:#07111f!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+#savePrintPreviewPanel.vfHf6PrintOpen{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}
+#savePrintPreviewPanel .vfHf6PrintModal{position:absolute!important;top:5px!important;right:6px!important;bottom:5px!important;left:6px!important;max-width:420px!important;width:auto!important;height:auto!important;max-height:none!important;margin:0 auto!important;padding:0!important;display:block!important;overflow:hidden!important;border:1px solid #334155!important;border-radius:16px!important;background:#f8fafc!important;box-shadow:none!important}
+#savePrintPreviewPanel .vfHf6PrintHead{position:absolute!important;top:0!important;right:0!important;left:0!important;height:58px!important;display:flex!important;align-items:center!important;gap:7px!important;padding:7px 8px!important;box-sizing:border-box!important;border-bottom:1px solid #dbe3ed!important;background:#fff!important;z-index:4!important}
+#savePrintPreviewPanel .vfHf6PrintTitle{flex:1 1 auto!important;min-width:0!important}
+#savePrintPreviewPanel .vfHf6PrintBody{position:absolute!important;top:58px!important;right:0!important;bottom:66px!important;left:0!important;display:block!important;margin:0!important;padding:9px!important;overflow-y:scroll!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;box-sizing:border-box!important;background:#f8fafc!important}
+#savePrintPreviewPanel .vfHf6PrintSummary{display:table!important;width:100%!important;border-spacing:6px 0!important;margin:0 0 8px!important}
+#savePrintPreviewPanel .vfHf6PrintSummaryCard{display:table-cell!important;width:50%!important}
+#savePrintPreviewPanel .vfHf6Receipt{display:block!important;margin:0!important;padding:7px!important;overflow:visible!important;background:#fff!important}
+#savePrintPreviewPanel #savePrintThermal.vfHf6Thermal{display:block!important;width:100%!important;min-height:100px!important;height:auto!important;max-height:none!important;margin:0!important;padding:9px!important;overflow:visible!important;box-sizing:border-box!important;white-space:pre-wrap!important;word-break:break-word!important;background:#fff!important;color:#000!important;font:9px/1.2 monospace!important}
+#savePrintPreviewPanel #savePrintQrWrap{display:block!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:78px!important;height:auto!important;margin:7px 0 0!important;padding:7px!important;overflow:visible!important;box-sizing:border-box!important;background:#fff!important}
+#savePrintPreviewPanel .vfHf6PrintActions{position:absolute!important;right:0!important;bottom:0!important;left:0!important;height:66px!important;display:grid!important;grid-template-columns:110px 1fr!important;gap:8px!important;margin:0!important;padding:9px!important;box-sizing:border-box!important;border-top:1px solid #dbe3ed!important;background:#fff!important;z-index:4!important}
+#savePrintPreviewPanel .vfHf6PrintActions .btn{min-height:44px!important;margin:0!important}
+
+@media(max-height:560px){
+ #ticketPreviewPanel .vfHf15Body{bottom:103px!important}
+ #ticketPreviewPanel .vfHf15Foot{height:103px!important;padding:6px!important}
+ #ticketPreviewPanel .vfHf15Foot button{min-height:38px!important}
+ #editPlayModal .vfHf15EditBody{bottom:58px!important;padding-top:8px!important}
+ #editPlayModal .vfHf15EditFoot{height:58px!important;padding:6px 8px!important}
+ #savePrintPreviewPanel .vfHf6PrintBody{bottom:60px!important;padding:7px!important}
+ #savePrintPreviewPanel .vfHf6PrintActions{height:60px!important;padding:7px!important}
+}
+</style>
+<script id="vf236-ticket-workspace-hf15">
+(function(){
+ 'use strict';
+ if(window.__vf236TicketWorkspaceHf15)return;
+ window.__vf236TicketWorkspaceHf15=true;
+ window.__vfHf15TicketOpen=false;
+
+ function byId(id){return document.getElementById(id);}
+ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+ function money(v){var n=Number(v||0);return (isFinite(n)?n:0).toFixed(2);}
+ function items(){try{if(typeof editPlaysList==='function')return editPlaysList()||[];}catch(e){}try{return Array.isArray(window.plays)?window.plays:[];}catch(e){return [];}}
+ function playType(p){var t=String(p&&p.type||'directo').toLowerCase();try{if(typeof typeName==='function')return String(typeName(t));}catch(e){}return t;}
+ function playNumber(p){try{if(typeof ticketPlayNumFmt==='function')return String(ticketPlayNumFmt(p));}catch(e){}return String(p&&p.number||'');}
+ function lottery(p){try{if(typeof playLotteryLabel==='function')return String(playLotteryLabel(p));}catch(e){}return String(p&&p.lottery||'Lotería');}
+ function receipt(list){try{if(typeof screenTicketPreview==='function')return String(screenTicketPreview(list)||'');}catch(e){}return list.map(function(p,i){return (i+1)+'. '+playType(p)+' '+playNumber(p)+' RD$ '+money(p&&p.amount);}).join('\n');}
+ function bodyLock(on){if(document.body)document.body.classList[on?'add':'remove']('vfHf15ModalOpen');}
+ function scrollBox(id,amount){var box=byId(id);if(!box)return;var next=Number(box.scrollTop||0)+Number(amount||0);var max=Math.max(0,Number(box.scrollHeight||0)-Number(box.clientHeight||0));box.scrollTop=Math.max(0,Math.min(max,next));}
+ window.vfHf15Scroll=function(id,direction){scrollBox(id,Number(direction||1)*180);};
+ window.vfHf15GoReceipt=function(){var box=byId('vfHf15TicketBody'),target=byId('vfHf15ReceiptBox');if(box&&target)box.scrollTop=Math.max(0,target.offsetTop-8);};
+
+ function ensureTicketPanel(){
+  var panel=byId('ticketPreviewPanel');if(!panel)return null;
+  if(!panel.querySelector('.vfHf15Card')){
+   panel.innerHTML=''
+    +'<section class="vfHf15Card" role="dialog" aria-modal="true" aria-labelledby="vfHf15TicketTitle">'
+    +'<header class="vfHf15Head"><div class="vfHf15Title"><strong id="vfHf15TicketTitle">Editar ticket</strong><small>Deslice la lista o use las flechas.</small></div><div class="vfHf15ScrollControls"><button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15TicketBody\',-1)">▲</button><button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15TicketBody\',1)">▼</button></div><button type="button" class="vfHf15Close" onclick="closeCurrentTicketPreview()">×</button></header>'
+    +'<main id="vfHf15TicketBody" class="vfHf15Body"><div class="vfHf15Stats"><div class="vfHf15Stat"><small>Jugadas</small><strong id="vfHf15Count">0</strong></div><div class="vfHf15Stat"><small>Total</small><strong id="vfHf15Total">RD$ 0.00</strong></div></div><div id="vfHf15List"></div><div id="vfHf15ReceiptBox" class="vfHf15ReceiptBox"><div class="vfHf15ReceiptLabel">Vista previa completa</div><pre id="vfHf15Receipt" class="vfHf15Receipt"></pre></div></main>'
+    +'<footer id="vfHf15Foot" class="vfHf15Foot"></footer></section>';
+  }
+  return panel;
+ }
+ function renderTicket(){
+  var panel=ensureTicketPanel();if(!panel)return;
+  var box=byId('vfHf15TicketBody'),saved=box?Number(box.scrollTop||0):0,list=items(),total=0,i;
+  for(i=0;i<list.length;i++)total+=Number(list[i]&&list[i].amount||0);
+  var count=byId('vfHf15Count'),totalEl=byId('vfHf15Total'),rows=byId('vfHf15List'),preview=byId('vfHf15Receipt'),foot=byId('vfHf15Foot');
+  if(count)count.textContent=String(list.length);if(totalEl)totalEl.textContent='RD$ '+money(total);
+  if(rows){
+   if(!list.length)rows.innerHTML='<div class="vfHf15Empty">No hay jugadas para revisar.</div>';
+   else rows.innerHTML=list.map(function(p,index){return '<article class="vfHf15Row"><div class="vfHf15RowTop"><span class="vfHf15Num">'+esc(playNumber(p))+'</span><span class="vfHf15Type">'+esc(playType(p))+'</span></div><div class="vfHf15Meta">'+esc(lottery(p))+'</div><div class="vfHf15Amount">RD$ '+money(p&&p.amount)+'</div><div class="vfHf15RowActions"><button type="button" class="vfHf15Edit" onclick="vfHf15EditPlay('+index+')">Editar</button><button type="button" class="vfHf15Delete" onclick="vfHf15DeletePlay('+index+')">Eliminar</button></div></article>';}).join('');
+  }
+  if(preview)preview.textContent=receipt(list);
+  if(foot){
+   var canEdit=true,canSell=true;try{if(typeof canEditCart==='function')canEdit=!!canEditCart();}catch(e){}try{if(typeof canMod==='function')canSell=!!canMod('vender');}catch(e){}
+   foot.innerHTML='<button type="button" class="vfHf15Back" onclick="closeCurrentTicketPreview()">Cerrar</button>'
+    +(canEdit&&list.length?'<button type="button" class="vfHf15Lottery" onclick="vfHf15ChangeLottery()">Lotería</button>':'<button type="button" class="vfHf15Lottery" disabled>Lotería</button>')
+    +'<button type="button" class="vfHf15View" onclick="vfHf15GoReceipt()">Vista previa</button>'
+    +(canSell&&list.length?'<button type="button" class="vfHf15Print" onclick="vfHf15PrintTicket()">Imprimir</button>':'<button type="button" class="vfHf15Print" disabled>Imprimir</button>')
+    +(window.copiedTicketEditMode?'<button type="button" class="vfHf15CancelCopy" onclick="vfHf15CancelCopy()">Cancelar copia completa</button>':'');
+  }
+  if(box)setTimeout(function(){var max=Math.max(0,box.scrollHeight-box.clientHeight);box.scrollTop=Math.min(saved,max);},0);
+ }
+ function hideTicket(){var panel=byId('ticketPreviewPanel');if(panel)panel.classList.remove('show','vfHf8Open','vfHf15Open','copy-edit-mode','ticket-edit-mode');window.__vfHf15TicketOpen=false;window.__vfHf8EditableOpen=false;bodyLock(false);}
+ window.hideTicketPreviewPanel=hideTicket;
+ window.closeCurrentTicketPreview=hideTicket;
+ window.renderCurrentTicketModal=renderTicket;
+ window.openCurrentTicketPreview=function(manual){if(manual!==true){hideTicket();return false;}var panel=ensureTicketPanel();if(!panel)return false;renderTicket();var body=byId('vfHf15TicketBody');if(body)body.scrollTop=0;panel.classList.remove('show','vfHf8Open');panel.classList.add('vfHf15Open');window.__vfHf15TicketOpen=true;window.__vfHf8EditableOpen=true;bodyLock(true);return true;};
+ window.vfHf15EditPlay=function(index){hideTicket();try{if(typeof openEditPlayModal==='function')openEditPlayModal(Number(index));}catch(e){}};
+ window.vfHf15DeletePlay=function(index){try{if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));else{var list=items();list.splice(Number(index),1);if(typeof draw==='function')draw();}}catch(e){}renderTicket();};
+ window.vfHf15ChangeLottery=function(){try{if(typeof openBulkLotteryModal==='function')openBulkLotteryModal();}catch(e){}};
+ window.vfHf15PrintTicket=function(){var copy=!!window.copiedTicketEditMode;hideTicket();try{if(typeof window.openSavePrintPreview==='function')return window.openSavePrintPreview(copy,true);}catch(e){}};
+ window.vfHf15CancelCopy=function(){hideTicket();try{if(typeof cancelCopyEdit==='function')cancelCopyEdit(true);}catch(e){}};
+
+ function directRow(card){var children=card&&card.children||[];for(var i=children.length-1;i>=0;i--){if(children[i].classList&&children[i].classList.contains('row'))return children[i];}return null;}
+ function prepareEditor(){
+  var shade=byId('editPlayModal'),card=shade&&shade.querySelector('.editPlayModal');if(!shade||!card)return false;
+  if(card.querySelector('.vfHf15EditBody'))return true;
+  var title=card.querySelector('h3'),row=directRow(card);if(!title||!row)return false;
+  var head=document.createElement('header');head.className='vfHf15EditHead';
+  var controls=document.createElement('div');controls.className='vfHf15ScrollControls';controls.innerHTML='<button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15EditBody\',-1)">▲</button><button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15EditBody\',1)">▼</button><button type="button" class="vfHf15Close" onclick="closeEditPlayModal()">×</button>';
+  card.insertBefore(head,card.firstChild);head.appendChild(title);head.appendChild(controls);
+  var body=document.createElement('main');body.id='vfHf15EditBody';body.className='vfHf15EditBody';card.insertBefore(body,row);
+  var move=[];for(var i=0;i<card.children.length;i++){var node=card.children[i];if(node!==head&&node!==body&&node!==row)move.push(node);}for(var j=0;j<move.length;j++)body.appendChild(move[j]);
+  row.classList.add('vfHf15EditFoot');return true;
+ }
+ function preparePrint(){
+  try{if(window.LizLotteryPrintHF6&&typeof window.LizLotteryPrintHF6.install==='function')window.LizLotteryPrintHF6.install();}catch(e){}
+  var panel=byId('savePrintPreviewPanel'),head=panel&&panel.querySelector('.vfHf6PrintHead'),body=panel&&panel.querySelector('.vfHf6PrintBody');if(!panel||!head||!body)return false;
+  body.id='vfHf15PrintBody';
+  if(!head.querySelector('.vfHf15ScrollControls')){
+   var controls=document.createElement('div');controls.className='vfHf15ScrollControls';controls.innerHTML='<button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15PrintBody\',-1)">▲</button><button type="button" class="vfHf15ScrollBtn" onclick="vfHf15Scroll(\'vfHf15PrintBody\',1)">▼</button>';
+   var close=head.querySelector('.vfHf6PrintClose');head.insertBefore(controls,close||null);
+  }
+  return true;
+ }
+ function wrap(name,after){var original=window[name];if(typeof original!=='function'||original.__vf236Wrapped)return;var wrapped=function(){var value=original.apply(this,arguments);setTimeout(after,0);setTimeout(after,80);return value;};wrapped.__vf236Wrapped=true;window[name]=wrapped;}
+ function init(){
+  var eye=document.querySelector('.eyeBtn');if(eye){eye.setAttribute('title','Editar ticket');eye.setAttribute('aria-label','Editar ticket');eye.onclick=function(event){if(event)event.preventDefault();return window.openCurrentTicketPreview(true);};}
+  prepareEditor();preparePrint();
+  wrap('openEditPlayModal',function(){prepareEditor();var b=byId('vfHf15EditBody');if(b)b.scrollTop=0;bodyLock(true);});
+  wrap('closeEditPlayModal',function(){bodyLock(false);});
+  wrap('openSavePrintPreview',function(){preparePrint();var b=byId('vfHf15PrintBody');if(b)b.scrollTop=0;bodyLock(true);});
+  wrap('closeSavePrintPreview',function(){bodyLock(false);});
+  wrap('renderSavePrintPreview',preparePrint);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ setTimeout(init,350);setTimeout(init,1100);
+ window.LizLotteryTicketWorkspaceHF15={render:renderTicket,prepareEditor:prepareEditor,preparePrint:preparePrint};
+})();
+</script>`;
+
+const POS_NETWORK_STABLE_RUNTIME_HF15 = String.raw`<style id="vf237-network-stable-hf15-css">
+html,body{background:#07111f!important}
+html[data-vf237-network-hold="1"],html[data-vf237-network-hold="1"] body{background:#07111f!important;opacity:1!important;visibility:visible!important}
+html[data-vf237-network-hold="1"] #app,
+html[data-vf237-network-hold="1"] .app,
+html[data-vf237-network-hold="1"] .pos-app,
+html[data-vf237-network-hold="1"] main,
+html[data-vf237-network-hold="1"] .main,
+html[data-vf237-network-hold="1"] .screen,
+html[data-vf237-network-hold="1"] .page,
+html[data-vf237-network-hold="1"] .content{
+ opacity:1!important;visibility:visible!important;animation:none!important;transition:none!important
+}
+html[data-vf237-network-hold="1"] #apkLoadScreen,
+html[data-vf237-network-hold="1"] #timeSyncBlocker,
+html[data-vf237-network-hold="1"] [data-network-overlay],
+html[data-vf237-network-hold="1"] .network-overlay,
+html[data-vf237-network-hold="1"] .offline-overlay{
+ display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important
+}
+#vf237NetworkState{display:none;position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;max-width:420px;margin:0 auto;padding:8px 10px;border:1px solid #475569;border-radius:10px;background:#111827;color:#fff;font-size:11px;font-weight:800;line-height:1.25;text-align:center;box-shadow:none;pointer-events:none}
+#vf237NetworkState.show{display:block}
+</style>
+<script id="vf237-network-stable-hf15">
+(function(){
+ 'use strict';
+ if(window.__vf237NetworkStableHf15)return;
+ window.__vf237NetworkStableHf15=true;
+ var root=document.documentElement,holding=false,failures=0,hideTimer=0;
+ function text(v){return String(v==null?'':v).trim();}
+ function networkMessage(v){return /failed to fetch|networkerror|network request failed|load failed|err_internet|err_network|sin conex|no hay conex|internet|servidor no disponible|tiempo de espera|conexión interrumpida|conexion interrumpida|vf_offline/i.test(text(v));}
+ function posVisible(){try{return !!(window.token||window.__vfNativeToken||localStorage.getItem('vf_pos_token')||document.querySelector('.pos-app,#app,.screen,.workspace'));}catch(e){return !!document.querySelector('.pos-app,#app,.screen,.workspace');}}
+ function stateBox(){var box=document.getElementById('vf237NetworkState');if(!box){box=document.createElement('div');box.id='vf237NetworkState';box.setAttribute('role','status');box.setAttribute('aria-live','polite');(document.body||document.documentElement).appendChild(box);}return box;}
+ function forceVisible(){if(!holding||!posVisible())return;try{root.setAttribute('data-vf237-forced','1');root.style.setProperty('visibility','visible','important');root.style.setProperty('opacity','1','important');if(document.body){document.body.setAttribute('data-vf237-forced','1');document.body.style.setProperty('visibility','visible','important');document.body.style.setProperty('opacity','1','important');}var selectors='#app,.app,.pos-app,main,.main,.screen,.page,.content';var nodes=document.querySelectorAll(selectors);for(var i=0;i<nodes.length;i++){var n=nodes[i];n.setAttribute('data-vf237-forced','1');n.style.setProperty('visibility','visible','important');n.style.setProperty('opacity','1','important');}}catch(e){}}
+ function showState(message){var box=stateBox();box.textContent=message||'Conexión lenta. La pantalla permanece estable.';box.classList.add('show');if(hideTimer)clearTimeout(hideTimer);hideTimer=setTimeout(function(){box.classList.remove('show');},2600);}
+ function hold(message){if(!posVisible())return;holding=true;failures++;root.setAttribute('data-vf237-network-hold','1');forceVisible();if(failures>=2)showState(message||'Conexión lenta. Se mantienen los últimos datos visibles.');}
+ function recover(){holding=false;failures=0;root.removeAttribute('data-vf237-network-hold');try{var forced=document.querySelectorAll('[data-vf237-forced]');for(var i=0;i<forced.length;i++){forced[i].removeAttribute('data-vf237-forced');forced[i].style.removeProperty('visibility');forced[i].style.removeProperty('opacity');}}catch(e){}var box=document.getElementById('vf237NetworkState');if(box)box.classList.remove('show');}
+ function patchLoading(){var original=window.showLoading;if(typeof original!=='function'||original.__vf237Wrapped)return;var wrapped=function(message){if(posVisible()&&networkMessage(message)){hold(message);return;}return original.apply(this,arguments);};wrapped.__vf237Wrapped=true;window.showLoading=wrapped;}
+ function patchGuard(){var guard=window.LizLotteryInvisibleOfflineGuard;if(!guard||guard.__vf237Wrapped)return;var oldBlock=guard.block,oldHint=guard.hint,oldUnblock=guard.unblock;guard.block=function(reason){hold('Sin conexión. La pantalla permanece visible y las funciones están bloqueadas.');return typeof oldBlock==='function'?oldBlock.apply(this,arguments):undefined;};guard.hint=function(){hold('Conexión lenta. Se mantienen los últimos datos visibles.');return typeof oldHint==='function'?oldHint.apply(this,arguments):undefined;};guard.unblock=function(){recover();return typeof oldUnblock==='function'?oldUnblock.apply(this,arguments):undefined;};guard.__vf237Wrapped=true;}
+ function ready(){patchLoading();patchGuard();forceVisible();}
+ window.LizLotteryStableNetworkHF15={hold:hold,recover:recover,isHolding:function(){return holding;}};
+ window.addEventListener('offline',function(){hold('Sin conexión. La pantalla permanece visible y las funciones están bloqueadas.');});
+ window.addEventListener('online',function(){setTimeout(recover,900);});
+ window.addEventListener('error',function(event){if(networkMessage(event&&event.message)){hold();try{event.preventDefault();}catch(e){}}},true);
+ window.addEventListener('unhandledrejection',function(event){var value=event&&event.reason&&(event.reason.message||event.reason);if(networkMessage(value)){hold();try{event.preventDefault();}catch(e){}}},true);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+ setTimeout(ready,500);setTimeout(ready,1600);
+})();
+</script>`;
+
 function serveFile(req, res, file){
   if(fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
   if(!fs.existsSync(file)) return sendPublicNotFound(res);
@@ -6206,7 +6463,11 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf228-silent-offline-hf7-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<style\s+id=["']vf233-invisible-offline-hf10-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf234-native-ticket-scroll-hf12["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<style\s+id=["']vf234-native-ticket-scroll-hf12-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+        .replace(/<style\s+id=["']vf234-native-ticket-scroll-hf12-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf236-ticket-workspace-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf236-ticket-workspace-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -6233,9 +6494,9 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_HF8;
       }
-      if(!html.includes('vf221-global-stability-runtime')){
+      if(!html.includes('vf237-network-stable-hf15')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+html.slice(close):html+POS_GLOBAL_STABILITY_RUNTIME_H35;
+        html=close>=0?html.slice(0,close)+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+html.slice(close):html+POS_NETWORK_STABLE_RUNTIME_HF15;
       }
       if(!html.includes('vf222-clear-confirm-offline-responsive')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -6258,22 +6519,15 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+html.slice(close):html+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
       }
-      if(!html.includes('vf231-editable-ticket-scroll-hf9')){
+      if(!html.includes('vf236-ticket-workspace-hf15')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_EDITABLE_PREVIEW_RUNTIME_HF9+'\n'+html.slice(close):html+POS_EDITABLE_PREVIEW_RUNTIME_HF9;
-      }
-      if(!html.includes('vf232-edit-play-scroll-hf10')){
-        const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_EDIT_PLAY_SCROLL_RUNTIME_HF10+'\n'+html.slice(close):html+POS_EDIT_PLAY_SCROLL_RUNTIME_HF10;
+        html=close>=0?html.slice(0,close)+POS_TICKET_WORKSPACE_RUNTIME_HF15+'\n'+html.slice(close):html+POS_TICKET_WORKSPACE_RUNTIME_HF15;
       }
       if(!html.includes('vf233-invisible-offline-hf10')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_INVISIBLE_OFFLINE_RUNTIME_HF10+'\n'+html.slice(close):html+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
       }
-      if(!html.includes('vf234-native-ticket-scroll-hf12')){
-        const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_NATIVE_TICKET_SCROLL_RUNTIME_HF12+'\n'+html.slice(close):html+POS_NATIVE_TICKET_SCROLL_RUNTIME_HF12;
-      }
+
       const payload=Buffer.from(html,'utf8');
       headers['Content-Length']=String(payload.length);
       res.writeHead(200,headers);
@@ -6306,8 +6560,12 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf231-editable-ticket-scroll-hf9["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf231-editable-ticket-scroll-hf9-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf234-native-ticket-scroll-hf12["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<style\s+id=["']vf234-native-ticket-scroll-hf12-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_EDITABLE_PREVIEW_RUNTIME_HF9+'\n'+POS_EDIT_PLAY_SCROLL_RUNTIME_HF10+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10+'\n'+POS_NATIVE_TICKET_SCROLL_RUNTIME_HF12;
+        .replace(/<style\s+id=["']vf234-native-ticket-scroll-hf12-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf236-ticket-workspace-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf236-ticket-workspace-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_WORKSPACE_RUNTIME_HF15+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -9785,7 +10043,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'NATIVE_SINGLE_SCROLL_LONG_TICKET_PERSISTENT_HF12',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'INVISIBLE_INTERNAL_HARD_LOCK_ON_ACTION_HF10',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF12'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'SINGLE_SCROLL_TICKET_WORKSPACE_WITH_ARROW_FALLBACK_HF15',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'STABLE_VISIBLE_SURFACE_NO_BLACK_FLICKER_HF15',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF15'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
