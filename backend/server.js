@@ -27,6 +27,7 @@ const http = require('http');
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE
 // LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
 // LIZLOTTERY_H43_SP_GEO1_HF1_UUID_V4_TICKET_MONOCHROME
+// LIZLOTTERY_H43_SP_GEO1_HF6_IMPRIMIR_MODAL_MANUAL_SESSION_STABLE
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -43,7 +44,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 
 const PORT = process.env.PORT || 3000;
 const BUILD_VERSION = '1.0.230';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF5-CHECKOUT-MODERNO-SESSION-PRESERVED';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF6-IMPRIMIR-MODAL-MANUAL-SESSION-STABLE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -3837,7 +3838,36 @@ html.vf225-native-session .vf-apk-web-login-hidden{
     init.headers=addNativeHeaders(init.headers||(input&&input.headers)||{});
     return init;
   }
+  var deferredSessionCheckTimer=0;
+  function ticketOperationProtected(){
+    try{
+      if(window.__vfTicketOperationBusy===true)return true;
+      if(Date.now()<Number(window.__vfTicketOperationGraceUntil||0))return true;
+      if(window.ValerioFixAndroid&&typeof window.ValerioFixAndroid.isTicketOperationProtected==='function'){
+        return window.ValerioFixAndroid.isTicketOperationProtected()===true;
+      }
+    }catch(e){}
+    return false;
+  }
+  function deferSessionReview(){
+    window.__vfHf6SessionReviewDeferred=true;
+    if(deferredSessionCheckTimer)clearTimeout(deferredSessionCheckTimer);
+    deferredSessionCheckTimer=setTimeout(function reviewAfterTicket(){
+      deferredSessionCheckTimer=0;
+      if(ticketOperationProtected()){
+        deferredSessionCheckTimer=setTimeout(reviewAfterTicket,4000);
+        return;
+      }
+      window.__vfHf6SessionReviewDeferred=false;
+      rejectionSent=false;
+      confirmSession();
+    },4000);
+  }
   function rejectSession(){
+    if(ticketOperationProtected()){
+      deferSessionReview();
+      return;
+    }
     if(rejectionSent)return;rejectionSent=true;nativeToken='';
     window.__vfH39SessionRejected=true;window.__vfH39AllowTokenClear=true;
     try{TOKEN_KEYS.forEach(function(k){localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
@@ -3864,7 +3894,10 @@ html.vf225-native-session .vf-apk-web-login-hidden{
     window.fetch=function(input,init){
       init=authOptions(input,init);
       return originalFetch(input,init).then(function(response){
-        if(response&&(response.status===401||response.status===403))confirmSession();
+        if(response&&(response.status===401||response.status===403)){
+          if(ticketOperationProtected())deferSessionReview();
+          else confirmSession();
+        }
         return response;
       });
     };
@@ -3881,7 +3914,12 @@ html.vf225-native-session .vf-apk-web-login-hidden{
           headers.forEach(function(value,key){try{this.setRequestHeader(key,value)}catch(e){}},this);
         }
       }catch(e){}
-      this.addEventListener('load',function(){if(this.status===401||this.status===403)confirmSession()});
+      this.addEventListener('load',function(){
+        if(this.status===401||this.status===403){
+          if(ticketOperationProtected())deferSessionReview();
+          else confirmSession();
+        }
+      });
       return oldSend.call(this,body);
     };
   }catch(e){}
@@ -4614,227 +4652,295 @@ function injectTicketMonochromeCssHf1(html){
 }
 
 
-const POS_MODERN_TICKET_CHECKOUT_RUNTIME_HF5 = String.raw`<style id="vf226-modern-ticket-checkout-hf5-css">
-/* HF5: reemplazo completo de Guardar/Imprimir y su vista previa. */
-#savePrintPreviewPanel.savePrintPreviewShade.show,
-#savePrintPreviewPanel.show{
+const POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6 = String.raw`<style id="vf227-print-floating-manual-hf6-css">
+/* HF6: ventana flotante manual. La clase antigua "show" nunca abre el modal. */
+#savePrintPreviewPanel{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+#savePrintPreviewPanel.vfHf6PrintOpen{
   display:flex!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+  position:fixed!important;
+  inset:0!important;
+  z-index:2147482500!important;
   align-items:center!important;
   justify-content:center!important;
-  padding:10px!important;
-  background:rgba(3,7,18,.76)!important;
-  backdrop-filter:blur(5px)!important;
+  padding:12px!important;
   overflow:hidden!important;
+  background:rgba(15,23,42,.48)!important;
+  backdrop-filter:blur(4px)!important;
 }
-#savePrintPreviewPanel .savePrintModal.vfCheckoutModal{
-  width:min(92vw,390px)!important;
-  max-width:390px!important;
-  max-height:min(88dvh,690px)!important;
+#savePrintPreviewPanel .vfHf6PrintModal{
+  width:min(94vw,368px)!important;
+  max-width:368px!important;
+  max-height:min(82dvh,620px)!important;
   min-height:0!important;
   margin:auto!important;
   padding:0!important;
   display:flex!important;
   flex-direction:column!important;
   overflow:hidden!important;
-  border:1px solid #d8dee8!important;
-  border-radius:20px!important;
+  border:1px solid rgba(148,163,184,.36)!important;
+  border-radius:18px!important;
   background:#f8fafc!important;
-  color:#111827!important;
-  box-shadow:0 24px 70px rgba(0,0,0,.45)!important;
+  color:#0f172a!important;
+  box-shadow:0 24px 70px rgba(15,23,42,.34)!important;
+  transform:translateZ(0)!important;
 }
-#savePrintPreviewPanel .vfCheckoutHead{
+#savePrintPreviewPanel .vfHf6PrintHead{
+  flex:0 0 auto!important;
   display:grid!important;
-  grid-template-columns:38px 1fr 36px!important;
+  grid-template-columns:36px minmax(0,1fr) 32px!important;
   align-items:center!important;
-  gap:10px!important;
-  min-height:64px!important;
-  padding:12px 14px 10px!important;
-  border-bottom:1px solid #e5e7eb!important;
+  gap:9px!important;
+  min-height:58px!important;
+  padding:10px 11px!important;
+  border-bottom:1px solid #e2e8f0!important;
   background:#fff!important;
 }
-#savePrintPreviewPanel .vfCheckoutIcon{
-  width:38px!important;height:38px!important;border-radius:12px!important;
+#savePrintPreviewPanel .vfHf6PrintIcon{
+  width:36px!important;height:36px!important;border-radius:11px!important;
   display:grid!important;place-items:center!important;
-  background:#e8f5f2!important;color:#0f766e!important;
-  font-size:19px!important;font-weight:900!important;
+  background:#ecfeff!important;color:#0e7490!important;
+  font-size:18px!important;font-weight:900!important;
 }
-#savePrintPreviewPanel .vfCheckoutTitle h3{
-  margin:0!important;color:#111827!important;font-size:18px!important;line-height:1.15!important;
+#savePrintPreviewPanel .vfHf6PrintTitle h3{
+  margin:0!important;color:#0f172a!important;font-size:17px!important;line-height:1.1!important;font-weight:900!important;
 }
-#savePrintPreviewPanel .vfCheckoutTitle p{
-  margin:3px 0 0!important;color:#64748b!important;font-size:11px!important;line-height:1.25!important;
+#savePrintPreviewPanel .vfHf6PrintTitle p{
+  margin:3px 0 0!important;color:#64748b!important;font-size:10px!important;line-height:1.2!important;
 }
-#savePrintPreviewPanel .vfCheckoutClose{
-  width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;
-  margin:0!important;padding:0!important;border:1px solid #e2e8f0!important;border-radius:11px!important;
-  background:#f8fafc!important;color:#334155!important;font-size:21px!important;line-height:1!important;
+#savePrintPreviewPanel .vfHf6PrintClose{
+  width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;
+  margin:0!important;padding:0!important;border:1px solid #e2e8f0!important;border-radius:10px!important;
+  background:#f8fafc!important;color:#475569!important;font-size:19px!important;line-height:1!important;
 }
-#savePrintPreviewPanel .vfCheckoutBody{
-  min-height:0!important;display:flex!important;flex-direction:column!important;gap:8px!important;
-  padding:10px 12px 0!important;overflow:hidden!important;background:#f8fafc!important;
+#savePrintPreviewPanel .vfHf6PrintBody{
+  min-height:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:8px!important;
+  padding:9px 10px 0!important;
+  overflow:hidden!important;
+  background:#f8fafc!important;
 }
-#savePrintPreviewPanel .previewTotals.vfCheckoutSummary{
-  min-height:54px!important;margin:0!important;padding:0!important;
-  display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;
-  border:0!important;background:transparent!important;
+#savePrintPreviewPanel .vfHf6PrintSummary{
+  display:grid!important;
+  grid-template-columns:1fr 1fr!important;
+  gap:7px!important;
+  margin:0!important;
 }
-#savePrintPreviewPanel .vfCheckoutSummaryCard{
-  min-width:0!important;padding:8px 10px!important;border:1px solid #e2e8f0!important;
-  border-radius:13px!important;background:#fff!important;color:#111827!important;
+#savePrintPreviewPanel .vfHf6PrintSummaryCard{
+  min-width:0!important;
+  padding:7px 9px!important;
+  border:1px solid #e2e8f0!important;
+  border-radius:11px!important;
+  background:#fff!important;
 }
-#savePrintPreviewPanel .vfCheckoutSummaryCard small{
-  display:block!important;margin:0 0 2px!important;color:#64748b!important;font-size:10px!important;
-  font-weight:800!important;text-transform:uppercase!important;letter-spacing:.04em!important;
+#savePrintPreviewPanel .vfHf6PrintSummaryCard small{
+  display:block!important;margin:0 0 1px!important;color:#64748b!important;
+  font-size:9px!important;font-weight:800!important;text-transform:uppercase!important;letter-spacing:.04em!important;
 }
-#savePrintPreviewPanel .vfCheckoutSummaryCard strong{
-  display:block!important;color:#0f172a!important;font-size:17px!important;line-height:1.15!important;
+#savePrintPreviewPanel .vfHf6PrintSummaryCard strong{
+  display:block!important;color:#0f172a!important;font-size:15px!important;line-height:1.15!important;
   white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
 }
-#savePrintPreviewPanel .vfCheckoutSectionTitle{
-  display:flex!important;justify-content:space-between!important;align-items:center!important;gap:8px!important;
-  padding:1px 2px 0!important;color:#334155!important;font-size:12px!important;font-weight:900!important;
+#savePrintPreviewPanel .vfHf6ReceiptLabel{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;
+  padding:0 2px!important;color:#334155!important;font-size:11px!important;font-weight:900!important;
 }
-#savePrintPreviewPanel .vfCheckoutSectionTitle small{
-  color:#94a3b8!important;font-size:9px!important;font-weight:700!important;
+#savePrintPreviewPanel .vfHf6ReceiptLabel small{
+  color:#94a3b8!important;font-size:8px!important;font-weight:700!important;
 }
-#savePrintPreviewPanel .savePrintPlaysList{
-  flex:0 1 auto!important;min-height:48px!important;max-height:min(24dvh,170px)!important;
-  margin:0!important;padding:0 2px 0 0!important;overflow-y:auto!important;
-  background:transparent!important;scrollbar-width:thin!important;
+#savePrintPreviewPanel .vfHf6Receipt{
+  min-height:0!important;
+  flex:1 1 auto!important;
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 68px!important;
+  gap:6px!important;
+  padding:7px!important;
+  overflow:hidden!important;
+  border:1px solid #dbe3ed!important;
+  border-radius:12px!important;
+  background:#fff!important;
 }
-#savePrintPreviewPanel .ticketModalItem{
-  min-height:44px!important;margin:0 0 5px!important;padding:7px 8px!important;
-  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:7px!important;
-  border:1px solid #e2e8f0!important;border-radius:12px!important;background:#fff!important;color:#0f172a!important;
+#savePrintPreviewPanel #savePrintThermal.vfHf6Thermal{
+  width:100%!important;
+  min-height:160px!important;
+  max-height:min(48dvh,350px)!important;
+  margin:0!important;
+  padding:8px!important;
+  overflow:auto!important;
+  border:1px solid #d1d5db!important;
+  border-radius:8px!important;
+  background:#fff!important;
+  color:#000!important;
+  font-family:monospace!important;
+  font-size:8px!important;
+  line-height:1.15!important;
+  white-space:pre-wrap!important;
   box-shadow:none!important;
 }
-#savePrintPreviewPanel .ticketModalItem b{
-  display:block!important;color:#0f172a!important;font-size:11px!important;line-height:1.28!important;
-  white-space:normal!important;word-break:break-word!important;
-}
-#savePrintPreviewPanel .ticketModalActions{display:flex!important;gap:4px!important;}
-#savePrintPreviewPanel .miniAction{
-  min-height:28px!important;padding:4px 7px!important;border:1px solid #dbe3ed!important;
-  border-radius:8px!important;background:#f8fafc!important;color:#334155!important;font-size:10px!important;font-weight:800!important;
-}
-#savePrintPreviewPanel .miniAction.edit{background:#eef6ff!important;color:#1d4ed8!important;border-color:#dbeafe!important;}
-#savePrintPreviewPanel .miniAction.del{background:#fff1f2!important;color:#be123c!important;border-color:#ffe4e6!important;}
-#savePrintPreviewPanel .vfCheckoutReceipt{
-  flex:0 0 auto!important;margin:0!important;border:1px solid #e2e8f0!important;border-radius:12px!important;
-  background:#fff!important;overflow:hidden!important;
-}
-#savePrintPreviewPanel .vfCheckoutReceipt summary{
-  min-height:38px!important;padding:9px 11px!important;display:flex!important;align-items:center!important;
-  justify-content:space-between!important;cursor:pointer!important;list-style:none!important;
-  color:#334155!important;font-size:11px!important;font-weight:900!important;background:#fff!important;
-}
-#savePrintPreviewPanel .vfCheckoutReceipt summary::-webkit-details-marker{display:none!important;}
-#savePrintPreviewPanel .vfCheckoutReceipt summary::after{content:'⌄';font-size:16px;color:#64748b;}
-#savePrintPreviewPanel .vfCheckoutReceipt[open] summary::after{content:'⌃';}
-#savePrintPreviewPanel .vfCheckoutReceiptBody{
-  display:grid!important;grid-template-columns:minmax(0,1fr) 76px!important;gap:6px!important;
-  max-height:min(27dvh,190px)!important;padding:7px!important;border-top:1px solid #e5e7eb!important;
-  background:#f8fafc!important;overflow:hidden!important;
-}
-#savePrintPreviewPanel #savePrintThermal.savePrintThermal{
-  width:100%!important;min-height:92px!important;max-height:174px!important;margin:0!important;padding:7px 8px!important;
-  overflow:auto!important;border:1px solid #d1d5db!important;border-radius:9px!important;
-  background:#fff!important;color:#000!important;font-family:monospace!important;font-size:9px!important;line-height:1.18!important;
-  white-space:pre-wrap!important;box-shadow:none!important;
-}
-#savePrintPreviewPanel #savePrintThermal.savePrintThermal *,
-#savePrintPreviewPanel #savePrintQrWrap *,
-#savePrintPreviewPanel #savePrintQrWrap{
-  background:#fff!important;color:#000!important;border-color:#d1d5db!important;text-shadow:none!important;box-shadow:none!important;
-  -webkit-text-fill-color:#000!important;
+#savePrintPreviewPanel #savePrintThermal.vfHf6Thermal *,
+#savePrintPreviewPanel #savePrintQrWrap,
+#savePrintPreviewPanel #savePrintQrWrap *{
+  background:#fff!important;color:#000!important;border-color:#d1d5db!important;
+  text-shadow:none!important;box-shadow:none!important;-webkit-text-fill-color:#000!important;
 }
 #savePrintPreviewPanel #savePrintQrWrap{
-  width:76px!important;min-width:76px!important;max-width:76px!important;min-height:92px!important;
-  padding:6px 4px!important;border:1px solid #d1d5db!important;border-radius:9px!important;overflow:hidden!important;
-  display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;
+  width:68px!important;min-width:68px!important;max-width:68px!important;
+  min-height:110px!important;padding:6px 3px!important;
+  display:flex!important;align-items:flex-start!important;justify-content:center!important;
+  overflow:hidden!important;border:1px solid #d1d5db!important;border-radius:8px!important;text-align:center!important;
 }
 #savePrintPreviewPanel .thermalTicketQrFoot{width:100%!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;}
 #savePrintPreviewPanel .thermalTicketQrImg,
 #savePrintPreviewPanel .thermalTicketQrPlaceholderImg{
-  display:block!important;width:60px!important;height:60px!important;max-width:60px!important;max-height:60px!important;
+  display:block!important;width:54px!important;height:54px!important;max-width:54px!important;max-height:54px!important;
   margin:0 auto 3px!important;padding:0!important;border:0!important;background:#fff!important;
-  filter:grayscale(1) contrast(1.5)!important;object-fit:contain!important;
+  filter:grayscale(1) contrast(1.55)!important;object-fit:contain!important;
 }
 #savePrintPreviewPanel .thermalTicketQrCode,
 #savePrintPreviewPanel .thermalTicketQrNote{
-  display:block!important;margin:0!important;color:#111!important;font-size:7px!important;line-height:1.12!important;font-weight:800!important;
+  display:block!important;margin:0!important;color:#111!important;font-size:6px!important;line-height:1.1!important;font-weight:800!important;
 }
-#savePrintPreviewPanel .vfCheckoutStatus{
-  display:none!important;min-height:36px!important;margin:0!important;padding:8px 10px!important;
-  border:1px solid transparent!important;border-radius:11px!important;font-size:10px!important;line-height:1.3!important;font-weight:800!important;
+#savePrintPreviewPanel .vfHf6PrintStatus{
+  display:none!important;min-height:34px!important;margin:0!important;padding:7px 9px!important;
+  border:1px solid transparent!important;border-radius:10px!important;font-size:9px!important;line-height:1.28!important;font-weight:800!important;
 }
-#savePrintPreviewPanel .vfCheckoutStatus.show{display:block!important;}
-#savePrintPreviewPanel .vfCheckoutStatus.info{background:#eff6ff!important;border-color:#dbeafe!important;color:#1e40af!important;}
-#savePrintPreviewPanel .vfCheckoutStatus.success{background:#ecfdf5!important;border-color:#d1fae5!important;color:#047857!important;}
-#savePrintPreviewPanel .vfCheckoutStatus.warn{background:#fffbeb!important;border-color:#fef3c7!important;color:#92400e!important;}
-#savePrintPreviewPanel .vfCheckoutStatus.error{background:#fff1f2!important;border-color:#ffe4e6!important;color:#be123c!important;}
-#savePrintPreviewPanel .savePrintActions.vfCheckoutActions{
-  flex:0 0 auto!important;display:grid!important;grid-template-columns:.82fr 1.35fr!important;gap:8px!important;
-  margin:0!important;padding:10px 12px 12px!important;border-top:1px solid #e5e7eb!important;background:#fff!important;
+#savePrintPreviewPanel .vfHf6PrintStatus.show{display:block!important;}
+#savePrintPreviewPanel .vfHf6PrintStatus.info{background:#eff6ff!important;border-color:#dbeafe!important;color:#1e40af!important;}
+#savePrintPreviewPanel .vfHf6PrintStatus.success{background:#ecfdf5!important;border-color:#d1fae5!important;color:#047857!important;}
+#savePrintPreviewPanel .vfHf6PrintStatus.warn{background:#fffbeb!important;border-color:#fef3c7!important;color:#92400e!important;}
+#savePrintPreviewPanel .vfHf6PrintStatus.error{background:#fff1f2!important;border-color:#ffe4e6!important;color:#be123c!important;}
+#savePrintPreviewPanel .vfHf6PrintActions{
+  flex:0 0 auto!important;
+  display:grid!important;
+  grid-template-columns:110px minmax(0,1fr)!important;
+  gap:8px!important;
+  margin:0!important;
+  padding:9px 10px 10px!important;
+  border-top:1px solid #e2e8f0!important;
+  background:#fff!important;
 }
-#savePrintPreviewPanel .savePrintActions.vfCheckoutActions .btn{
-  min-height:42px!important;margin:0!important;padding:8px 10px!important;border-radius:12px!important;
-  font-size:12px!important;font-weight:900!important;box-shadow:none!important;
+#savePrintPreviewPanel .vfHf6PrintActions .btn{
+  width:100%!important;min-height:42px!important;margin:0!important;padding:8px 10px!important;
+  border-radius:11px!important;font-size:12px!important;font-weight:900!important;
 }
-#savePrintPreviewPanel .vfCheckoutBack{background:#f1f5f9!important;color:#334155!important;border:1px solid #e2e8f0!important;}
-#savePrintPreviewPanel .vfCheckoutConfirm{background:#0f766e!important;color:#fff!important;border:1px solid #0f766e!important;}
-#savePrintPreviewPanel .vfCheckoutConfirm:disabled{opacity:.62!important;}
-#saveBtn.vfReviewTicketBtn{font-weight:900!important;letter-spacing:.01em!important;}
-@media(max-height:690px){
-  #savePrintPreviewPanel .savePrintModal.vfCheckoutModal{max-height:95dvh!important;border-radius:16px!important;}
-  #savePrintPreviewPanel .vfCheckoutHead{min-height:56px!important;padding:9px 11px 8px!important;}
-  #savePrintPreviewPanel .vfCheckoutBody{gap:6px!important;padding:8px 9px 0!important;}
-  #savePrintPreviewPanel .savePrintPlaysList{max-height:120px!important;}
-  #savePrintPreviewPanel .vfCheckoutReceiptBody{max-height:150px!important;}
-  #savePrintPreviewPanel #savePrintThermal.savePrintThermal{max-height:136px!important;font-size:8px!important;}
-  #savePrintPreviewPanel .savePrintActions.vfCheckoutActions{padding:8px 9px 9px!important;}
+#savePrintPreviewPanel .vfHf6Cancel{
+  background:#f1f5f9!important;color:#334155!important;border:1px solid #e2e8f0!important;
+}
+#savePrintPreviewPanel .vfHf6Confirm{
+  background:#0e7490!important;color:#fff!important;border:1px solid #0e7490!important;
+}
+#savePrintPreviewPanel .vfHf6Confirm:disabled{opacity:.62!important;}
+#saveBtn.vfHf6PrintButton{
+  font-weight:900!important;
+}
+@media(max-height:650px){
+  #savePrintPreviewPanel .vfHf6PrintModal{max-height:94dvh!important;border-radius:15px!important;}
+  #savePrintPreviewPanel .vfHf6PrintHead{min-height:52px!important;padding:8px 9px!important;}
+  #savePrintPreviewPanel .vfHf6PrintBody{gap:6px!important;padding:7px 8px 0!important;}
+  #savePrintPreviewPanel #savePrintThermal.vfHf6Thermal{min-height:120px!important;max-height:38dvh!important;font-size:7.5px!important;}
+  #savePrintPreviewPanel .vfHf6PrintActions{padding:7px 8px 8px!important;}
 }
 </style>
-<script id="vf226-modern-ticket-checkout-hf5">
+<script id="vf227-print-floating-manual-hf6">
 (function(){
 'use strict';
+if(window.__vfHf6PrintRuntime)return;
+window.__vfHf6PrintRuntime=true;
 var checkoutSaved=null;
-var checkoutInstalled=false;
+var runtimeInstalled=false;
+var manualOpenUntil=0;
+var bindAttempts=0;
 function byId(id){return document.getElementById(id)}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
 function money(v){var n=Number(v||0);return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function sessionFailure(r){var code=String(r&&r.code||'').toUpperCase();var status=Number(r&&r._httpStatus||0);var msg=String(r&&r.message||'');return status===401||status===403||/SESSION|TOKEN|AUTH|UNAUTHORIZED|FORBIDDEN/.test(code)||/sesión|sesion|token|autoriz/i.test(msg)}
-function status(kind,msg){var box=byId('savePrintStatus');if(!box)return;box.className='vfCheckoutStatus'+(msg?' show '+(kind||'info'):'');box.textContent=msg||''}
-function beginGuard(){window.__vfTicketOperationBusy=true;window.__vfTicketOperationGraceUntil=Date.now()+180000;try{if(typeof vfBeginNativeTicketGuard==='function')vfBeginNativeTicketGuard()}catch(e){}}
-function endGuard(){window.__vfTicketOperationBusy=false;window.__vfTicketOperationGraceUntil=Math.max(Number(window.__vfTicketOperationGraceUntil||0),Date.now()+60000);try{if(typeof vfEndNativeTicketGuard==='function')vfEndNativeTicketGuard()}catch(e){}}
-function modalOpen(){var p=byId('savePrintPreviewPanel');return !!(p&&p.classList.contains('show'))}
-function install(){
- if(checkoutInstalled)return;
- var panel=byId('savePrintPreviewPanel');if(!panel)return;
- checkoutInstalled=true;
- panel.className='modalShade savePrintPreviewShade';
- panel.setAttribute('onclick',"if(event.target.id==='savePrintPreviewPanel'&&window.__vfTicketOperationBusy!==true)closeSavePrintPreview()");
- panel.innerHTML='<div class="modal savePrintModal vfCheckoutModal" role="dialog" aria-modal="true" aria-labelledby="vfCheckoutTitle" onclick="event.stopPropagation()">'
-  +'<div class="savePrintHead vfCheckoutHead">'
-  +'<div class="vfCheckoutIcon" aria-hidden="true">✓</div>'
-  +'<div class="vfCheckoutTitle"><h3 id="vfCheckoutTitle">Revisar ticket</h3><p>Confirma las jugadas antes de guardarlo.</p></div>'
-  +'<button type="button" class="floatClose vfCheckoutClose" aria-label="Cerrar" onclick="closeSavePrintPreview()">×</button>'
-  +'</div>'
-  +'<div class="vfCheckoutBody">'
-  +'<div id="savePrintTotals" class="previewTotals vfCheckoutSummary"></div>'
-  +'<div class="vfCheckoutSectionTitle"><span>Jugadas</span><small>Editar o eliminar</small></div>'
-  +'<div id="savePrintPlaysList" class="ticketModalList savePrintPlaysList">Sin jugadas</div>'
-  +'<details id="vfCheckoutReceipt" class="vfCheckoutReceipt"><summary>Ver comprobante térmico</summary>'
-  +'<div class="vfCheckoutReceiptBody"><div id="savePrintThermal" class="copyPreview savePrintThermal ticketThermalFull"></div><div id="savePrintQrWrap" class="savePrintQrWrap"></div></div></details>'
-  +'<div id="savePrintStatus" class="vfCheckoutStatus" role="status" aria-live="polite"></div>'
-  +'</div>'
-  +'<div class="row savePrintActions vfCheckoutActions">'
-  +'<button type="button" class="btn ghost vfCheckoutBack" onclick="closeSavePrintPreview()">Volver</button>'
-  +'<button type="button" id="savePrintConfirmBtn" class="btn print vfCheckoutConfirm" onclick="confirmSavePrint()">Guardar e imprimir</button>'
-  +'</div></div>';
- var save=byId('saveBtn');if(save){save.textContent='Revisar ticket';save.classList.add('vfReviewTicketBtn');save.setAttribute('aria-label','Revisar ticket antes de guardar');}
+function sessionFailure(r){var code=String(r&&r.code||'').toUpperCase();var status=Number(r&&r._httpStatus||0);var msg=String(r&&r.message||'');return status===401||status===403||r&&r.sessionRetry===true||/SESSION|TOKEN|AUTH|UNAUTHORIZED|FORBIDDEN/.test(code)||/sesión|sesion|token|autoriz/i.test(msg)}
+function status(kind,msg){var box=byId('savePrintStatus');if(!box)return;box.className='vfHf6PrintStatus'+(msg?' show '+(kind||'info'):'');box.textContent=msg||''}
+function nativeBridge(){try{return window.ValerioFixAndroid||null}catch(e){return null}}
+function beginGuard(){
+ window.__vfTicketOperationBusy=true;
+ window.__vfTicketOperationGraceUntil=Date.now()+240000;
+ try{var b=nativeBridge();if(b&&typeof b.beginTicketOperation==='function')b.beginTicketOperation();else if(typeof vfBeginNativeTicketGuard==='function')vfBeginNativeTicketGuard()}catch(e){}
 }
-window.setSavePrintBtn=function(txt,disabled){var btn=byId('savePrintConfirmBtn');if(!btn)return;btn.disabled=!!disabled;if(txt)btn.textContent=txt};
+function endGuard(){
+ window.__vfTicketOperationBusy=false;
+ window.__vfTicketOperationGraceUntil=Math.max(Number(window.__vfTicketOperationGraceUntil||0),Date.now()+120000);
+ try{var b=nativeBridge();if(b&&typeof b.endTicketOperation==='function')b.endTicketOperation();else if(typeof vfEndNativeTicketGuard==='function')vfEndNativeTicketGuard()}catch(e){}
+}
+function modalOpen(){var p=byId('savePrintPreviewPanel');return !!(p&&p.classList.contains('vfHf6PrintOpen'))}
+function explicitUserOpen(flag){
+ if(flag===true)return true;
+ if(Date.now()<manualOpenUntil)return true;
+ try{return !!(window.event&&window.event.isTrusted===true&&window.event.type==='click')}catch(e){return false}
+}
+function bindPrintButton(){
+ var save=byId('saveBtn');
+ if(!save){
+  bindAttempts++;
+  if(bindAttempts<20)setTimeout(bindPrintButton,250);
+  return;
+ }
+ save.textContent='Imprimir';
+ save.setAttribute('aria-label','Abrir vista previa para imprimir');
+ save.classList.add('vfHf6PrintButton');
+ save.removeAttribute('onclick');
+ save.onclick=null;
+ if(save.__vfHf6Bound)return;
+ save.__vfHf6Bound=true;
+ save.addEventListener('click',function(ev){
+  if(ev&&ev.isTrusted===false)return;
+  if(ev){ev.preventDefault();ev.stopImmediatePropagation();}
+  manualOpenUntil=Date.now()+1800;
+  window.openSavePrintPreview(false,true);
+ },true);
+}
+function install(){
+ var panel=byId('savePrintPreviewPanel');
+ if(!panel){
+  setTimeout(install,250);
+  return;
+ }
+ if(!runtimeInstalled){
+  runtimeInstalled=true;
+  panel.className='modalShade savePrintPreviewShade';
+  panel.classList.remove('show','vfHf6PrintOpen');
+  panel.setAttribute('aria-hidden','true');
+  panel.innerHTML='<div class="modal savePrintModal vfHf6PrintModal" role="dialog" aria-modal="true" aria-labelledby="vfHf6PrintTitle" onclick="event.stopPropagation()">'
+   +'<div class="vfHf6PrintHead">'
+   +'<div class="vfHf6PrintIcon" aria-hidden="true">▣</div>'
+   +'<div class="vfHf6PrintTitle"><h3 id="vfHf6PrintTitle">Imprimir</h3><p>Revise el comprobante antes de imprimir.</p></div>'
+   +'<button type="button" class="vfHf6PrintClose" aria-label="Cerrar" onclick="closeSavePrintPreview()">×</button>'
+   +'</div>'
+   +'<div class="vfHf6PrintBody">'
+   +'<div id="savePrintTotals" class="vfHf6PrintSummary"></div>'
+   +'<div class="vfHf6ReceiptLabel"><span>Vista previa del comprobante</span><small>Ticket térmico</small></div>'
+   +'<div class="vfHf6Receipt"><div id="savePrintThermal" class="copyPreview savePrintThermal ticketThermalFull vfHf6Thermal"></div><div id="savePrintQrWrap" class="savePrintQrWrap"></div></div>'
+   +'<div id="savePrintStatus" class="vfHf6PrintStatus" role="status" aria-live="polite"></div>'
+   +'</div>'
+   +'<div class="vfHf6PrintActions">'
+   +'<button type="button" class="btn vfHf6Cancel" onclick="closeSavePrintPreview()">Cancelar</button>'
+   +'<button type="button" id="savePrintConfirmBtn" class="btn print vfHf6Confirm" onclick="confirmSavePrint()">Imprimir</button>'
+   +'</div></div>';
+  panel.addEventListener('click',function(ev){
+   if(ev.target===panel&&window.__vfTicketOperationBusy!==true)window.closeSavePrintPreview();
+  });
+ }
+ bindPrintButton();
+}
+window.setSavePrintBtn=function(txt,disabled){
+ var btn=byId('savePrintConfirmBtn');
+ if(!btn)return;
+ btn.disabled=!!disabled;
+ if(txt)btn.textContent=txt;
+};
 window.renderSavePrintPreview=function(payload){
  install();
  var list=(payload&&Array.isArray(payload.plays)&&payload.plays.length)?payload.plays:(savePrintFromCopy?copyEditPlays:plays);
@@ -4844,90 +4950,211 @@ window.renderSavePrintPreview=function(payload){
  var plain=ticketPreviewPlainText(thermal);
  var hasAnyNumber=list.some(function(p){var n=String(p.number||'');return plain.indexOf(n)>=0||plain.replace(/\D/g,'').indexOf(n.replace(/\D/g,''))>=0});
  if(list.length&&!hasAnyNumber)thermal=buildLocalTicketPreview(list,'',{screenPreview:true});
- var listEl=byId('savePrintPlaysList');
- if(listEl){var canEdit=canEditCart();listEl.classList.remove('compactHidden','hidden');listEl.style.display='block';listEl.innerHTML=list.length?list.map(function(p,i){return ticketModalItemHtml(p,i,canEdit)}).join(''):'Sin jugadas';}
- var thermalEl=byId('savePrintThermal');if(thermalEl){renderThermalTicketEl(thermalEl,thermal,{mode:'text'});thermalEl.classList.remove('hidden');thermalEl.style.display='block';}
+ var thermalEl=byId('savePrintThermal');
+ if(thermalEl){
+  renderThermalTicketEl(thermalEl,thermal,{mode:'text'});
+  thermalEl.classList.remove('hidden');
+  thermalEl.style.display='block';
+ }
  if(byId('savePrintQrWrap'))renderSavePrintQrPlaceholder();
- var totals=byId('savePrintTotals');if(totals)totals.innerHTML='<div class="vfCheckoutSummaryCard"><small>Jugadas</small><strong>'+list.length+'</strong></div><div class="vfCheckoutSummaryCard"><small>Total</small><strong>RD$ '+money(total)+'</strong></div>';
- var label=checkoutSaved?(checkoutSaved.printed?'Cerrar':'Reintentar impresión'):(canMod('imprimir')?'Guardar e imprimir':'Guardar ticket');
+ var totals=byId('savePrintTotals');
+ if(totals)totals.innerHTML='<div class="vfHf6PrintSummaryCard"><small>Jugadas</small><strong>'+list.length+'</strong></div><div class="vfHf6PrintSummaryCard"><small>Total</small><strong>RD$ '+money(total)+'</strong></div>';
+ var label=checkoutSaved?(checkoutSaved.printed?'Cerrar':'Reintentar impresión'):(canMod('imprimir')?'Imprimir':'Guardar ticket');
  window.setSavePrintBtn(label,false);
 };
-window.openSavePrintPreview=async function(fromCopy){
+window.openSavePrintPreview=async function(fromCopy,manual){
  install();
- if(!guardMod('vender','No tienes permiso para vender'))return;
- var useCopy=!!(fromCopy||copiedTicketEditMode);var list=useCopy?copyEditPlays:plays;savePrintFromCopy=useCopy;
- if(!list.length)return show('No hay jugadas');
- checkoutSaved=null;status('','');var details=byId('vfCheckoutReceipt');if(details)details.open=false;
+ if(!explicitUserOpen(manual)){
+  var blocked=byId('savePrintPreviewPanel');
+  if(blocked){blocked.classList.remove('show','vfHf6PrintOpen');blocked.setAttribute('aria-hidden','true');}
+  return false;
+ }
+ manualOpenUntil=0;
+ if(!guardMod('vender','No tienes permiso para vender'))return false;
+ var useCopy=!!(fromCopy||copiedTicketEditMode);
+ var list=useCopy?copyEditPlays:plays;
+ savePrintFromCopy=useCopy;
+ if(!list.length){show('No hay jugadas');return false;}
+ checkoutSaved=null;
+ status('','');
  var total=list.reduce(function(a,p){return a+Number(p.amount||0)},0);
  window.renderSavePrintPreview({plays:list,total:total,thermal:buildLocalTicketPreview(list,'')});
- byId('savePrintPreviewPanel').classList.add('show');
- try{var d=await fetchTicketPreviewPayload(list);if(modalOpen())window.renderSavePrintPreview(d)}catch(e){}
+ var panel=byId('savePrintPreviewPanel');
+ panel.classList.remove('show');
+ panel.classList.add('vfHf6PrintOpen');
+ panel.setAttribute('aria-hidden','false');
+ try{
+  var d=await fetchTicketPreviewPayload(list);
+  if(modalOpen())window.renderSavePrintPreview(d);
+ }catch(e){}
+ return true;
 };
 window.closeSavePrintPreview=function(){
- if(savePrintBusy||window.__vfTicketOperationBusy===true){status('info','Espere un momento: el ticket se está procesando.');return;}
- var panel=byId('savePrintPreviewPanel');if(panel)panel.classList.remove('show');
- var qr=byId('savePrintQrWrap');if(qr)qr.innerHTML='';
- status('','');checkoutSaved=null;
- window.setSavePrintBtn(canMod('imprimir')?'Guardar e imprimir':'Guardar ticket',false);
+ if(savePrintBusy||window.__vfTicketOperationBusy===true){
+  status('info','Espere un momento: el ticket se está procesando.');
+  return;
+ }
+ var panel=byId('savePrintPreviewPanel');
+ if(panel){panel.classList.remove('show','vfHf6PrintOpen');panel.setAttribute('aria-hidden','true');}
+ var qr=byId('savePrintQrWrap');
+ if(qr)qr.innerHTML='';
+ status('','');
+ checkoutSaved=null;
+ window.setSavePrintBtn(canMod('imprimir')?'Imprimir':'Guardar ticket',false);
  if(!savePrintBusy)savePrintFromCopy=!!(copiedTicketEditMode&&copyEditPlays.length);
 };
-window.renderSavePrintQrPlaceholder=function(){var wrap=byId('savePrintQrWrap');if(!wrap)return;wrap.innerHTML='<div class="thermalTicketQrFoot"><img class="thermalTicketQrImg thermalTicketQrPlaceholderImg" src="'+QR_PLACEHOLDER_IMG+'" alt="Vista previa QR"><span class="thermalTicketQrCode thermalTicketQrNote">QR al guardar</span></div>'};
+window.renderSavePrintQrPlaceholder=function(){
+ var wrap=byId('savePrintQrWrap');
+ if(!wrap)return;
+ wrap.innerHTML='<div class="thermalTicketQrFoot"><img class="thermalTicketQrImg thermalTicketQrPlaceholderImg" src="'+QR_PLACEHOLDER_IMG+'" alt="Vista previa QR"><span class="thermalTicketQrCode thermalTicketQrNote">QR al imprimir</span></div>';
+};
 async function retrySavedPrint(){
  if(!checkoutSaved)return false;
- beginGuard();savePrintBusy=true;window.setSavePrintBtn('Imprimiendo…',true);status('info','Reintentando la impresión del ticket '+esc(checkoutSaved.code||'')+'…');
+ beginGuard();
+ savePrintBusy=true;
+ window.setSavePrintBtn('Imprimiendo…',true);
+ status('info','Reintentando la impresión del ticket '+esc(checkoutSaved.code||'')+'…');
  try{
-  var printed=false;try{printed=await printThermalWithQr(checkoutSaved.thermal,checkoutSaved.code,true)}catch(e){printed=false}
+  var printed=false;
+  try{printed=await printThermalWithQr(checkoutSaved.thermal,checkoutSaved.code,true)}catch(e){printed=false}
   checkoutSaved.printed=!!printed;
-  if(printed){status('success','Ticket '+checkoutSaved.code+' impreso correctamente.');window.setSavePrintBtn('Listo',false);setTimeout(function(){savePrintBusy=false;endGuard();window.closeSavePrintPreview()},800);return true}
-  status('warn','El ticket '+checkoutSaved.code+' está guardado, pero la impresora no respondió. Puede reintentar sin duplicar la venta.');window.setSavePrintBtn('Reintentar impresión',false);return false;
- }finally{if(savePrintBusy){savePrintBusy=false;endGuard()}}
+  if(printed){
+   status('success','Ticket '+checkoutSaved.code+' impreso correctamente.');
+   window.setSavePrintBtn('Cerrar',false);
+   setTimeout(function(){savePrintBusy=false;endGuard();window.closeSavePrintPreview()},800);
+   return true;
+  }
+  status('warn','El ticket está guardado, pero la impresora no respondió. Puede reintentar sin duplicar la venta.');
+  window.setSavePrintBtn('Reintentar impresión',false);
+  return false;
+ }finally{
+  if(savePrintBusy){savePrintBusy=false;endGuard();}
+ }
+}
+async function sendTicketRequest(ticketRequest,snapshot,saleReq,saleLocation){
+ var body=JSON.stringify({plays:snapshot,client_tx_id:saleReq.id,clientTxId:saleReq.id,clientSaleId:saleReq.id,location:saleLocation});
+ var response=await ticketRequest('/api/v1/tickets',{method:'POST',body:body},35000);
+ if(sessionFailure(response)){
+  await new Promise(function(resolve){setTimeout(resolve,550)});
+  response=await ticketRequest('/api/v1/tickets',{method:'POST',body:body},35000);
+ }
+ return response;
 }
 window.confirmSavePrint=async function(){
  install();
  if(savePrintBusy)return;
- if(checkoutSaved){if(checkoutSaved.printed){window.closeSavePrintPreview();return}await retrySavedPrint();return}
+ if(checkoutSaved){
+  if(checkoutSaved.printed){window.closeSavePrintPreview();return;}
+  await retrySavedPrint();
+  return;
+ }
  if(!guardMod('vender','No tienes permiso para vender'))return;
  if(!guardSecureOp('No se puede vender: falta la hora oficial del sistema/servidor'))return;
- var source=savePrintFromCopy?copyEditPlays:plays;if(!source.length)return show('No hay jugadas');
- savePrintBusy=true;beginGuard();status('info','Validando y guardando el ticket…');window.setSavePrintBtn('Guardando…',true);
+ var source=savePrintFromCopy?copyEditPlays:plays;
+ if(!source.length)return show('No hay jugadas');
+ savePrintBusy=true;
+ beginGuard();
+ status('info','Guardando e imprimiendo el ticket…');
+ window.setSavePrintBtn('Procesando…',true);
  try{
-  var saleLocation=null;try{saleLocation=await vf180GetRequiredLocation()}catch(e){status('error',e.message||'Ubicación activa requerida');window.setSavePrintBtn('Reintentar',false);return}
+  var saleLocation=null;
+  try{saleLocation=await vf180GetRequiredLocation()}catch(e){
+   status('error',e.message||'Ubicación activa requerida');
+   window.setSavePrintBtn('Imprimir',false);
+   return;
+  }
   var snapshot=source.map(function(p){return Object.assign({},p)});
   var previewThermal=getThermalPlainText(byId('savePrintThermal'));
   var saleReq=pendingSaleRequestFor(snapshot);
   var ticketRequest=isNativeApk()?lizNativeRequest:api;
-  var r=await ticketRequest('/api/v1/tickets',{method:'POST',body:JSON.stringify({plays:snapshot,client_tx_id:saleReq.id,clientTxId:saleReq.id,clientSaleId:saleReq.id,location:saleLocation})},35000);
+  var r=await sendTicketRequest(ticketRequest,snapshot,saleReq,saleLocation);
   if(!r||!r.ok){
-   if(sessionFailure(r)){window.__vfTicketOperationGraceUntil=Date.now()+180000;status('warn','No se pudo validar la sesión durante la impresión. La sesión y las jugadas permanecen abiertas. Toque Reintentar.');window.setSavePrintBtn('Reintentar',false);return}
+   if(sessionFailure(r)){
+    window.__vfTicketOperationGraceUntil=Date.now()+240000;
+    status('warn','No fue posible validar la comunicación en este intento. Su sesión y sus jugadas siguen abiertas. Toque Imprimir nuevamente.');
+    window.setSavePrintBtn('Imprimir',false);
+    return;
+   }
    var closed=/cerrad/i.test(String(r&&r.message||''));
-   if(closed&&(savePrintFromCopy||copiedTicketEditMode)){status('warn',r.message||'La lotería está cerrada');window.setSavePrintBtn('Revisar loterías',false);return}
-   status('error',String(r&&r.message||'No se pudo guardar el ticket. Las jugadas permanecen intactas.'));window.setSavePrintBtn('Reintentar',false);return;
+   if(closed&&(savePrintFromCopy||copiedTicketEditMode)){
+    status('warn',r.message||'La lotería está cerrada');
+    window.setSavePrintBtn('Revisar loterías',false);
+    return;
+   }
+   status('error',String(r&&r.message||'No se pudo guardar el ticket. Las jugadas permanecen intactas.'));
+   window.setSavePrintBtn('Imprimir',false);
+   return;
   }
-  var ticket=r.data||{};var tcode=ticket.code||'';clearPendingSaleRequest(saleReq.id);
-  if(tcode){data.tickets=data.tickets||[];var ix=data.tickets.findIndex(function(x){return String(x.code||'')===String(tcode)||String(x.id||'')===String(ticket.id||'')});if(ix>=0)data.tickets[ix]=Object.assign({},data.tickets[ix],ticket);else data.tickets.unshift(ticket);try{localStorage.setItem('vf_last_ticket_code',tcode);localStorage.setItem('vf_last_ticket_object',JSON.stringify(ticket))}catch(e){}renderTickets();renderSummary();renderDetail();}
-  var thermal=resolveThermalForPrint(ticket,snapshot,tcode);if(!thermal&&previewThermal)thermal=previewThermal;
+  var ticket=r.data||{};
+  var tcode=ticket.code||'';
+  clearPendingSaleRequest(saleReq.id);
+  if(tcode){
+   data.tickets=data.tickets||[];
+   var ix=data.tickets.findIndex(function(x){return String(x.code||'')===String(tcode)||String(x.id||'')===String(ticket.id||'')});
+   if(ix>=0)data.tickets[ix]=Object.assign({},data.tickets[ix],ticket);
+   else data.tickets.unshift(ticket);
+   try{localStorage.setItem('vf_last_ticket_code',tcode);localStorage.setItem('vf_last_ticket_object',JSON.stringify(ticket))}catch(e){}
+   renderTickets();renderSummary();renderDetail();
+  }
+  var thermal=resolveThermalForPrint(ticket,snapshot,tcode);
+  if(!thermal&&previewThermal)thermal=previewThermal;
   checkoutSaved={ticket:ticket,code:tcode,thermal:thermal,printed:false};
-  status('success',(r.duplicateRequest?'Ticket recuperado sin duplicar: ':'Ticket guardado: ')+(tcode||'OK'));
-  plays=[];copyEditPlays=[];selectedLotteries=[];selectedTypes=[];lotPickerTemp=[];copiedTicketEditMode=false;savePrintFromCopy=false;vf180SelectFirstLotteryAfterSave();document.body.classList.remove('v129-pale-preview');clearDuplicateWarning();hideTicketPreviewPanel();renderLots();renderTypes();draw();if(last)last.classList.add('hidden');
+  plays=[];copyEditPlays=[];selectedLotteries=[];selectedTypes=[];lotPickerTemp=[];copiedTicketEditMode=false;savePrintFromCopy=false;
+  vf180SelectFirstLotteryAfterSave();
+  document.body.classList.remove('v129-pale-preview');
+  clearDuplicateWarning();
+  hideTicketPreviewPanel();
+  renderLots();renderTypes();draw();
+  if(last)last.classList.add('hidden');
   if(canMod('imprimir')){
    var paperMsg=printerPaperBlocked();
-   if(paperMsg){status('warn','Ticket '+tcode+' guardado. '+paperMsg);window.setSavePrintBtn('Reintentar impresión',false);return}
-   window.setSavePrintBtn('Imprimiendo…',true);status('info','Ticket '+tcode+' guardado. Imprimiendo…');
-   var printed=false;try{printed=await printThermalWithQr(thermal,tcode,true)}catch(e){printed=false}
+   if(paperMsg){
+    status('warn','Ticket '+tcode+' guardado. '+paperMsg);
+    window.setSavePrintBtn('Reintentar impresión',false);
+    return;
+   }
+   window.setSavePrintBtn('Imprimiendo…',true);
+   status('info','Ticket '+tcode+' guardado. Imprimiendo…');
+   var printed=false;
+   try{printed=await printThermalWithQr(thermal,tcode,true)}catch(e){printed=false}
    checkoutSaved.printed=!!printed;
-   if(!printed){status('warn','Ticket '+tcode+' guardado, pero no se imprimió. Puede reintentar sin crear otra venta.');window.setSavePrintBtn('Reintentar impresión',false);return}
-   status('success','Ticket '+tcode+' guardado e impreso correctamente.');window.setSavePrintBtn('Listo',false);
+   if(!printed){
+    status('warn','Ticket '+tcode+' guardado, pero no se imprimió. Puede reintentar sin crear otra venta.');
+    window.setSavePrintBtn('Reintentar impresión',false);
+    return;
+   }
+   status('success','Ticket '+tcode+' guardado e impreso correctamente.');
+   window.setSavePrintBtn('Cerrar',false);
    setTimeout(function(){if(!savePrintBusy)window.closeSavePrintPreview()},900);
   }else{
-   checkoutSaved.printed=true;status('success','Ticket '+tcode+' guardado correctamente.');window.setSavePrintBtn('Listo',false);setTimeout(function(){if(!savePrintBusy)window.closeSavePrintPreview()},900);
+   checkoutSaved.printed=true;
+   status('success','Ticket '+tcode+' guardado correctamente.');
+   window.setSavePrintBtn('Cerrar',false);
+   setTimeout(function(){if(!savePrintBusy)window.closeSavePrintPreview()},900);
   }
   setTimeout(function(){try{if(!savePrintBusy&&window.__vfTicketOperationBusy!==true)syncNow(true,true)}catch(e){}},5000);
- }catch(e){status('error','No se pudo completar la operación. Las jugadas permanecen disponibles: '+String(e&&e.message||'error'));window.setSavePrintBtn('Reintentar',false)}
- finally{savePrintBusy=false;endGuard();var finalBtn=byId('savePrintConfirmBtn');if(finalBtn)finalBtn.disabled=false}
+ }catch(e){
+  status('error','No se pudo completar la operación. Las jugadas permanecen disponibles: '+String(e&&e.message||'error'));
+  window.setSavePrintBtn('Imprimir',false);
+ }finally{
+  savePrintBusy=false;
+  endGuard();
+  var finalBtn=byId('savePrintConfirmBtn');
+  if(finalBtn)finalBtn.disabled=false;
+ }
 };
-function start(){install()}
+function start(){
+ install();
+ bindPrintButton();
+ var panel=byId('savePrintPreviewPanel');
+ if(panel){panel.classList.remove('show','vfHf6PrintOpen');panel.setAttribute('aria-hidden','true');}
+}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-window.LizLotteryCheckoutHF5={install:install,status:status,protected:function(){return window.__vfTicketOperationBusy===true||Date.now()<Number(window.__vfTicketOperationGraceUntil||0)}};
+window.LizLotteryPrintHF6={
+ install:install,
+ open:function(){manualOpenUntil=Date.now()+1800;return window.openSavePrintPreview(false,true)},
+ protected:function(){return window.__vfTicketOperationBusy===true||Date.now()<Number(window.__vfTicketOperationGraceUntil||0)}
+};
 })();
 </script>`;
 
@@ -4968,7 +5195,11 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf216-pos-harmony-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf221-global-stability-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf222-clear-confirm-offline-responsive["'][^>]*>[\s\S]*?<\/script>\s*/gi,'');
+        .replace(/<script\s+id=["']vf222-clear-confirm-offline-responsive["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf226-modern-ticket-checkout-hf5["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf226-modern-ticket-checkout-hf5-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf227-print-floating-manual-hf6["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -5016,9 +5247,9 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
       }
-      if(!html.includes('vf226-modern-ticket-checkout-hf5')){
+      if(!html.includes('vf227-print-floating-manual-hf6')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_MODERN_TICKET_CHECKOUT_RUNTIME_HF5+'\n'+html.slice(close):html+POS_MODERN_TICKET_CHECKOUT_RUNTIME_HF5;
+        html=close>=0?html.slice(0,close)+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+html.slice(close):html+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
       }
       const payload=Buffer.from(html,'utf8');
       headers['Content-Length']=String(payload.length);
@@ -5037,8 +5268,12 @@ function serveFile(req, res, file){
             .replace(/<script\s+id=["']vf224-native-session-head["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<style\s+id=["']vf224-native-session-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
             .replace(/<script\s+id=["']vf224-calendar-back-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-            .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_MODERN_TICKET_CHECKOUT_RUNTIME_HF5;
+            .replace(/<style\s+id=["']vf224-calendar-back-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+            .replace(/<script\s+id=["']vf226-modern-ticket-checkout-hf5["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<style\s+id=["']vf226-modern-ticket-checkout-hf5-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+            .replace(/<script\s+id=["']vf227-print-floating-manual-hf6["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+            .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -8514,7 +8749,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'TRANSACTION_GUARD_NATIVE_WEB_NO_AUTO_LOGOUT_HF5',ticketPreviewMode:'MODERN_COMPACT_CHECKOUT_HF5',savePrintFlow:'REPLACED_ATOMIC_IDEMPOTENT_HF5',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF5'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'DEFERRED_NATIVE_SESSION_RECHECK_NO_TOKEN_CLEAR_HF6',ticketPreviewMode:'FLOATING_MANUAL_RECEIPT_VISIBLE_HF6',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF6',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF6'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
