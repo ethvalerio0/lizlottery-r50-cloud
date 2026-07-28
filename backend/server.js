@@ -53,8 +53,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
+const BUILD_VERSION = '1.0.242';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF23-POS-OFFLINE-SIN-SOMBRA-NI-MENSAJE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6859,6 +6859,388 @@ body.vfHf19ModalOpen{overflow:hidden!important}
 
 // LIZLOTTERY_H43_SP_GEO1_HF20_STALE_NETWORK_OVERLAY_RECOVERY
 // LIZLOTTERY_H43_SP_GEO1_HF21_GENERIC_ORPHAN_DARK_LAYER_RECOVERY
+// LIZLOTTERY_H43_SP_GEO1_HF23_POS_OFFLINE_VISUAL_SILENT
+const POS_OFFLINE_VISUAL_SILENT_HF23 = String.raw`<style id="vf245-pos-offline-visual-silent-hf23-css">
+/*
+  HF23 se activa solamente cuando los controles reales del POS ya estan visibles.
+  No modifica el login, la activacion ni el bloqueo interno de solicitudes.
+*/
+html.vfHf23PosMounted.vfHf23SilentOffline #vf233OfflineActionToast,
+html.vfHf23PosMounted.vfHf23SilentOffline #vf233OfflineActionToast.show,
+html.vfHf23PosMounted.vfHf23SilentOffline #vf237NetworkState,
+html.vfHf23PosMounted.vfHf23SilentOffline #vf237NetworkState.show,
+html.vfHf23PosMounted.vfHf23SilentOffline #vf204-network-guard,
+html.vfHf23PosMounted.vfHf23SilentOffline #apkLoadScreen,
+html.vfHf23PosMounted.vfHf23SilentOffline [data-network-overlay],
+html.vfHf23PosMounted.vfHf23SilentOffline .network-overlay,
+html.vfHf23PosMounted.vfHf23SilentOffline .offline-overlay,
+html.vfHf23PosMounted.vfHf23SilentOffline .vfHf23OfflineVisualHidden{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+  transform:none!important;
+  animation:none!important;
+  transition:none!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+html.vfHf23PosMounted.vfHf23SilentOffline,
+html.vfHf23PosMounted.vfHf23SilentOffline body,
+html.vfHf23PosMounted.vfHf23SilentOffline #app,
+html.vfHf23PosMounted.vfHf23SilentOffline .app,
+html.vfHf23PosMounted.vfHf23SilentOffline .pos-app,
+html.vfHf23PosMounted.vfHf23SilentOffline main,
+html.vfHf23PosMounted.vfHf23SilentOffline .main,
+html.vfHf23PosMounted.vfHf23SilentOffline .screen,
+html.vfHf23PosMounted.vfHf23SilentOffline .page,
+html.vfHf23PosMounted.vfHf23SilentOffline .content{
+  opacity:1!important;
+  visibility:visible!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+html.vfHf23PosMounted.vfHf23SilentOffline [data-vf233-internal-blocked]{
+  opacity:1!important;
+  visibility:visible!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+</style>
+<script id="vf245-pos-offline-visual-silent-hf23">
+(function(){
+  'use strict';
+  if(window.__vf245PosOfflineVisualSilentHf23)return;
+  window.__vf245PosOfflineVisualSilentHf23=true;
+  window.__vf245PosRelease='HF23';
+
+  var root=document.documentElement;
+  var running=false;
+  var lastCleanup=0;
+  var hiddenCount=0;
+
+  var offlineText=/no\s+hay\s+conexi[oÃ³]n\s+a\s+internet|funciones?\s+temporalmente\s+bloqueadas?|sin\s+conexi[oÃ³]n|failed\s+to\s+fetch|network\s+error|servidor\s+no\s+disponible/i;
+  var clockText=/reloj|hora\s+incorrecta|zona\s+horaria|fecha\s+incorrecta|sincroniza.*hora/i;
+
+  function styleOf(node){
+    try{return getComputedStyle(node);}catch(e){return null;}
+  }
+
+  function visible(node){
+    if(!node||node.nodeType!==1||!node.getBoundingClientRect)return false;
+    var style=styleOf(node);
+    var rect=node.getBoundingClientRect();
+    if(!style||!rect)return false;
+    if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity||1)<=0.02)return false;
+    return rect.width>2&&rect.height>2;
+  }
+
+  function textOf(node){
+    try{return String(node.textContent||'').replace(/\s+/g,' ').trim();}catch(e){return '';}
+  }
+
+  function posMounted(){
+    var selectors=[
+      '.eyeBtn',
+      '#playInput',
+      '#amountInput',
+      '#numero',
+      '#monto',
+      '.keypad',
+      '.number-pad',
+      '.ticketCard',
+      '#ticketList',
+      '#lotteriesList',
+      '.lottery-list'
+    ];
+
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<nodes.length;j++){
+        if(visible(nodes[j]))return true;
+      }
+    }
+
+    return false;
+  }
+
+  function offline(){
+    return navigator.onLine===false||
+      root.getAttribute('data-vf233-offline')==='1'||
+      root.getAttribute('data-vf237-network-hold')==='1';
+  }
+
+  function screenCover(node,ratio){
+    if(!visible(node))return false;
+
+    var rect=node.getBoundingClientRect();
+    var width=Math.max(document.documentElement.clientWidth||0,window.innerWidth||0);
+    var height=Math.max(document.documentElement.clientHeight||0,window.innerHeight||0);
+
+    ratio=ratio||0.55;
+
+    return width>0&&height>0&&
+      rect.width>=width*ratio&&
+      rect.height>=height*ratio;
+  }
+
+  function visualContainer(node){
+    var current=node;
+
+    for(var i=0;i<7&&current&&current!==document.body;i++,current=current.parentElement){
+      var style=styleOf(current);
+      var name=((current.id||'')+' '+(current.className||'')+' '+(current.getAttribute('role')||'')).toLowerCase();
+
+      if(
+        /offline|network|overlay|backdrop|guard|blocker|toast|snackbar|alert|message|notice|swal/.test(name)||
+        (style&&style.position==='fixed')||
+        screenCover(current,0.55)
+      ){
+        return current;
+      }
+    }
+
+    return node;
+  }
+
+  function hideVisual(node,reason){
+    if(!node||!node.style||node===document.body||node===document.documentElement)return false;
+    if(clockText.test(textOf(node)))return false;
+
+    try{
+      node.classList.add('vfHf23OfflineVisualHidden');
+      node.setAttribute('data-vf-hf23-hidden-reason',String(reason||'offline-visual'));
+      node.setAttribute('aria-hidden','true');
+      node.style.setProperty('display','none','important');
+      node.style.setProperty('visibility','hidden','important');
+      node.style.setProperty('opacity','0','important');
+      node.style.setProperty('pointer-events','none','important');
+      node.style.setProperty('filter','none','important');
+      node.style.setProperty('backdrop-filter','none','important');
+      node.style.setProperty('-webkit-backdrop-filter','none','important');
+      hiddenCount++;
+      return true;
+    }catch(e){
+      return false;
+    }
+  }
+
+  function hideKnown(){
+    var changed=false;
+    var selectors=[
+      '#vf233OfflineActionToast',
+      '#vf237NetworkState',
+      '#vf204-network-guard',
+      '#apkLoadScreen',
+      '[data-network-overlay]',
+      '.network-overlay',
+      '.offline-overlay'
+    ];
+
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+
+      for(var j=0;j<nodes.length;j++){
+        if(visible(nodes[j])){
+          changed=hideVisual(nodes[j],'known:'+selectors[i])||changed;
+        }
+      }
+    }
+
+    var timeBlocker=document.getElementById('timeSyncBlocker');
+    if(
+      timeBlocker&&
+      visible(timeBlocker)&&
+      offlineText.test(textOf(timeBlocker))&&
+      !clockText.test(textOf(timeBlocker))
+    ){
+      changed=hideVisual(timeBlocker,'offline-time-blocker')||changed;
+    }
+
+    return changed;
+  }
+
+  function hideExactMessageAndShade(){
+    var changed=false;
+    var messageFound=false;
+    var all=document.body?document.body.querySelectorAll('*'):[];
+    var limit=Math.min(all.length,1200);
+
+    for(var i=0;i<limit;i++){
+      var node=all[i];
+      if(!visible(node))continue;
+
+      var value=textOf(node);
+      if(!value||value.length>260||!offlineText.test(value)||clockText.test(value))continue;
+
+      messageFound=true;
+      changed=hideVisual(visualContainer(node),'exact-offline-message')||changed;
+    }
+
+    if(messageFound){
+      var shades=document.querySelectorAll(
+        '.modal-backdrop,.vf-backdrop,[data-modal-backdrop],[data-backdrop="true"],.swal2-container'
+      );
+
+      for(var j=0;j<shades.length;j++){
+        if(visible(shades[j])&&screenCover(shades[j],0.55)){
+          changed=hideVisual(shades[j],'offline-shadow')||changed;
+        }
+      }
+    }
+
+    return changed;
+  }
+
+  function restorePosSurface(){
+    var changed=false;
+    var selectors=['#app','.app','.pos-app','main','.main','.screen','.page','.content'];
+
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+
+      for(var j=0;j<nodes.length;j++){
+        var node=nodes[j];
+        var style=styleOf(node);
+        if(!style||!visible(node))continue;
+
+        var opacity=Number(style.opacity||1);
+        var filter=String(style.filter||'none');
+        var backdrop=String(style.backdropFilter||style.webkitBackdropFilter||'none');
+
+        if(opacity<0.92||filter!=='none'||backdrop!=='none'){
+          node.style.setProperty('opacity','1','important');
+          node.style.setProperty('visibility','visible','important');
+          node.style.setProperty('filter','none','important');
+          node.style.setProperty('backdrop-filter','none','important');
+          node.style.setProperty('-webkit-backdrop-filter','none','important');
+          changed=true;
+        }
+      }
+    }
+
+    return changed;
+  }
+
+  function clearVisualClasses(){
+    if(!document.body)return;
+
+    document.body.classList.remove(
+      'network-loading',
+      'offline-overlay-open',
+      'is-loading'
+    );
+
+    document.body.style.removeProperty('opacity');
+    document.body.style.removeProperty('filter');
+    document.body.style.removeProperty('backdrop-filter');
+    document.body.style.removeProperty('-webkit-backdrop-filter');
+  }
+
+  /*
+    No se eliminan:
+    - data-vf233-offline
+    - data-vf237-network-hold
+    - data-vf233-internal-blocked
+    - interceptores de click
+    - bloqueo de fetch
+
+    Por eso las operaciones siguen bloqueadas internamente.
+  */
+  function cleanup(){
+    if(running)return;
+    running=true;
+
+    try{
+      var mounted=posMounted();
+
+      if(!mounted){
+        root.classList.remove('vfHf23PosMounted','vfHf23SilentOffline');
+        running=false;
+        return;
+      }
+
+      root.classList.add('vfHf23PosMounted');
+
+      if(!offline()){
+        root.classList.remove('vfHf23SilentOffline');
+        clearVisualClasses();
+        running=false;
+        return;
+      }
+
+      root.classList.add('vfHf23SilentOffline');
+
+      var changed=false;
+      changed=hideKnown()||changed;
+      changed=hideExactMessageAndShade()||changed;
+      changed=restorePosSurface()||changed;
+      clearVisualClasses();
+
+      if(changed)lastCleanup=Date.now();
+    }catch(e){}
+
+    running=false;
+  }
+
+  function schedule(){
+    setTimeout(cleanup,0);
+    setTimeout(cleanup,100);
+    setTimeout(cleanup,350);
+  }
+
+  window.addEventListener('offline',schedule,false);
+  window.addEventListener('online',schedule,false);
+  window.addEventListener('pageshow',schedule,false);
+  window.addEventListener('focus',schedule,false);
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible')schedule();
+  },false);
+
+  try{
+    new MutationObserver(schedule).observe(document.documentElement,{
+      childList:true,
+      subtree:true,
+      attributes:true,
+      attributeFilter:[
+        'class',
+        'style',
+        'aria-hidden',
+        'data-vf233-offline',
+        'data-vf237-network-hold',
+        'data-network-overlay'
+      ]
+    });
+  }catch(e){}
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',schedule,{once:true});
+  }else{
+    schedule();
+  }
+
+  setInterval(cleanup,450);
+
+  window.LizLotteryPosOfflineVisualHF23={
+    cleanup:cleanup,
+    state:function(){
+      return {
+        ok:true,
+        posMounted:posMounted(),
+        offline:offline(),
+        lastCleanup:lastCleanup,
+        hiddenCount:hiddenCount
+      };
+    }
+  };
+})();
+</script>`;
+
+
 const POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21 = String.raw`<style id="vf243-generic-orphan-dark-layer-hf21-css">
 .vfHf21OrphanDarkLayerHidden{
   display:none!important;
@@ -7786,7 +8168,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+html.slice(close):html+POS_TICKET_SPLIT_RUNTIME_HF19;
       }
-      if(!html.includes('vf243-generic-orphan-dark-layer-hf21')){
+      if(!html.includes('vf245-pos-offline-visual-silent-hf23')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_OFFLINE_VISUAL_SILENT_HF23+'\n'+html.slice(close):html+POS_OFFLINE_VISUAL_SILENT_HF23;
+      }      if(!html.includes('vf243-generic-orphan-dark-layer-hf21')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+html.slice(close):html+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21;
       }      if(!html.includes('vf242-stale-network-overlay-guard-hf20')){
@@ -7842,7 +8227,7 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_OFFLINE_VISUAL_SILENT_HF23+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
