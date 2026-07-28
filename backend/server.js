@@ -53,8 +53,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.238';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF19-TICKET-MODERN-TRUE-HALF-CLOSE-TOTALS';
+const BUILD_VERSION = '1.0.239';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF20-SIN-PANTALLA-OSCURA-RED-INESTABLE';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6857,6 +6857,267 @@ body.vfHf19ModalOpen{overflow:hidden!important}
 
 </script>`;
 
+// LIZLOTTERY_H43_SP_GEO1_HF20_STALE_NETWORK_OVERLAY_RECOVERY
+const POS_STALE_NETWORK_OVERLAY_GUARD_HF20 = String.raw`<style id="vf242-stale-network-overlay-guard-hf20-css">
+/* HF20: las fallas o demoras de red nunca deben dejar una capa oscura atascada. */
+.vfHf20NetworkBlockerHidden{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+  transform:none!important;
+  animation:none!important;
+  transition:none!important
+}
+</style>
+<script id="vf242-stale-network-overlay-guard-hf20">
+(function(){
+  'use strict';
+  if(window.__vf242StaleNetworkOverlayGuardHf20)return;
+  window.__vf242StaleNetworkOverlayGuardHf20=true;
+  window.__vf242PosRelease='HF20';
+
+  var running=false;
+  var lastRecovery=0;
+
+  function visible(node){
+    if(!node||!node.getBoundingClientRect)return false;
+    var style;
+    try{style=getComputedStyle(node);}catch(e){return false;}
+    if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity||1)===0)return false;
+    var rect=node.getBoundingClientRect();
+    return rect.width>2&&rect.height>2;
+  }
+
+  function coversScreen(node){
+    if(!visible(node))return false;
+    var rect=node.getBoundingClientRect();
+    var width=Math.max(document.documentElement.clientWidth||0,window.innerWidth||0);
+    var height=Math.max(document.documentElement.clientHeight||0,window.innerHeight||0);
+    if(!width||!height)return false;
+    return rect.width>=width*0.72&&rect.height>=height*0.72;
+  }
+
+  function posReady(){
+    var selectors=[
+      '.eyeBtn',
+      '#playInput',
+      '#amountInput',
+      '#numero',
+      '#monto',
+      '.keypad',
+      '.ticketCard',
+      '#ticketList'
+    ];
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<nodes.length;j++){
+        if(visible(nodes[j]))return true;
+      }
+    }
+    return false;
+  }
+
+  function networkText(node){
+    var value='';
+    try{value=String(node.textContent||node.getAttribute('aria-label')||'');}catch(e){}
+    return /conex|internet|servidor|network|offline|verificando|reconect|cargando|failed to fetch|tiempo de espera/i.test(value);
+  }
+
+  function clockSecurityText(node){
+    var value='';
+    try{value=String(node.textContent||'');}catch(e){}
+    return /reloj|hora incorrecta|zona horaria|sincroniza.*hora|fecha incorrecta/i.test(value);
+  }
+
+  function networkStateActive(){
+    var root=document.documentElement;
+    return navigator.onLine===false||
+      root.getAttribute('data-vf237-network-hold')==='1'||
+      root.getAttribute('data-vf233-offline')==='1';
+  }
+
+  function forceHide(node){
+    if(!node||!node.style)return false;
+    if(node.classList.contains('vfHf20NetworkBlockerHidden')&&!visible(node))return false;
+    node.classList.add('vfHf20NetworkBlockerHidden');
+    node.classList.remove('show','open','active','visible','loading','is-open');
+    node.setAttribute('aria-hidden','true');
+    node.style.setProperty('display','none','important');
+    node.style.setProperty('visibility','hidden','important');
+    node.style.setProperty('opacity','0','important');
+    node.style.setProperty('pointer-events','none','important');
+    node.style.setProperty('transform','none','important');
+    return true;
+  }
+
+  function realDialogOpen(){
+    var selectors=[
+      '#vfHf19TicketRoot.vfHf19Open',
+      '#savePrintPreviewPanel.show',
+      '#savePrintPreviewPanel.open',
+      '#editPlayModal.show',
+      '#editPlayModal.open',
+      '.modal.show',
+      '.modal.open',
+      '[role="dialog"][aria-hidden="false"]'
+    ];
+    for(var i=0;i<selectors.length;i++){
+      var list=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<list.length;j++){
+        if(visible(list[j]))return true;
+      }
+    }
+    return false;
+  }
+
+  function menuHasVisibleContent(menu){
+    if(!menu||!visible(menu))return false;
+    var controls=menu.querySelectorAll('button,a,[role="menuitem"],input,select');
+    for(var i=0;i<controls.length;i++){
+      if(visible(controls[i]))return true;
+    }
+    return false;
+  }
+
+  function clearKnownNetworkBlockers(){
+    if(!posReady())return false;
+    var changed=false;
+    var selectors=[
+      '#apkLoadScreen',
+      '#vf204-network-guard',
+      '[data-network-overlay]',
+      '.network-overlay',
+      '.offline-overlay'
+    ];
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<nodes.length;j++){
+        if(visible(nodes[j])&&(networkStateActive()||networkText(nodes[j])||selectors[i]==='#apkLoadScreen')){
+          changed=forceHide(nodes[j])||changed;
+        }
+      }
+    }
+
+    var timeBlocker=document.getElementById('timeSyncBlocker');
+    if(timeBlocker&&visible(timeBlocker)&&networkText(timeBlocker)&&!clockSecurityText(timeBlocker)){
+      changed=forceHide(timeBlocker)||changed;
+    }
+    return changed;
+  }
+
+  function clearBrokenMenuShade(){
+    var menu=document.getElementById('vf133MenuOverlay');
+    if(!menu||!coversScreen(menu))return false;
+    if(menu.classList.contains('vf133Open')&&menuHasVisibleContent(menu))return false;
+    var changed=forceHide(menu);
+    try{document.body.classList.remove('menu-open','vf133MenuOpen');}catch(e){}
+    return changed;
+  }
+
+  function clearOrphanBackdrops(){
+    if(realDialogOpen()||!networkStateActive())return false;
+    var changed=false;
+    var selectors=['.modal-backdrop','.vf-backdrop'];
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<nodes.length;j++){
+        if(coversScreen(nodes[j]))changed=forceHide(nodes[j])||changed;
+      }
+    }
+
+    if(changed&&document.body){
+      document.body.classList.remove('modal-open','network-loading','offline-overlay-open');
+      document.body.style.removeProperty('overflow');
+      document.body.style.removeProperty('pointer-events');
+    }
+    return changed;
+  }
+
+  function restoreMainSurface(){
+    if(!posReady()||realDialogOpen())return false;
+    var changed=false;
+    var selectors=['#app','.app','.pos-app','main','.main','.screen','.page','.content'];
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      for(var j=0;j<nodes.length;j++){
+        var node=nodes[j],style;
+        if(!visible(node))continue;
+        try{style=getComputedStyle(node);}catch(e){continue;}
+        var opacity=Number(style.opacity||1);
+        var filter=String(style.filter||'none');
+        if(opacity<0.45||(networkStateActive()&&filter!=='none')){
+          node.style.setProperty('opacity','1','important');
+          node.style.setProperty('visibility','visible','important');
+          node.style.setProperty('filter','none','important');
+          changed=true;
+        }
+      }
+    }
+    return changed;
+  }
+
+  function recover(){
+    if(running)return;
+    running=true;
+    try{
+      var changed=false;
+      changed=clearKnownNetworkBlockers()||changed;
+      changed=clearBrokenMenuShade()||changed;
+      changed=clearOrphanBackdrops()||changed;
+      changed=restoreMainSurface()||changed;
+      if(changed)lastRecovery=Date.now();
+    }catch(e){}
+    running=false;
+  }
+
+  function later(){
+    setTimeout(recover,0);
+    setTimeout(recover,180);
+    setTimeout(recover,600);
+  }
+
+  window.addEventListener('online',later,false);
+  window.addEventListener('offline',later,false);
+  window.addEventListener('pageshow',later,false);
+  window.addEventListener('focus',later,false);
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible')later();
+  },false);
+
+  try{
+    new MutationObserver(function(mutations){
+      for(var i=0;i<mutations.length;i++){
+        var added=mutations[i].addedNodes||[];
+        for(var j=0;j<added.length;j++){
+          var node=added[j];
+          if(!node||node.nodeType!==1)continue;
+          if((node.matches&&node.matches('#apkLoadScreen,#timeSyncBlocker,#vf204-network-guard,[data-network-overlay],.network-overlay,.offline-overlay,.modal-backdrop,.vf-backdrop,#vf133MenuOverlay'))||
+             (node.querySelector&&node.querySelector('#apkLoadScreen,#timeSyncBlocker,#vf204-network-guard,[data-network-overlay],.network-overlay,.offline-overlay,.modal-backdrop,.vf-backdrop,#vf133MenuOverlay'))){
+            later();
+            return;
+          }
+        }
+      }
+    }).observe(document.documentElement,{childList:true,subtree:true});
+  }catch(e){}
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',later,{once:true});
+  }else{
+    later();
+  }
+
+  setInterval(recover,900);
+
+  window.LizLotteryOverlayRecoveryHF20={
+    recover:recover,
+    state:function(){return {ok:true,lastRecovery:lastRecovery};}
+  };
+})();
+</script>`;
+
+
 const POS_NETWORK_STABLE_RUNTIME_HF15 = String.raw`<style id="vf237-network-stable-hf15-css">
 html,body{background:#07111f!important}
 html[data-vf237-network-hold="1"],html[data-vf237-network-hold="1"] body{background:#07111f!important;opacity:1!important;visibility:visible!important}
@@ -7028,7 +7289,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+html.slice(close):html+POS_TICKET_SPLIT_RUNTIME_HF19;
       }
-      if(!html.includes('vf233-invisible-offline-hf10')){
+      if(!html.includes('vf242-stale-network-overlay-guard-hf20')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+html.slice(close):html+POS_STALE_NETWORK_OVERLAY_GUARD_HF20;
+      }      if(!html.includes('vf233-invisible-offline-hf10')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_INVISIBLE_OFFLINE_RUNTIME_HF10+'\n'+html.slice(close):html+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
       }
@@ -7078,7 +7342,7 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
