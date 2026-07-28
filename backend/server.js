@@ -38,7 +38,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF17_TICKET_COMPACT_MODERN_BOTTOM_PREVIEW
 // LIZLOTTERY_H43_SP_GEO1_HF18_TICKET_SPLIT_EDIT_TOP_PRINT_PREVIEW_BOTTOM
 // LIZLOTTERY_H43_SP_GEO1_HF19_TICKET_MODERN_TRUE_HALF_CLOSE_TOTALS
-// LIZLOTTERY_H43_SP_GEO1_HF24F_TEMP_VALIDATED_RECONNECT_GEO
+// LIZLOTTERY_H43_SP_GEO1_HF25C_FULL_REBUILD_SPLASH_TEMP_FILE
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -54,8 +54,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.243';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF24F-PARCHE-TEMPORAL-VALIDADO';
+const BUILD_VERSION = '1.0.244';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF25C-RECONSTRUCCION-LIMPIA-SPLASH-TEMP';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6845,7 +6845,7 @@ body.vfHf19ModalOpen{overflow:hidden!important}
  },700);
 })();
 
-</script><style id="vf247-pos-offline-static-hf24f">
+</script><style id="vf250-pos-offline-static-hf25">
 html[data-vf233-offline="1"],
 html[data-vf237-network-hold="1"],
 html[data-vf233-offline="1"] body,
@@ -6895,7 +6895,68 @@ html[data-vf237-network-hold="1"] body::after{
   animation:none!important;
   transition:none!important
 }
-</style>`;
+#vf250SplashLoader{
+  position:fixed;
+  inset:0;
+  z-index:2147483647;
+  background:#041a58;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+  opacity:1;
+  visibility:visible;
+  transition:opacity .35s ease, visibility .35s ease;
+}
+#vf250SplashLoader.vf-hide{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+#vf250SplashLoader img{
+  width:min(92vw,520px);
+  max-height:88vh;
+  object-fit:contain;
+  border-radius:22px;
+  box-shadow:0 12px 40px rgba(0,0,0,.35);
+}
+</style>
+<script id="vf250-pos-splash-hf25">
+(function(){
+  if(window.__vf250SplashInstalled)return;
+  window.__vf250SplashInstalled=true;
+
+  function mount(){
+    if(!document.body||document.getElementById('vf250SplashLoader'))return;
+    var wrap=document.createElement('div');
+    wrap.id='vf250SplashLoader';
+    var img=document.createElement('img');
+    img.alt='Liz Ventas de LoterÃ­as Dominicana';
+    img.src=splashDataUri;
+    wrap.appendChild(img);
+    document.body.appendChild(wrap);
+
+    var hidden=false;
+    function hide(){
+      if(hidden)return;
+      hidden=true;
+      wrap.classList.add('vf-hide');
+      setTimeout(function(){
+        try{wrap.remove();}catch(e){}
+      },450);
+    }
+
+    window.addEventListener('load', hide, {once:true});
+    setTimeout(hide, 2500);
+  }
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', mount, {once:true});
+  }else{
+    mount();
+  }
+})();
+</script>`;
 
 const POS_NETWORK_STABLE_RUNTIME_HF15 = String.raw`<style id="vf237-network-stable-hf15-css">
 html,body{background:#07111f!important}
@@ -8877,7 +8938,6 @@ function validateNativeGeo(db,body,device,purpose,hardwareId){
   if(!verifyGeoSignature(device,location,expectedHardware)){
     const purposeUpper=String(purpose||'').toUpperCase();
     const deviceHardware=normalizeHardwareId(device?.androidId||device?.imei||'');
-
     const authorizedLoginCompatibility=
       purposeUpper==='LOGIN' &&
       !!device &&
@@ -8896,8 +8956,7 @@ function validateNativeGeo(db,body,device,purpose,hardwareId){
       return fail('LOCATION_SIGNATURE_INVALID','No se pudo comprobar la autenticidad de la ubicaciÃ³n.');
     }
 
-    location.geoSignatureCompatibility=
-      'LOGIN_AUTHORIZED_DEVICE_NO_SIGNATURE';
+    location.geoSignatureCompatibility='LOGIN_AUTHORIZED_DEVICE_NO_SIGNATURE';
   }
 
   return {ok:true,location:{latitude:location.latitude,longitude:location.longitude,accuracy:Number(location.accuracy.toFixed(2)),capturedAtEpochMs:Math.trunc(location.capturedAtEpochMs),capturedAt:new Date(location.capturedAtEpochMs).toISOString(),provider:location.provider,mock:false,source:location.geoSignatureCompatibility?'android-native-login-compat':'android-native-signed',signatureCompatibility:location.geoSignatureCompatibility||'',validatedAt:now()},policy};
