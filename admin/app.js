@@ -1,4 +1,5 @@
 // LIZLOTTERY_R50_H43_CREATED_BY_ACTIVACIONES_MONITOREO_LOCAL
+// LIZLOTTERY_H43_SP_GEO1_HF11_SCROLL_ANDROID7_SUBADMIN_DEVICE_REPAIR_PERMISSION_UI
 // LIZLOTTERY_SECURITY_ROUNDS_1_2_R47_EXACT
 // LIZLOTTERY_R50_H8_SUBADMIN_ESPACIO_INDEPENDIENTE_UI
 // LIZLOTTERY_R50_H9_ANTIFRAUDE_IDEMPOTENCIA_UI
@@ -11,12 +12,12 @@
 // LIZLOTTERY_R50_H37_LOGIN_UNICO_NATIVO_SIN_SEGUNDO_LOGIN_UI
 // LIZLOTTERY_R50_H38_LOGIN_UNICO_CALENDARIO_RETROCESO_MONITOREO_ESTABLE_UI
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE_UI
-const ADMIN_BUILD_VERSION='1.0.228-h42-login-moderno-unico-sin-parpadeo';
+const ADMIN_BUILD_VERSION='1.0.231-hf11-scroll-repair-permission';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
 // LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H42-LOGIN-MODERNO-UNICO-SIN-PARPADEO';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-H43-SP-GEO1-HF11-ANDROID7-TICKET-SCROLL-SUBADMIN-DEVICE-REPAIR';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -502,7 +503,7 @@ function deviceEquiposStatusLabel(x,d){
 function reinstallDevicesCardHtml(d){
   const list=(d.devices||[]).filter(x=>x.deviceProofRebindRequired===true);
   if(!list.length)return '';
-  return `<div class="card" style="border-color:#f97316;background:#2b1609"><h2 style="color:#fdba74">♻ ${list.length} equipo(s) reinstalado(s) — mismo código conservado</h2><p class="small">El hardware ya existía y no se creó otro código. Para vincular la nueva instalación, pulse <b>Reparar acceso APK</b> en el mismo equipo.</p>${list.map(x=>{const ec=deviceEnrollmentCode(x);const codeEsc=String(x.code||'').replace(/'/g,"\\'");return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px;background:#1f1108;border-radius:8px;border:1px solid #9a3412"><div style="flex:1;min-width:210px"><b style="font-family:monospace;color:#38bdf8;font-size:19px">${ec||'—'}</b><br><span class="small">${x.model||x.name||'Equipo'} · ${x.code} · el código no cambió</span></div><button class="btn smallbtn ghost" onclick="repairApkAccess(${x.id},'${codeEsc}')">Reparar acceso APK</button><button class="btn smallbtn danger" onclick="deviceDelete(${x.id},'${codeEsc}')">Eliminar</button></div>`}).join('')}</div>`;
+  return `<div class="card" style="border-color:#f97316;background:#2b1609"><h2 style="color:#fdba74">♻ ${list.length} equipo(s) reinstalado(s) — mismo código conservado</h2><p class="small">El hardware ya existía y no se creó otro código. Para vincular la nueva instalación, pulse <b>Reparar acceso APK</b> en el mismo equipo.</p>${list.map(x=>{const ec=deviceEnrollmentCode(x);const codeEsc=String(x.code||'').replace(/'/g,"\\'");const repairBtn=canRepairRegisteredDevices()?`<button class="btn smallbtn ghost" onclick="repairApkAccess(${x.id},'${codeEsc}')">Reparar acceso APK</button>`:'';return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px;background:#1f1108;border-radius:8px;border:1px solid #9a3412"><div style="flex:1;min-width:210px"><b style="font-family:monospace;color:#38bdf8;font-size:19px">${ec||'—'}</b><br><span class="small">${x.model||x.name||'Equipo'} · ${x.code} · el código no cambió</span></div>${repairBtn}<button class="btn smallbtn danger" onclick="deviceDelete(${x.id},'${codeEsc}')">Eliminar</button></div>`}).join('')}</div>`;
 }
 function pendingLoginDevicesCardHtml(d){
   const list=equiposPendingLoginDevices(d);
@@ -588,7 +589,8 @@ function devicesRows(d){
     const rebind=x.deviceProofRebindRequired?'<br><span class="small" style="color:#fb923c"><b>Nueva instalación pendiente de reparar</b></span>':'';
     const sessionMeta=`${sessionState}<br><span class="small">Histórico: ${totalSessions}${x.lastSessionClientType?' · '+x.lastSessionClientType:''}</span>${compat}${rebind}`;
     const vendorCtl=`<select id="${sel}" class="inp" style="min-width:150px;max-width:210px"><option value="">Vendedor…</option>${vendors.map(u=>`<option value="${u.id}" ${Number(u.id)===Number(x.userId)?'selected':''}>${u.username}</option>`).join('')}</select><button class="btn smallbtn" onclick="assignDeviceVendor(${x.id},this)">${x.userId?'Reasignar':'Asignar'}</button>`;
-    return `<tr><td><b>${x.code}</b><br><span class="small">${br}</span>${idBadge}<br><span class="small">${actState}</span></td><td>${x.name||''}<br><span class="small">${x.type||''}</span></td><td>${x.model||'—'}<br><span class="small">Android ${x.androidVersion||'—'}</span></td><td><span class="small">${deviceHw(x)}</span></td><td>${x.ip||'—'}</td><td>${x.apkVersion||'—'}</td><td>${fmtDt(x.lastSeenAt)}</td><td>${online}</td><td>${x.authorized===true?'Sí':'No'}</td><td>${x.blocked?'Sí':'No'}</td><td>${x.linked!==false?'Sí':'No'}</td><td>${sessionMeta}</td><td><div class="small" style="margin-bottom:6px">Vendedor: <b>${vendor?.username||'—'}</b></div>${vendorCtl}<div style="margin-top:6px"><button class="btn smallbtn" onclick="deviceSet(${x.id},{authorized:true,blocked:false,linked:true},this)">Autorizar</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{authorized:false},this)">Quitar auth</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{blocked:true},this)">Bloquear</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{blocked:false},this)">Desbloq.</button><button class="btn smallbtn" onclick="deviceUnlink(${x.id})">Desvincular</button><button class="btn smallbtn" onclick="deviceReplace(${x.id})">Cambiar</button><button class="btn smallbtn" onclick="revokeDeviceSessions(${x.id},'${codeEsc}')">Cerrar sesiones</button><button class="btn smallbtn ghost" onclick="repairApkAccess(${x.id},'${codeEsc}')">Reparar acceso APK</button><button class="btn smallbtn danger" onclick="deviceDelete(${x.id},'${codeEsc}')">Eliminar</button></div></td></tr>`;
+    const repairBtn=canRepairRegisteredDevices()?`<button class="btn smallbtn ghost" onclick="repairApkAccess(${x.id},'${codeEsc}')">Reparar acceso APK</button>`:'';
+    return `<tr><td><b>${x.code}</b><br><span class="small">${br}</span>${idBadge}<br><span class="small">${actState}</span></td><td>${x.name||''}<br><span class="small">${x.type||''}</span></td><td>${x.model||'—'}<br><span class="small">Android ${x.androidVersion||'—'}</span></td><td><span class="small">${deviceHw(x)}</span></td><td>${x.ip||'—'}</td><td>${x.apkVersion||'—'}</td><td>${fmtDt(x.lastSeenAt)}</td><td>${online}</td><td>${x.authorized===true?'Sí':'No'}</td><td>${x.blocked?'Sí':'No'}</td><td>${x.linked!==false?'Sí':'No'}</td><td>${sessionMeta}</td><td><div class="small" style="margin-bottom:6px">Vendedor: <b>${vendor?.username||'—'}</b></div>${vendorCtl}<div style="margin-top:6px"><button class="btn smallbtn" onclick="deviceSet(${x.id},{authorized:true,blocked:false,linked:true},this)">Autorizar</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{authorized:false},this)">Quitar auth</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{blocked:true},this)">Bloquear</button><button class="btn smallbtn" onclick="deviceSet(${x.id},{blocked:false},this)">Desbloq.</button><button class="btn smallbtn" onclick="deviceUnlink(${x.id})">Desvincular</button><button class="btn smallbtn" onclick="deviceReplace(${x.id})">Cambiar</button><button class="btn smallbtn" onclick="revokeDeviceSessions(${x.id},'${codeEsc}')">Cerrar sesiones</button>${repairBtn}<button class="btn smallbtn danger" onclick="deviceDelete(${x.id},'${codeEsc}')">Eliminar</button></div></td></tr>`;
   }).join('')||'<tr><td colspan="13">Sin dispositivos en este filtro</td></tr>'
 }
 function auditRows(a){return (a||[]).slice(0,100).map(x=>`<tr><td>${fmtDt(x.createdAt)}</td><td>${x.username||x.user||''}</td><td>${x.deviceCode||'—'}</td><td>${x.action}</td><td>${x.detail||''}</td></tr>`).join('')||'<tr><td colspan="5">Sin registros</td></tr>'}
@@ -1183,6 +1185,7 @@ function isSuperAdmin(){const r=state.role||{};return (r.permissions||[]).includ
 function isSubAdmin(){if(isSuperAdmin())return false;return Number(state.user?.roleId)===3||String(state.role?.code||'').toLowerCase()==='subadmin'}
 function effectiveAdminPerms(){if(isSuperAdmin())return['*']; if(isSubAdmin())return Array.isArray(state.user?.adminGrants)?state.user.adminGrants:[]; return state.role?.permissions||[]}
 function effectiveAdminServiceKeys(){if(isSuperAdmin())return['*'];if(!isSubAdmin())return[];const list=Array.isArray(state.user?.adminServiceKeys)?state.user.adminServiceKeys:[];if(list.length)return list;const perms=new Set(effectiveAdminPerms());return (state.adminServiceDefs||[]).filter(d=>!d.masterOnly&&perms.has(d.perm)).map(d=>d.key)}
+function canRepairRegisteredDevices(){return isSuperAdmin()||(isSubAdmin()&&effectiveAdminServiceKeys().includes('devices_repair'))}
 function hasAdminPerm(perm){const p=effectiveAdminPerms(); if(p.includes('*'))return true; return p.includes(perm)}
 function hasAdminTab(tab){if(isSuperAdmin())return true;if(isSubAdmin()){const def=(state.adminServiceDefs||[]).find(d=>d.tab===tab);return !!def&&effectiveAdminServiceKeys().includes(def.key)}const p=adminTabPermMap[tab]; if(!p)return false; return hasAdminPerm(p)}
 const adminTabPermMap={dashboard:'dashboard:read',subadmins:'*',seguridad:'*',equipos:'users:read',control:'devices:read',usuarios:'users:read',lotuser:'users:update',superpale:'settings:update',roles:'roles:read',bancas:'branches:read',dispositivos:'devices:read',loterias:'lotteries:read',horarios:'schedules:read',ventas:'sales:create',ventasgeneral:'reports:read',tickets:'tickets:read',validar:'tickets:read',clientes:'users:read',resultados:'results:read',fuentes:'resultSources:read',premios:'tickets:pay',monitoreo:'reports:read',caja:'payments:read',cierre:'reports:read',reportes:'reports:read',auditoria:'audit:read',impresion:'printers:read',ticketdiseno:'settings:update',compatibilidad:'devices:read',syncapk:'sync:admin',limites:'settings:update',diseno:'settings:update',ajustes:'settings:update'};
@@ -1196,7 +1199,7 @@ function adminGrantsFormHtml(prefix,selectedKeys){
   let keys=Array.isArray(selectedKeys)?selectedKeys:[];
   if(!keys.length&&Array.isArray(currentUser?.adminServiceKeys))keys=currentUser.adminServiceKeys;
   if(!keys.length){const legacy=new Set(currentUser?.adminGrants||[]);keys=defs.filter(d=>!d.masterOnly&&legacy.has(d.perm)).map(d=>d.key)}
-  if(!keys.length&&prefix==='newUser')keys=defs.filter(d=>!d.masterOnly).map(d=>d.key);
+  if(!keys.length&&prefix==='newUser')keys=defs.filter(d=>!d.masterOnly&&d.defaultEnabled!==false).map(d=>d.key);
   const sel=new Set(keys.map(String));
   const groups={};
   defs.filter(d=>!d.masterOnly&&d.key).forEach(d=>{(groups[d.group]||(groups[d.group]=[])).push(d)});
@@ -3415,14 +3418,15 @@ vf159BackgroundSync=async function(){
 };
 // LIZLOTTERY_R49_H1_REPAIR_REBIND_UI
 async function repairApkAccess(id,code){
-  if(!isSuperAdmin())return alert('Solo el Administrador Master puede reparar la identidad de una APK');
-  const masterPassword=prompt('SEGURIDAD MASTER\n\nEscriba su contraseña actual para reiniciar la identidad de '+code+':');
-  if(masterPassword===null)return;
+  if(!canRepairRegisteredDevices())return alert('El Administrador Master no le ha permitido reparar dispositivos.');
+  const master=isSuperAdmin();
+  const accountPassword=prompt((master?'SEGURIDAD MASTER':'SEGURIDAD DEL SUBADMINISTRADOR')+'\n\nEscriba su contraseña actual para reiniciar la identidad de '+code+':');
+  if(accountPassword===null)return;
   const reason=prompt('Motivo obligatorio de la reparación:','Reinstalación o cambio autorizado del equipo');
   if(reason===null)return;
   if(String(reason).trim().length<8)return alert('Escriba un motivo de al menos 8 caracteres');
   if(!confirm('¿Reiniciar la identidad criptográfica de '+code+'?\n\nSe cerrarán sus sesiones y la APK deberá volver a vincular la instalación.'))return;
-  const r=await api('/api/devices/'+id+'/repair-apk-access',{method:'POST',body:JSON.stringify({masterPassword,reason:String(reason).trim()})});
+  const r=await api('/api/devices/'+id+'/repair-apk-access',{method:'POST',body:JSON.stringify({accountPassword,reason:String(reason).trim()})});
   if(!r.ok)return alert(r.message||'No se pudo reparar el acceso de la APK');
   alert('Reparación preparada. Abra la APK dentro de 15 minutos. Se conservarán el mismo código de equipo y el mismo código de activación.');
   await refreshLiveDevices();

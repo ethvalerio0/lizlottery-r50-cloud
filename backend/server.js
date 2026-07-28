@@ -30,6 +30,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF6_IMPRIMIR_MODAL_MANUAL_SESSION_STABLE
 // LIZLOTTERY_H43_SP_GEO1_HF7_POS_SILENT_OFFLINE_STABLE
 // LIZLOTTERY_H43_SP_GEO1_HF9_EDITABLE_PREVIEW_SINGLE_SCROLL_TOUCH
+// LIZLOTTERY_H43_SP_GEO1_HF11_SCROLL_ANDROID7_SUBADMIN_DEVICE_REPAIR_PERMISSION
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -45,8 +46,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.230';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF10-EDIT-SCROLL-INVISIBLE-OFFLINE-HARD-LOCK';
+const BUILD_VERSION = '1.0.231';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF11-ANDROID7-TICKET-SCROLL-SUBADMIN-DEVICE-REPAIR';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -942,7 +943,7 @@ function ensureDb() {
       settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:30, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
       permissions: [
         'dashboard:read','users:read','users:create','users:update','roles:read',
-        'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update',
+        'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update','devices:repair',
         'lotteries:read','lotteries:create','lotteries:update','schedules:read','schedules:update',
         'sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate','results:read','results:create','tickets:pay','payments:read','reports:read','settings:update','audit:read','resultSources:read','resultSources:update','sync:admin','apk:remote-block'
       ],
@@ -985,7 +986,7 @@ function ensureDb() {
     if (/ValerioFix/i.test(String(db.settings.ticketFooter||''))) db.settings.ticketFooter = 'GRACIAS POR PREFERIRNOS';
  db.settings.showCompactMode = false; db.settings.presetName ??= 'Sunmi'; db.settings.apkLayoutMode = 'clasico'; db.settings.salesPermissions ||= {multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}; db.settings.salesPermissions.multiLottery ??= true; db.settings.salesPermissions.multiTypes ??= true; db.settings.salesPermissions.applyLimits ??= true; db.settings.salesPermissions.showDirecto ??= true; db.settings.salesPermissions.showPale ??= true; db.settings.salesPermissions.showSuperpale ??= true; db.settings.salesPermissions.showTripleta ??= true; db.settings.modulePermissions ||= {ventas:true,monitoreo:true,reportes:true,resultados:true,premios:true,caja:true,configuracion:true}; ['ventas','monitoreo','reportes','resultados','premios','caja','configuracion'].forEach(k=>{ if(db.settings.modulePermissions[k]===undefined) db.settings.modulePermissions[k]=true }); db.specialLimits ||= [];
     db.permissions ||= [];
-    const perms=['devices:read','devices:create','devices:update','schedules:read','schedules:update','printers:read','printers:update','sync:admin','apk:remote-block'];
+    const perms=['devices:read','devices:create','devices:update','devices:repair','schedules:read','schedules:update','printers:read','printers:update','sync:admin','apk:remote-block'];
     perms.forEach(p=>{ if(!db.permissions.includes(p)) db.permissions.push(p) });
     db.roles ||= [{ id: 1, name:'Administrador', code:'admin', permissions:['*'], active:true }, { id:2, name:'Vendedor', code:'vendedor', permissions:['sales:create','tickets:read','tickets:duplicate'], active:true }];
     const vendorPosPerms=['tickets:update','tickets:cancel','tickets:pay','reports:read','results:read','printers:read','lotteries:read','branches:read','schedules:read'];
@@ -5249,8 +5250,8 @@ window.LizLotteryPrintHF6={
 const POS_EDITABLE_PREVIEW_RUNTIME_HF9 = String.raw`<style id="vf231-editable-ticket-scroll-hf9-css">
 body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!important}
 #ticketPreviewPanel{
- display:none!important;position:fixed!important;inset:0!important;z-index:340!important;
- padding:max(6px,env(safe-area-inset-top,0px)) 7px max(6px,env(safe-area-inset-bottom,0px))!important;
+ display:none!important;position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;z-index:340!important;
+ padding:6px 7px!important;
  background:rgba(2,6,23,.74)!important;backdrop-filter:blur(5px)!important;
  align-items:flex-start!important;justify-content:center!important;
  overflow-y:auto!important;overflow-x:hidden!important;
@@ -5260,9 +5261,9 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
 #ticketPreviewPanel.show:not(.vfHf8Open){display:none!important}
 #ticketPreviewPanel.vfHf8Open{display:flex!important}
 #ticketPreviewPanel .vfHf8Card{
- width:min(96vw,400px)!important;max-width:400px!important;
- height:min(94dvh,690px)!important;max-height:calc(100dvh - 12px)!important;
- display:grid!important;grid-template-rows:auto minmax(0,1fr) auto!important;
+ width:96%!important;max-width:400px!important;
+ height:94vh!important;max-height:calc(100vh - 12px)!important;
+ display:flex!important;flex-direction:column!important;
  overflow:hidden!important;padding:0!important;margin:auto!important;
  border:1px solid rgba(148,163,184,.3)!important;border-radius:20px!important;
  background:#f8fafc!important;color:#0f172a!important;
@@ -5287,17 +5288,17 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
  touch-action:manipulation!important
 }
 #ticketPreviewPanel .vfHf8Body{
- display:block!important;min-height:0!important;padding:9px!important;
+ display:block!important;flex:1 1 auto!important;min-height:0!important;padding:9px!important;
  overflow-y:auto!important;overflow-x:hidden!important;
  -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
  touch-action:pan-y!important;scroll-behavior:smooth!important;scrollbar-width:thin!important
 }
 #ticketPreviewPanel .vfHf8Stats{
- display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;
+ display:flex!important;gap:7px!important;
  position:sticky!important;top:-9px!important;z-index:3!important;
  padding:9px 0 7px!important;background:#f8fafc!important
 }
-#ticketPreviewPanel .vfHf8Stat{padding:8px 10px!important;border:1px solid #e2e8f0!important;border-radius:13px!important;background:#fff!important}
+#ticketPreviewPanel .vfHf8Stat{flex:1 1 0!important;min-width:0!important;padding:8px 10px!important;border:1px solid #e2e8f0!important;border-radius:13px!important;background:#fff!important}
 #ticketPreviewPanel .vfHf8Stat small{display:block!important;font-size:10px!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#64748b!important}
 #ticketPreviewPanel .vfHf8Stat strong{display:block!important;margin-top:2px!important;font-size:16px!important;color:#0f172a!important}
 #ticketPreviewPanel .vfHf8List{
@@ -5307,7 +5308,7 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
 }
 #ticketPreviewPanel .vfHf8Empty{padding:18px 12px!important;text-align:center!important;border:1px dashed #cbd5e1!important;border-radius:14px!important;background:#fff!important;color:#64748b!important}
 #ticketPreviewPanel .vfHf8Row{
- display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;
+ display:flex!important;flex-direction:column!important;gap:8px!important;
  align-items:stretch!important;padding:10px!important;border:1px solid #e2e8f0!important;
  border-radius:15px!important;background:#fff!important;box-shadow:0 2px 9px rgba(15,23,42,.05)!important;
  touch-action:pan-y!important
@@ -5318,7 +5319,7 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
 #ticketPreviewPanel .vfHf8Type{padding:3px 7px!important;border-radius:999px!important;background:#e0f2fe!important;color:#075985!important;font-size:9px!important;font-weight:900!important;text-transform:uppercase!important;white-space:nowrap!important}
 #ticketPreviewPanel .vfHf8Meta{margin-top:3px!important;font-size:11px!important;color:#64748b!important;white-space:normal!important;overflow-wrap:anywhere!important}
 #ticketPreviewPanel .vfHf8Amount{margin-top:4px!important;font-size:14px!important;font-weight:900!important;color:#0f766e!important}
-#ticketPreviewPanel .vfHf8RowActions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;width:100%!important}
+#ticketPreviewPanel .vfHf8RowActions{display:flex!important;gap:7px!important;width:100%!important}#ticketPreviewPanel .vfHf8RowActions .vfHf8Mini{flex:1 1 0!important}
 #ticketPreviewPanel .vfHf8Mini{
  width:100%!important;height:39px!important;min-height:39px!important;display:flex!important;align-items:center!important;
  justify-content:center!important;gap:5px!important;border:0!important;border-radius:11px!important;
@@ -5330,19 +5331,19 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
 #ticketPreviewPanel .vfHf8ReceiptHead{display:flex!important;justify-content:space-between!important;align-items:center!important;padding:8px 9px!important;border-bottom:1px solid #e2e8f0!important;background:#f1f5f9!important;font-size:10px!important;font-weight:900!important;color:#475569!important;text-transform:uppercase!important}
 #ticketPreviewPanel .vfHf8Receipt{margin:0!important;min-height:72px!important;max-height:none!important;overflow:visible!important;padding:9px 10px!important;background:#fff!important;color:#000!important;font:10px/1.3 monospace!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}
 #ticketPreviewPanel .vfHf8Actions{
- display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;
- padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px))!important;
+ display:flex!important;flex-wrap:wrap!important;gap:7px!important;
+ padding:9px 10px 10px!important;
  border-top:1px solid #e2e8f0!important;background:#f8fafc!important;
  position:relative!important;z-index:5!important;flex-shrink:0!important
 }
-#ticketPreviewPanel .vfHf8Actions button{min-height:41px!important;padding:8px 7px!important;border:0!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important;touch-action:manipulation!important}
+#ticketPreviewPanel .vfHf8Actions button{flex:1 1 calc(50% - 4px)!important;min-height:41px!important;padding:8px 7px!important;border:0!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important;touch-action:manipulation!important}
 #ticketPreviewPanel .vfHf8Back{background:#e2e8f0!important;color:#334155!important}
 #ticketPreviewPanel .vfHf8Lottery{background:#dbeafe!important;color:#1d4ed8!important}
-#ticketPreviewPanel .vfHf8Print{grid-column:1/-1!important;background:#0ea5e9!important;color:#06243a!important}
-#ticketPreviewPanel .vfHf8CancelCopy{grid-column:1/-1!important;background:#ffe4e6!important;color:#be123c!important}
+#ticketPreviewPanel .vfHf8Print{flex-basis:100%!important;background:#0ea5e9!important;color:#06243a!important}
+#ticketPreviewPanel .vfHf8CancelCopy{flex-basis:100%!important;background:#ffe4e6!important;color:#be123c!important}
 @media(max-height:640px){
  #ticketPreviewPanel{padding:4px!important}
- #ticketPreviewPanel .vfHf8Card{height:calc(100dvh - 8px)!important;max-height:calc(100dvh - 8px)!important;border-radius:15px!important}
+ #ticketPreviewPanel .vfHf8Card{height:calc(100vh - 8px)!important;max-height:calc(100vh - 8px)!important;border-radius:15px!important}
  #ticketPreviewPanel .vfHf8Head{padding:9px 11px!important}
  #ticketPreviewPanel .vfHf8Body{padding:7px!important}
  #ticketPreviewPanel .vfHf8Stats{top:-7px!important;padding:7px 0 6px!important}
@@ -5357,6 +5358,8 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
   window.__vfHf8EditableOpen=false;
 
   function byId(id){return document.getElementById(id);}
+  function viewportHeight(){var v=window.visualViewport;var h=Number(v&&v.height||window.innerHeight||document.documentElement.clientHeight||640);return Math.max(360,Math.round(h));}
+  function fitPanel(){var p=byId('ticketPreviewPanel'),card=p&&p.querySelector('.vfHf8Card');if(!card)return;var h=Math.max(340,viewportHeight()-12);card.style.setProperty('height',h+'px','important');card.style.setProperty('max-height',h+'px','important');}
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
   function money(v){var n=Number(v||0);return (Number.isFinite(n)?n:0).toFixed(2);}
   function list(){try{if(typeof editPlaysList==='function')return editPlaysList()||[];}catch(e){}try{return Array.isArray(window.plays)?window.plays:[];}catch(e){return [];}}
@@ -5377,6 +5380,7 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
         +'<footer id="vfHf8Actions" class="vfHf8Actions"></footer></section>';
       p.onclick=function(event){if(event.target===p)window.closeCurrentTicketPreview();};
     }
+    fitPanel();
     return p;
   }
   function render(){
@@ -5408,7 +5412,7 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
   window.openCurrentTicketPreview=function(manual){
     if(manual!==true){hide();return false;}
     var p=ensure();if(!p)return false;
-    render();var sb=byId('vfHf9ScrollBody');if(sb)sb.scrollTop=0;p.classList.remove('show');p.classList.add('vfHf8Open');window.__vfHf8EditableOpen=true;document.body.classList.add('vfHf8EditableOpen');return true;
+    fitPanel();render();var sb=byId('vfHf9ScrollBody');if(sb)sb.scrollTop=0;p.classList.remove('show');p.classList.add('vfHf8Open');window.__vfHf8EditableOpen=true;document.body.classList.add('vfHf8EditableOpen');return true;
   };
   window.vfHf8EditPlay=function(index){var i=Number(index);hide();try{if(typeof openEditPlayModal==='function')openEditPlayModal(i);}catch(e){}};
   window.vfHf8DeletePlay=function(index){try{if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));else{var items=list();items.splice(Number(index),1);if(typeof draw==='function')draw();}}catch(e){}render();};
@@ -5420,6 +5424,9 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
     var eye=document.querySelector('.eyeBtn');
     if(eye){eye.setAttribute('title','Editar ticket');eye.setAttribute('aria-label','Editar ticket');eye.onclick=function(event){try{if(event)event.preventDefault();}catch(e){}return window.openCurrentTicketPreview(true);};}
   }
+  function refit(){if(window.__vfHf8EditableOpen)fitPanel();}
+  window.addEventListener('resize',refit);
+  if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',refit);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>`;
@@ -5428,18 +5435,18 @@ body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!import
 const POS_EDIT_PLAY_SCROLL_RUNTIME_HF10 = String.raw`<style id="vf232-edit-play-scroll-hf10-css">
 body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important}
 #editPlayModal{
- display:none!important;position:fixed!important;inset:0!important;z-index:370!important;
- padding:max(5px,env(safe-area-inset-top,0px)) 7px max(7px,env(safe-area-inset-bottom,0px))!important;
+ display:none!important;position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;z-index:370!important;
+ padding:5px 7px 7px!important;
  background:rgba(2,6,23,.76)!important;box-sizing:border-box!important;
- align-items:center!important;justify-content:center!important;
- overflow:hidden!important;touch-action:none!important
+ align-items:flex-start!important;justify-content:center!important;
+ overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y!important
 }
 #editPlayModal.show{display:flex!important}
 #editPlayModal .editPlayModal{
- width:min(96vw,390px)!important;max-width:390px!important;
- height:min(94dvh,650px)!important;max-height:calc(100dvh - 12px)!important;
+ width:96%!important;max-width:390px!important;
+ height:94vh!important;max-height:calc(100vh - 12px)!important;
  margin:auto!important;padding:0!important;overflow:hidden!important;
- display:grid!important;grid-template-rows:auto minmax(0,1fr) auto!important;
+ display:flex!important;flex-direction:column!important;
  gap:0!important;border-radius:19px!important;border:1px solid rgba(148,163,184,.32)!important;
  background:#0b1628!important;box-shadow:0 22px 72px rgba(0,0,0,.58)!important;
  touch-action:pan-y!important
@@ -5456,7 +5463,7 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
  font-size:21px!important;font-weight:900!important;touch-action:manipulation!important
 }
 #editPlayModal .vfHf10EditBody{
- min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;
+ flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;
  -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
  touch-action:pan-y!important;padding:10px 13px 18px!important;scrollbar-width:thin!important
 }
@@ -5468,17 +5475,17 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
  box-sizing:border-box!important;font-size:16px!important;touch-action:manipulation!important
 }
 #editPlayModal .vfHf10EditFoot{
- display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;
- padding:9px 12px calc(10px + env(safe-area-inset-bottom,0px))!important;
+ display:flex!important;gap:8px!important;
+ padding:9px 12px 10px!important;
  border-top:1px solid #29405d!important;background:#0b1628!important;flex-shrink:0!important
 }
 #editPlayModal .vfHf10EditFoot .btn{
- min-height:43px!important;margin:0!important;padding:9px 8px!important;font-size:13px!important;
+ flex:1 1 0!important;min-width:0!important;min-height:43px!important;margin:0!important;padding:9px 8px!important;font-size:13px!important;
  border-radius:12px!important;touch-action:manipulation!important
 }
 @media(max-height:600px){
  #editPlayModal{padding:4px!important}
- #editPlayModal .editPlayModal{height:calc(100dvh - 8px)!important;max-height:calc(100dvh - 8px)!important;border-radius:14px!important}
+ #editPlayModal .editPlayModal{height:calc(100vh - 8px)!important;max-height:calc(100vh - 8px)!important;border-radius:14px!important}
  #editPlayModal .vfHf10EditHead{padding:8px 11px!important}
  #editPlayModal .vfHf10EditBody{padding:7px 11px 14px!important}
  #editPlayModal .vfHf10EditFoot{padding:7px 10px!important}
@@ -5490,6 +5497,9 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
   if(window.__vf232EditPlayScrollHf10)return;
   window.__vf232EditPlayScrollHf10=true;
 
+  function viewportHeight(){var v=window.visualViewport;var h=Number(v&&v.height||window.innerHeight||document.documentElement.clientHeight||640);return Math.max(340,Math.round(h));}
+  function fitEditor(){var shade=document.getElementById('editPlayModal'),card=shade&&shade.querySelector('.editPlayModal');if(!card)return;var h=Math.max(320,viewportHeight()-12);card.style.setProperty('height',h+'px','important');card.style.setProperty('max-height',h+'px','important');}
+  function directChildByClass(parent,className){if(!parent)return null;var children=parent.children||[];for(var i=0;i<children.length;i++){if(children[i].classList&&children[i].classList.contains(className))return children[i];}return null;}
   function restructure(){
     var shade=document.getElementById('editPlayModal');
     var card=shade&&shade.querySelector('.editPlayModal');
@@ -5497,7 +5507,7 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
     if(card.querySelector('.vfHf10EditBody'))return true;
 
     var title=card.querySelector('h3');
-    var row=card.querySelector(':scope > .row');
+    var row=directChildByClass(card,'row');
     if(!title||!row)return false;
 
     var head=document.createElement('div');
@@ -5528,6 +5538,7 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
     }
 
     row.classList.add('vfHf10EditFoot');
+    fitEditor();
 
     body.addEventListener('touchstart',function(event){event.stopPropagation();},{passive:true});
     body.addEventListener('touchmove',function(event){event.stopPropagation();},{passive:true});
@@ -5547,7 +5558,8 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
     if(typeof original==='function'&&!original.__vf232Wrapped){
       var wrapped=function(){
         var value=original.apply(this,arguments);
-        requestAnimationFrame(resetScroll);
+        fitEditor();
+        requestAnimationFrame(function(){fitEditor();resetScroll();});
         setTimeout(resetScroll,80);
         return value;
       };
@@ -5561,6 +5573,9 @@ body.edit-play-open{overflow:hidden!important;overscroll-behavior:none!important
   }else{
     install();
   }
+  function refit(){var shade=document.getElementById('editPlayModal');if(shade&&shade.classList.contains('show'))fitEditor();}
+  window.addEventListener('resize',refit);
+  if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',refit);
   setTimeout(install,400);
 })();
 </script>`;
@@ -7008,6 +7023,7 @@ const ADMIN_SERVICE_DEFS=[
   {key:'users_create',perm:'users:create',label:'Crear usuarios',group:'Permisos extra',tab:null},
   {key:'users_edit',perm:'users:update',label:'Editar/bloquear usuarios',group:'Permisos extra',tab:null},
   {key:'devices_manage',perm:'devices:create',label:'Registrar dispositivos',group:'Permisos extra',tab:null},
+  {key:'devices_repair',perm:'devices:repair',label:'Reparar sus dispositivos registrados',group:'Permisos extra',tab:null,defaultEnabled:false},
   {key:'branches_create',perm:'branches:create',label:'Crear bancas',group:'Permisos extra',tab:null},
   {key:'remote_block',perm:'apk:remote-block',label:'Bloqueo remoto APK',group:'Permisos extra',tab:null},
 ];
@@ -7105,6 +7121,7 @@ function permissionsForSubAdminServiceKeys(keys){
     users_create:['users:create'],
     users_edit:['users:update'],
     devices_manage:['devices:create','devices:update'],
+    devices_repair:['devices:repair'],
     branches_create:['branches:create','branches:update'],
     remote_block:['apk:remote-block']
   };
@@ -7248,7 +7265,7 @@ function assertCanManageUser(auth,db,targetUser,res){
 const SUBADMIN_PERMISSIONS=[
   'dashboard:read','users:read','users:create','users:update','roles:read',
   'branches:read','branches:create','branches:update',
-  'devices:read','devices:create','devices:update',
+  'devices:read','devices:create','devices:update','devices:repair',
   'lotteries:read','lotteries:create','lotteries:update',
   'schedules:read','schedules:update',
   'sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate',
@@ -9434,7 +9451,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'EDIT_AND_PREVIEW_SINGLE_SCROLL_TOUCH_HF10',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'INVISIBLE_INTERNAL_HARD_LOCK_ON_ACTION_HF10',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF10'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'EDIT_AND_PREVIEW_ANDROID7_SCROLL_HF11',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'INVISIBLE_INTERNAL_HARD_LOCK_ON_ACTION_HF10',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF11'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -10271,13 +10288,21 @@ const coreRequestHandler=async(req,res)=>{
   }
   const deviceRepairApkRoute=url.pathname.match(/^\/api\/devices\/(\d+)\/repair-apk-access$/);
   if(deviceRepairApkRoute && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
-    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede reparar la identidad de una APK'});
+    const auth=requirePerm(req,res,db,'devices:read'); if(!auth) return;
+    const master=isSuperAdmin(auth);
+    if(!master){
+      if(!isSubAdmin(auth)||!subAdminHasService(auth,'devices_repair')||!hasPerm(auth,'devices:repair')) return send(res,403,{ok:false,code:'DEVICE_REPAIR_NOT_ALLOWED',message:'El Administrador Master no le ha permitido reparar dispositivos.'});
+    }
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(deviceRepairApkRoute[1]));
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
     if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!master){
+      const owner=subAdminOwnerById(db,item.managedByUserId)||subAdminOwnerForDevice(db,item);
+      if(!owner||Number(owner.id)!==Number(auth.user.id)) return send(res,403,{ok:false,code:'DEVICE_OUT_OF_SUBADMIN_SCOPE',message:'Solo puede reparar dispositivos registrados dentro de su propio espacio.'});
+    }
     const body=await readBody(req);
-    if(!verifyPassword(String(body.masterPassword||''),auth.user.password)) return send(res,401,{ok:false,code:'BAD_MASTER_PASSWORD',message:'Contraseña Master incorrecta'});
+    const suppliedPassword=String(body.accountPassword||body.masterPassword||'');
+    if(!verifyPassword(suppliedPassword,auth.user.password)) return send(res,401,{ok:false,code:master?'BAD_MASTER_PASSWORD':'BAD_SUBADMIN_PASSWORD',message:master?'Contraseña Master incorrecta':'Contraseña del subadministrador incorrecta'});
     const reason=String(body.reason||'').trim();
     if(reason.length<8) return send(res,400,{ok:false,code:'REPAIR_REASON_REQUIRED',message:'Escriba un motivo de al menos 8 caracteres'});
     const removed=revokeSessions(db,{deviceCode:item.code});
@@ -10297,8 +10322,8 @@ const coreRequestHandler=async(req,res)=>{
     item.deviceProofVersion='';
     item.installationId='';
     item.deviceProofRebindRequired=true;
-    item.deviceProofCompatibilityMode='MASTER_REPAIR_PENDING_REBIND';
-    item.deviceProofCompatibilityReason='MASTER_REPAIR';
+    item.deviceProofCompatibilityMode=master?'MASTER_REPAIR_PENDING_REBIND':'SUBADMIN_REPAIR_PENDING_REBIND';
+    item.deviceProofCompatibilityReason=master?'MASTER_REPAIR':'SUBADMIN_AUTHORIZED_REPAIR';
     item.deviceProofCompatibilityPurpose='ENROLL';
     item.deviceProofCompatibilityAt=now();
     item.deviceProofCompatibilityAuditDay=now().slice(0,10);
@@ -10306,10 +10331,11 @@ const coreRequestHandler=async(req,res)=>{
     item.linked=true;
     item.authorized=true;
     item.activatedAt=null;
-    auditAuth(db,'DEVICE_APK_ACCESS_REPAIR',`${item.code} · sesiones ${removed} · ${reason}`,auth,{deviceCode:item.code,deviceId:item.id,branchId:item.branchId,userId:item.userId||null,meta:{reason}});
+    const auditAction=master?'DEVICE_APK_ACCESS_REPAIR':'SUBADMIN_DEVICE_APK_ACCESS_REPAIR';
+    auditAuth(db,auditAction,`${item.code} · sesiones ${removed} · ${reason}`,auth,{deviceCode:item.code,deviceId:item.id,branchId:item.branchId,userId:item.userId||null,meta:{reason,repairRequestedByRole:master?'master':'subadmin'}});
     writeDb(db);
-    wsEmitForceLogout({deviceCode:item.code,code:'DEVICE_IDENTITY_RESET',message:'La identidad de esta instalación fue reiniciada por el Master. Abra nuevamente la APK.'});
-    wsNotifyAdmins('device:update',{id:item.id,code:item.code,enrollmentCode:ensureDeviceEnrollmentCode(item),repairApkAccess:true,rebindExpiresAt:item.deviceRepairClaimExpiresAt,serverTime:now()});
+    wsEmitForceLogout({deviceCode:item.code,code:'DEVICE_IDENTITY_RESET',message:'La identidad de esta instalación fue reiniciada por el administrador. Abra nuevamente la APK.'});
+    wsNotifyAdmins('device:update',{id:item.id,code:item.code,enrollmentCode:ensureDeviceEnrollmentCode(item),repairApkAccess:true,rebindExpiresAt:item.deviceRepairClaimExpiresAt,repairedBy:auth.user.username,repairedByRole:master?'master':'subadmin',serverTime:now()});
     wsEmitSyncRefresh(item.branchId,db,{source:'repair-apk-access',deviceCode:item.code});
     return send(res,200,{ok:true,message:'Reparación preparada. Abra la APK dentro de 15 minutos. Se conservarán exactamente el mismo código de equipo y el mismo código de activación.',removedSessions:removed,rebindExpiresAt:item.deviceRepairClaimExpiresAt,code:item.code,enrollmentCode:ensureDeviceEnrollmentCode(item),data:item});
   }
