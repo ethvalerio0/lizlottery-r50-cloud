@@ -32,6 +32,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF9_EDITABLE_PREVIEW_SINGLE_SCROLL_TOUCH
 // LIZLOTTERY_H43_SP_GEO1_HF11_SCROLL_ANDROID7_SUBADMIN_DEVICE_REPAIR_PERMISSION
 // LIZLOTTERY_H43_SP_GEO1_HF12_NATIVE_APK_SCROLL_PERSISTENT_LONG_TICKET_PREVIEW
+// LIZLOTTERY_H43_SP_GEO1_HF14_LOGIN_FORWARD_RELIABLE_NO_PREMATURE_HIDE
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -47,8 +48,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.232';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF12-NATIVE-SCROLL-LONG-TICKET-PREVIEW-APP-REBRAND';
+const BUILD_VERSION = '1.0.233';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF14-LOGIN-RELIABLE-NATIVE-TOUCH-NORMAL-TICKET-SCROLL';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2841,12 +2842,13 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   'use strict';
   if(window.__vf228ModernLoginOnlyRuntime)return;
   window.__vf228ModernLoginOnlyRuntime=true;
+  window.__vf235ReliableLoginRuntime='HF14';
 
   var KEY_REMEMBER='vf228_login_remember';
   var KEY_USER='vf228_login_username';
   var KEY_PASS='vf228_login_password';
   var layer=null,userInput=null,passwordInput=null,rememberInput=null,submitButton=null,messageBox=null;
-  var currentOriginal=null,busy=false,refreshTimer=0;
+  var currentOriginal=null,busy=false,refreshTimer=0,submitStartedAt=0,submitProbeTimer=0;
 
   function text(value){return String(value==null?'':value).replace(/^\s+|\s+$/g,'');}
   function hasClass(node,name){return !!(node&&(' '+String(node.className||'')+' ').indexOf(' '+name+' ')>=0);}
@@ -2919,12 +2921,14 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
   }
   function originalAttached(original){return !!(original&&connected(original.password)&&connected(original.user));}
   function originalHiddenByApplication(original){
-    if(!original||!original.hideTarget)return true;
-    var node=original.hideTarget,first=true,style,inline;
+    if(!original||!original.hideTarget)return false;
+    var node=original.hideTarget,first=true,style,inline,ownHidden;
     while(node&&node!==document.documentElement){
-      if(node.hidden===true||String(node.getAttribute&&node.getAttribute('aria-hidden')||'').toLowerCase()==='true')return true;
+      ownHidden=first&&hasClass(node,'vf205-original-login-hidden')
+        &&String(node.getAttribute&&node.getAttribute('data-vf228-original-login-hidden')||'')==='1';
+      if(!ownHidden&&(node.hidden===true||String(node.getAttribute&&node.getAttribute('aria-hidden')||'').toLowerCase()==='true'))return true;
       inline=node.style;
-      if(inline&&(inline.display==='none'||inline.visibility==='hidden'||String(inline.opacity)==='0'))return true;
+      if(!ownHidden&&inline&&(inline.display==='none'||inline.visibility==='hidden'||String(inline.opacity)==='0'))return true;
       if(!first){
         try{
           style=window.getComputedStyle?window.getComputedStyle(node):node.currentStyle;
@@ -3041,6 +3045,34 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
     }
     return '';
   }
+  function stopSubmitProbe(){
+    if(submitProbeTimer){clearTimeout(submitProbeTimer);submitProbeTimer=0;}
+  }
+  function completeLogin(){
+    stopSubmitProbe();submitStartedAt=0;setBusy(false);hideModern();
+  }
+  function failLogin(message){
+    stopSubmitProbe();submitStartedAt=0;setBusy(false);
+    if(originalAttached(currentOriginal))hideOriginal();
+    setMessage(message||'No se pudo iniciar sesión. Verifique sus datos.',true);
+  }
+  function probeLoginResult(){
+    stopSubmitProbe();
+    if(!busy)return;
+    if(posReady()){completeLogin();return;}
+    if(!originalAttached(currentOriginal)){
+      var replacement=findOriginal();
+      if(replacement)currentOriginal=replacement;
+    }
+    var error=originalError(currentOriginal);
+    if(error){failLogin(error);return;}
+    if(Date.now()-submitStartedAt>=18000){
+      failLogin('El sistema no confirmó el acceso. Revise la conexión e intente nuevamente.');
+      return;
+    }
+    if(originalAttached(currentOriginal))hideOriginal();
+    submitProbeTimer=setTimeout(probeLoginResult,300);
+  }
   function submit(event){
     if(event){event.preventDefault();event.stopPropagation();}
     if(busy)return false;
@@ -3050,25 +3082,35 @@ const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-run
     if(!originalAttached(currentOriginal)){setMessage('El acceso todavía se está preparando. Intente nuevamente.',true);return false;}
     hideOriginal();saveCredentials();
     dispatchValue(currentOriginal.user,username);dispatchValue(currentOriginal.password,password);
-    setMessage('',false);setBusy(true);
+    setMessage('',false);setBusy(true);submitStartedAt=Date.now();stopSubmitProbe();
     try{
-      if(currentOriginal.submit&&typeof currentOriginal.submit.click==='function')currentOriginal.submit.click();
-      else if(currentOriginal.form&&typeof currentOriginal.form.submit==='function')currentOriginal.form.submit();
-    }catch(e){setBusy(false);setMessage('No fue posible enviar el inicio de sesión.',true);return false;}
-    setTimeout(function(){
-      if(posReady()||originalHiddenByApplication(currentOriginal)){hideModern();return;}
-      hideOriginal();setBusy(false);
-      var error=originalError(currentOriginal);if(error)setMessage(error,true);
-    },1600);
+      if(currentOriginal.submit&&typeof currentOriginal.submit.click==='function'){
+        currentOriginal.submit.click();
+      }else if(currentOriginal.form){
+        var submitEvent=document.createEvent('Event');
+        submitEvent.initEvent('submit',true,true);
+        currentOriginal.form.dispatchEvent(submitEvent);
+      }else{
+        throw new Error('LOGIN_SUBMIT_NOT_AVAILABLE');
+      }
+    }catch(e){failLogin('No fue posible enviar el inicio de sesión.');return false;}
+    submitProbeTimer=setTimeout(probeLoginResult,250);
     return false;
   }
   function refresh(){
     clearTimeout(refreshTimer);
     refreshTimer=setTimeout(function(){
-      if(posReady()||(originalAttached(currentOriginal)&&originalHiddenByApplication(currentOriginal))){hideModern();return;}
+      if(posReady()){completeLogin();return;}
       if(!originalAttached(currentOriginal))currentOriginal=findOriginal();
-      if(originalAttached(currentOriginal)){hideOriginal();showModern();}
-      else if(layer&&hasClass(layer,'vf205-visible'))hideModern();
+      if(originalAttached(currentOriginal)){
+        hideOriginal();showModern();
+        if(busy){
+          var error=originalError(currentOriginal);
+          if(error)failLogin(error);
+        }
+      }else if(layer&&hasClass(layer,'vf205-visible')&&!busy){
+        hideModern();
+      }
     },70);
   }
   function start(){
