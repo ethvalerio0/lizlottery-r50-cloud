@@ -28,6 +28,8 @@ const http = require('http');
 // LIZLOTTERY_R50_H43_MONITOREO_LOCAL_CREATED_BY_ACTIVACIONES_SUBADMIN
 // LIZLOTTERY_H43_SP_GEO1_HF1_UUID_V4_TICKET_MONOCHROME
 // LIZLOTTERY_H43_SP_GEO1_HF6_IMPRIMIR_MODAL_MANUAL_SESSION_STABLE
+// LIZLOTTERY_H43_SP_GEO1_HF7_POS_SILENT_OFFLINE_STABLE
+// LIZLOTTERY_H43_SP_GEO1_HF8_EDITABLE_PREVIEW_MODERN_MANUAL_ONLY
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -44,7 +46,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 
 const PORT = process.env.PORT || 3000;
 const BUILD_VERSION = '1.0.230';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF6-IMPRIMIR-MODAL-MANUAL-SESSION-STABLE';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF8-EDITABLE-PREVIEW-MODERN-MANUAL-ONLY';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -2343,7 +2345,84 @@ function resetTicketsAfterResultRemoval(db, removed){
   const recalculated=recalcAllTicketsWithResults(db);
   return {reset,recalculated};
 }
-const POS_UNIQUE_PLAYS_RUNTIME_H7 = "<script id=\"vf197-unique-multilottery-preview-runtime\">\n(function(){\n  'use strict';\n  if(window.__vf197UniqueMultiLotteryPreview)return;\n  window.__vf197UniqueMultiLotteryPreview=true;\n\n  var pendingEdit=null;\n  var patchTimer=0;\n  var previewPatching=false;\n  var previewRootSeen=null;\n  var previewSignature='';\n  var lastRefreshPreviewSignature='';\n  window.__vf220StableEditableTicketPreview=true;\n\n  function digits(value){return String(value==null?'':value).replace(/\\D/g,'');}\n  function typeOf(play){return String(play&&play.type||'directo').toLowerCase();}\n  function linkedId(play){return Number(play&&(play.linkedLotteryId||play.lotteryId2)||0);}\n  function amount(value){var n=Number(value||0);return Number.isFinite(n)?Math.round(n*100)/100:0;}\n  function money(value){return amount(value).toFixed(2);}\n  function esc(value){return String(value==null?'':value).replace(/[&<>\"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch];});}\n  function typeLabel(type){\n    try{if(typeof typeName==='function')return String(typeName(type));}catch(error){}\n    return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[type]||type;\n  }\n  function formattedNumber(play){\n    var type=typeOf(play),raw=digits(play&&(play.number||play.rawNumber));\n    if(type==='pale'||type==='superpale'){raw=raw.padStart(4,'0').slice(-4);return raw.slice(0,2)+'-'+raw.slice(2);}\n    if(type==='tripleta'){raw=raw.padStart(6,'0').slice(-6);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4);}\n    if(type==='pega4'){raw=raw.padStart(8,'0').slice(-8);return raw.slice(0,2)+'-'+raw.slice(2,4)+'-'+raw.slice(4,6)+'-'+raw.slice(6);}\n    return raw.padStart(2,'0').slice(-2);\n  }\n  function internalKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    var lotteryId=Number(play&&play.lotteryId||0);\n    if(type==='superpale'){\n      var pair=[lotteryId,linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return lotteryId+'|'+type+'|'+number;\n  }\n  function visibleKey(play){\n    var type=typeOf(play),number=digits(play&&(play.number||play.rawNumber));\n    if(type==='superpale'){\n      var pair=[Number(play&&play.lotteryId||0),linkedId(play)].filter(Boolean).sort(function(a,b){return a-b;}).join('+');\n      return pair+'|'+type+'|'+number;\n    }\n    return type+'|'+number;\n  }\n  function mergeInternalPlays(){\n    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;\n    var merged=[],map=new Map();\n    plays.forEach(function(original){\n      if(!original)return;\n      var play=Object.assign({},original),key=internalKey(play),previous=map.get(key);\n      if(!previous){play.amount=amount(play.amount);map.set(key,play);merged.push(play);return;}\n      previous.amount=amount(previous.amount)+amount(play.amount);\n      if(!previous.lottery&&play.lottery)previous.lottery=play.lottery;\n      if(!previous.linkedLottery&&play.linkedLottery)previous.linkedLottery=play.linkedLottery;\n    });\n    plays.splice.apply(plays,[0,plays.length].concat(merged));\n  }\n  function visibleGroups(){\n    var groups=[],map=new Map();\n    if(typeof plays==='undefined'||!Array.isArray(plays))return groups;\n    plays.forEach(function(play,index){\n      if(!play)return;\n      var key=visibleKey(play),group=map.get(key);\n      if(!group){\n        group={key:key,type:typeOf(play),number:formattedNumber(play),rows:[],byLottery:new Map()};\n        map.set(key,group);groups.push(group);\n      }\n      group.rows.push({play:play,index:index});\n      var lid=String(Number(play.lotteryId||0))+'+'+String(linkedId(play)||0);\n      group.byLottery.set(lid,amount(group.byLottery.get(lid)||0)+amount(play.amount));\n    });\n    return groups;\n  }\n  function groupAmount(group){\n    var values=Array.from(group.byLottery.values()).map(amount);\n    if(!values.length)return 0;\n    var first=values[0];\n    var equal=values.every(function(v){return Math.abs(v-first)<0.009;});\n    return equal?first:first;\n  }\n  function groupLine(group,index){\n    return (index+1)+'. '+String(typeLabel(group.type)).toUpperCase()+' | '+group.number+' | RD$ '+money(groupAmount(group));\n  }\n  function syncPendingEdit(){\n    if(!pendingEdit||typeof plays==='undefined'||!Array.isArray(plays))return;\n    var primary=plays[pendingEdit.primaryIndex];\n    if(!primary)return;\n    var current=typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount);\n    if(current===pendingEdit.before)return;\n    pendingEdit.targets.forEach(function(target){\n      var candidate=plays[target.index];\n      if(!candidate||Number(candidate.lotteryId||0)!==target.lotteryId||linkedId(candidate)!==target.linkedLotteryId){\n        candidate=plays.find(function(p){return Number(p&&p.lotteryId||0)===target.lotteryId&&linkedId(p)===target.linkedLotteryId&&typeOf(p)===pendingEdit.oldType&&digits(p.number||p.rawNumber)===pendingEdit.oldNumber;});\n      }\n      if(!candidate)return;\n      candidate.type=primary.type;\n      candidate.number=primary.number;\n      candidate.rawNumber=primary.rawNumber||primary.number;\n      candidate.amount=amount(primary.amount);\n    });\n    pendingEdit=null;\n  }\n  function armEdit(group,primaryIndex){\n    var primary=typeof plays!=='undefined'&&Array.isArray(plays)?plays[primaryIndex]:null;\n    if(!primary)return;\n    pendingEdit={\n      primaryIndex:primaryIndex,\n      before:typeOf(primary)+'|'+digits(primary.number||primary.rawNumber)+'|'+money(primary.amount),\n      oldType:typeOf(primary),oldNumber:digits(primary.number||primary.rawNumber),\n      targets:group.rows.map(function(row){return {index:row.index,lotteryId:Number(row.play.lotteryId||0),linkedLotteryId:linkedId(row.play)};})\n    };\n    setTimeout(function(){pendingEdit=null;},120000);\n  }\n  function removeGroup(group){\n    if(typeof plays==='undefined'||!Array.isArray(plays))return;\n    for(var i=plays.length-1;i>=0;i--)if(visibleKey(plays[i])===group.key)plays.splice(i,1);\n    try{if(typeof draw==='function')draw();}catch(error){}\n    try{if(typeof refreshSavePrintPreviewIfOpen==='function')refreshSavePrintPreviewIfOpen();}catch(error){}\n    try{if(typeof show==='function')show('Jugada eliminada de todas las loterías seleccionadas');}catch(error){}\n    schedulePreviewPatch();\n  }\n  function renderUniqueList(){\n    var box=document.getElementById('playsBox');\n    var groups=visibleGroups();\n    window.__vf197VisiblePlayGroups=groups.map(function(group){return group.key;});\n    if(box){\n      if(!groups.length)box.innerHTML='Sin jugadas';\n      else box.innerHTML=groups.map(function(group,index){\n        return '<div class=\"play vf197-unique-play\" data-vf197-group=\"'+index+'\">'+\n          '<span>'+esc(groupLine(group,index))+'</span>'+\n          '<button class=\"xbtn\" type=\"button\" onclick=\"vf197DeleteVisiblePlay('+index+',event)\">×</button></div>';\n      }).join('');\n    }\n    var detail=document.getElementById('detailBox');\n    if(detail)detail.innerHTML=groups.map(function(group,index){return esc(groupLine(group,index));}).join('<br>');\n  }\n  window.vf197DeleteVisiblePlay=function(index,event){\n    try{if(event){event.preventDefault();event.stopPropagation();}}catch(error){}\n    var group=visibleGroups()[Number(index)];if(group)removeGroup(group);\n  };\n\n  function buttonText(button){return String(button&&button.textContent||'').trim().toLowerCase();}\n  function findPreviewRoot(){\n    var nodes=document.querySelectorAll('h1,h2,h3,h4,strong,b,span,div');\n    for(var i=0;i<nodes.length;i++){\n      var own=String(nodes[i].textContent||'').trim();\n      if(own.indexOf('Vista previa editable del ticket')<0)continue;\n      var root=nodes[i];\n      for(var depth=0;depth<9&&root;depth++,root=root.parentElement){\n        var txt=String(root.textContent||'');\n        if(txt.indexOf('Guardar / Imprimir')>=0&&txt.indexOf('Cambiar lotería')>=0)return root;\n      }\n    }\n    return null;\n  }\n  function findActionRow(button,root){\n    var node=button&&button.parentElement;\n    for(var depth=0;depth<6&&node&&node!==root;depth++,node=node.parentElement){\n      var buttons=node.querySelectorAll('button');\n      var hasEdit=false,hasDelete=false;\n      for(var i=0;i<buttons.length;i++){var t=buttonText(buttons[i]);if(t==='editar')hasEdit=true;if(t==='eliminar')hasDelete=true;}\n      if(hasEdit&&hasDelete&&String(node.textContent||'').indexOf('RD$')>=0)return node;\n    }\n    return null;\n  }\n  function indexFromRow(row,fallback){\n    var buttons=row.querySelectorAll('button');\n    for(var i=0;i<buttons.length;i++){\n      var raw=String(buttons[i].getAttribute('onclick')||'');\n      var match=raw.match(/\\((?:\\s*)?(\\d+)/);\n      if(match)return Number(match[1]);\n    }\n    return fallback;\n  }\n  function prepareActionRow(row,group,groupIndex,primaryIndex){\n    var buttons=Array.prototype.slice.call(row.querySelectorAll('button'));\n    var edit=buttons.find(function(b){return buttonText(b)==='editar';});\n    var del=buttons.find(function(b){return buttonText(b)==='eliminar';});\n    if(!edit||!del)return;\n    if(!edit.__vf197EditBound){\n      edit.addEventListener('click',function(){armEdit(group,primaryIndex);},{capture:true});\n      edit.__vf197EditBound=true;\n    }\n    if(!del.__vf197DeleteBound){\n      del.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();removeGroup(group);},{capture:true});\n      del.__vf197DeleteBound=true;\n    }\n    var line=groupLine(group,groupIndex);\n    if(row.getAttribute('data-vf197-line')===line)return;\n    row.setAttribute('data-vf197-line',line);\n    while(row.firstChild)row.removeChild(row.firstChild);\n    var label=document.createElement('div');\n    label.className='vf197-preview-label';\n    label.textContent=line;\n    label.style.fontWeight='800';\n    label.style.fontSize='1em';\n    label.style.lineHeight='1.25';\n    label.style.minWidth='0';\n    var actions=document.createElement('div');\n    actions.className='vf197-preview-actions';\n    actions.style.display='flex';actions.style.gap='8px';actions.style.alignItems='center';\n    actions.appendChild(edit);actions.appendChild(del);\n    row.style.display='grid';row.style.gridTemplateColumns='minmax(0,1fr) auto';row.style.alignItems='center';row.style.gap='10px';\n    row.appendChild(label);row.appendChild(actions);\n  }\n  function updateVisibleCount(root,count){\n    var nodes=root.querySelectorAll('div,span,strong,b');\n    for(var i=0;i<nodes.length;i++){\n      var txt=String(nodes[i].textContent||'').trim();\n      if(/^\\d+\\s+jugadas?$/i.test(txt))nodes[i].textContent=count+' '+(count===1?'jugada':'jugadas');\n    }\n  }\n  function sectionType(line){\n    var value=String(line||'').toUpperCase();\n    if(value.indexOf('SUPER PALE')>=0||value.indexOf('SÚPER PALÉ')>=0)return 'superpale';\n    if(value.indexOf('TRIPLETA')>=0)return 'tripleta';\n    if(value.indexOf('PEGA 4')>=0)return 'pega4';\n    if(value.indexOf('DIRECTO')>=0)return 'directo';\n    if(value.indexOf('PALE')>=0||value.indexOf('PALÉ')>=0)return 'pale';\n    return '';\n  }\n  function sectionHeader(type){return '======= '+String(typeLabel(type)).toUpperCase()+' =======';}\n  function rewriteReceiptText(original,groups){\n    var lines=String(original||'').replace(/\\r/g,'').split('\\n');\n    var first=-1;\n    for(var i=0;i<lines.length;i++){if(sectionType(lines[i])){first=i;break;}}\n    if(first<0)return original;\n    var suffixStart=lines.length;\n    for(var j=first+1;j<lines.length;j++){\n      if(/^\\s*(TOTAL\\b|Total:|QR\\/CODIGO|ESTADO:|GRACIAS\\b)/i.test(lines[j])){suffixStart=j;break;}\n    }\n    var prefix=lines.slice(0,first);\n    var suffix=lines.slice(suffixStart);\n    var types=[];\n    groups.forEach(function(g){if(types.indexOf(g.type)<0)types.push(g.type);});\n    var body=[];\n    types.forEach(function(type){\n      var same=groups.filter(function(g){return g.type===type;});\n      if(!same.length)return;\n      body.push(sectionHeader(type));\n      same.forEach(function(g){body.push('   '+g.number+' | RD$ '+money(groupAmount(g)));});\n      body.push('------------------------------');\n    });\n    return prefix.concat(body,suffix).join('\\n').replace(/\\n{3,}/g,'\\n\\n');\n  }\n  function rewriteReceipt(root,groups){\n    var candidates=Array.prototype.slice.call(root.querySelectorAll('pre,textarea,code'));\n    if(!candidates.length){\n      candidates=Array.prototype.slice.call(root.querySelectorAll('div')).filter(function(el){\n        try{var ws=getComputedStyle(el).whiteSpace;return ws&&ws.indexOf('pre')===0;}catch(error){return false;}\n      });\n    }\n    candidates.forEach(function(el){\n      var original=el.tagName==='TEXTAREA'?el.value:String(el.textContent||'');\n      if(original.indexOf('RD$')<0||!sectionType(original))return;\n      var next=rewriteReceiptText(original,groups);\n      if(next===original)return;\n      if(el.tagName==='TEXTAREA')el.value=next;else el.textContent=next;\n    });\n  }\n  function playDataSignature(){\n    return visibleGroups().map(function(group){\n      return group.key+'|'+group.number+'|'+money(groupAmount(group))+'|'+group.rows.length;\n    }).join('||');\n  }\n  function editingInside(root){\n    var active=document.activeElement;\n    if(!active||!root||!root.contains(active))return false;\n    var tag=String(active.tagName||'').toUpperCase();\n    return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||active.isContentEditable===true;\n  }\n  function ensureStablePreviewStyle(root){\n    if(!root)return;\n    root.classList.add('vf220-stable-ticket-preview');\n    root.setAttribute('data-vf220-stable-preview','1');\n    var style=document.getElementById('vf220-stable-ticket-preview-css');\n    if(style)return;\n    style=document.createElement('style');\n    style.id='vf220-stable-ticket-preview-css';\n    style.textContent='.vf220-stable-ticket-preview{opacity:1!important;visibility:visible!important}.vf220-stable-ticket-preview *{animation-duration:0s!important;animation-delay:0s!important}.vf220-stable-ticket-preview .vf197-preview-label,.vf220-stable-ticket-preview .vf197-preview-actions{transition:none!important}';\n    (document.head||document.documentElement).appendChild(style);\n  }\n  function patchEditablePreview(force){\n    if(previewPatching)return;\n    var root=findPreviewRoot();\n    if(!root){previewRootSeen=null;previewSignature='';return;}\n    ensureStablePreviewStyle(root);\n    if(editingInside(root)&&!force)return;\n    var groups=visibleGroups();\n    var editButtons=Array.prototype.slice.call(root.querySelectorAll('button')).filter(function(b){return buttonText(b)==='editar';});\n    var signature=playDataSignature()+'|edit='+editButtons.length+'|root='+String(root.childElementCount||0);\n    if(!force&&root===previewRootSeen&&signature===previewSignature)return;\n    previewPatching=true;\n    try{\n      var rows=[];\n      editButtons.forEach(function(button){var row=findActionRow(button,root);if(row&&rows.indexOf(row)<0)rows.push(row);});\n      var byGroup=new Map();\n      rows.forEach(function(row,fallback){\n        var index=indexFromRow(row,fallback),play=(typeof plays!=='undefined'&&Array.isArray(plays))?plays[index]:null;\n        if(!play)return;\n        var key=visibleKey(play),entry=byGroup.get(key);\n        if(!entry){entry=[];byGroup.set(key,entry);}entry.push({row:row,index:index});\n      });\n      groups.forEach(function(group,groupIndex){\n        var entries=byGroup.get(group.key)||[];\n        if(!entries.length)return;\n        entries.forEach(function(entry,index){\n          var nextDisplay=index===0?'':'none';\n          if(entry.row.style.display!==nextDisplay)entry.row.style.display=nextDisplay;\n        });\n        prepareActionRow(entries[0].row,group,groupIndex,entries[0].index);\n      });\n      updateVisibleCount(root,groups.length);\n      rewriteReceipt(root,groups);\n      previewRootSeen=root;\n      previewSignature=signature;\n      lastRefreshPreviewSignature=playDataSignature();\n    }finally{\n      previewPatching=false;\n    }\n  }\n  function schedulePreviewPatch(force){\n    clearTimeout(patchTimer);\n    patchTimer=setTimeout(function(){patchEditablePreview(!!force);},120);\n  }\n\n  var originalDraw=typeof window.draw==='function'?window.draw:null;\n  window.draw=function(){\n    syncPendingEdit();\n    mergeInternalPlays();\n    var result;if(originalDraw)result=originalDraw.apply(this,arguments);\n    renderUniqueList();schedulePreviewPatch();return result;\n  };\n  function wrapPreviewFunction(name){\n    var fn=window[name];if(typeof fn!=='function'||fn.__vf197Wrapped)return;\n    var wrapped=function(){\n      var root=findPreviewRoot();\n      var signature=playDataSignature();\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&signature===lastRefreshPreviewSignature){\n        schedulePreviewPatch(false);\n        return;\n      }\n      if(name==='refreshSavePrintPreviewIfOpen'&&root&&editingInside(root))return;\n      var result=fn.apply(this,arguments);\n      lastRefreshPreviewSignature=signature;\n      schedulePreviewPatch(name!=='refreshSavePrintPreviewIfOpen');\n      return result;\n    };\n    wrapped.__vf197Wrapped=true;window[name]=wrapped;\n  }\n  function wrapKnownPreviewFunctions(){\n    ['openSavePrintPreview','showSavePrintPreview','refreshSavePrintPreviewIfOpen','renderSavePrintPreview','openTicketPreview','showTicketPreview'].forEach(wrapPreviewFunction);\n  }\n  function refresh(){try{wrapKnownPreviewFunctions();if(typeof draw==='function')draw();else renderUniqueList();schedulePreviewPatch();}catch(error){}}\n  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else setTimeout(refresh,0);\n  window.addEventListener('pageshow',refresh);\n  if(typeof MutationObserver==='function'){\n    var observer=new MutationObserver(function(mutations){\n      if(previewPatching)return;\n      var root=findPreviewRoot();\n      for(var i=0;i<mutations.length;i++){\n        var mutation=mutations[i];\n        if(mutation.type!=='childList')continue;\n        if(root&&(mutation.target===root||root.contains(mutation.target))){schedulePreviewPatch(false);return;}\n        var added=Array.prototype.slice.call(mutation.addedNodes||[]);\n        for(var j=0;j<added.length;j++){\n          var node=added[j];\n          var text=String(node&&node.textContent||'');\n          if(text.indexOf('Vista previa editable del ticket')>=0||text.indexOf('Guardar / Imprimir')>=0){schedulePreviewPatch(true);return;}\n        }\n      }\n    });\n    observer.observe(document.documentElement||document.body,{childList:true,subtree:true});\n  }\n  var wrapAttempts=0,wrapTimer=setInterval(function(){wrapKnownPreviewFunctions();if(++wrapAttempts>20)clearInterval(wrapTimer);},250);\n})();\n</script>";
+const POS_UNIQUE_PLAYS_RUNTIME_HF8 = String.raw`<script id="vf229-unique-plays-stable-hf8">
+(function(){
+  'use strict';
+  if(window.__vf229UniquePlaysStable)return;
+  window.__vf229UniquePlaysStable=true;
+
+  function digits(v){return String(v==null?'':v).replace(/\D/g,'');}
+  function typeOf(p){return String(p&&p.type||'directo').toLowerCase();}
+  function linkedId(p){return Number(p&&(p.linkedLotteryId||p.lotteryId2)||0);}
+  function amount(v){var n=Number(v||0);return Number.isFinite(n)?Math.round(n*100)/100:0;}
+  function money(v){return amount(v).toFixed(2);}
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+  function label(t){try{if(typeof typeName==='function')return String(typeName(t));}catch(e){}return ({directo:'Directo',pale:'Palé',superpale:'Súper Palé',tripleta:'Tripleta',pega4:'Pega 4'})[t]||t;}
+  function numberOf(p){
+    var t=typeOf(p),d=digits(p&&(p.number||p.rawNumber));
+    if(t==='pale'||t==='superpale'){d=d.padStart(4,'0').slice(-4);return d.slice(0,2)+'-'+d.slice(2);}
+    if(t==='tripleta'){d=d.padStart(6,'0').slice(-6);return d.slice(0,2)+'-'+d.slice(2,4)+'-'+d.slice(4);}
+    if(t==='pega4'){d=d.padStart(8,'0').slice(-8);return d.slice(0,2)+'-'+d.slice(2,4)+'-'+d.slice(4,6)+'-'+d.slice(6);}
+    return d.padStart(2,'0').slice(-2);
+  }
+  function internalKey(p){
+    var t=typeOf(p),d=digits(p&&(p.number||p.rawNumber)),lot=Number(p&&p.lotteryId||0);
+    if(t==='superpale')return [lot,linkedId(p)].filter(Boolean).sort(function(a,b){return a-b;}).join('+')+'|'+t+'|'+d;
+    return lot+'|'+t+'|'+d;
+  }
+  function visibleKey(p){
+    var t=typeOf(p),d=digits(p&&(p.number||p.rawNumber));
+    if(t==='superpale')return [Number(p&&p.lotteryId||0),linkedId(p)].filter(Boolean).sort(function(a,b){return a-b;}).join('+')+'|'+t+'|'+d;
+    return t+'|'+d;
+  }
+  function merge(){
+    if(typeof plays==='undefined'||!Array.isArray(plays)||plays.length<2)return;
+    var next=[],map=new Map();
+    plays.forEach(function(source){
+      if(!source)return;
+      var p=Object.assign({},source),key=internalKey(p),old=map.get(key);
+      if(!old){p.amount=amount(p.amount);map.set(key,p);next.push(p);return;}
+      old.amount=amount(old.amount)+amount(p.amount);
+    });
+    plays.splice.apply(plays,[0,plays.length].concat(next));
+  }
+  function groups(){
+    var out=[],map=new Map();
+    if(typeof plays==='undefined'||!Array.isArray(plays))return out;
+    plays.forEach(function(p,index){
+      if(!p)return;
+      var key=visibleKey(p),g=map.get(key);
+      if(!g){g={key:key,type:typeOf(p),number:numberOf(p),rows:[],amount:0};map.set(key,g);out.push(g);}
+      g.rows.push(index);
+      if(g.rows.length===1)g.amount=amount(p.amount);
+    });
+    return out;
+  }
+  function render(){
+    var box=document.getElementById('playsBox'),list=groups();
+    if(box){
+      if(!list.length)box.innerHTML='Sin jugadas';
+      else box.innerHTML=list.map(function(g,i){return '<div class="play vf229-play"><span>'+(i+1)+'. '+esc(label(g.type).toUpperCase())+' | '+esc(g.number)+' | RD$ '+money(g.amount)+'</span><button class="xbtn" type="button" onclick="vf229DeleteVisiblePlay('+i+',event)">×</button></div>';}).join('');
+    }
+    var detail=document.getElementById('detailBox');
+    if(detail)detail.innerHTML=list.map(function(g,i){return esc((i+1)+'. '+label(g.type).toUpperCase()+' | '+g.number+' | RD$ '+money(g.amount));}).join('<br>');
+  }
+  window.vf229DeleteVisiblePlay=function(index,event){
+    try{if(event){event.preventDefault();event.stopPropagation();}}catch(e){}
+    var g=groups()[Number(index)];if(!g||typeof plays==='undefined'||!Array.isArray(plays))return;
+    for(var i=g.rows.length-1;i>=0;i--)plays.splice(g.rows[i],1);
+    try{if(typeof draw==='function')draw();else render();}catch(e){}
+    try{if(window.__vfHf8EditableOpen&&typeof window.renderCurrentTicketModal==='function')window.renderCurrentTicketModal();}catch(e){}
+  };
+  var original=typeof window.draw==='function'?window.draw:null;
+  if(original&&!original.__vf229Wrapped){
+    var wrapped=function(){merge();var result=original.apply(this,arguments);render();try{if(window.__vfHf8EditableOpen&&typeof window.renderCurrentTicketModal==='function')window.renderCurrentTicketModal();}catch(e){}return result;};
+    wrapped.__vf229Wrapped=true;window.draw=wrapped;
+  }
+  function init(){merge();render();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>`;
 // H34: la vista previa editable solo se redibuja cuando cambian las jugadas; ignora reloj y sincronizaciones repetidas.
 const POS_NETWORK_ANTIFRAUD_RUNTIME_H14 = `<script id="vf204-network-antifraud-runtime">
 (function(){
@@ -4376,7 +4455,7 @@ const VF_SP_GEO1_POS_REPLACEMENTS=[
   ["function setFocus(x,skipScroll){focus=x;[num,amount,newLinkNumber,newLinkAmount,linkIntroNumbers,linkIntroAmount,modalAmount,editPlayNumber,editPlayAmount].filter(Boolean).forEach(el=>el.classList.toggle('active',el.id===x)); if(x!=='num')clearDuplicateWarning(); else updateDuplicateWarningLive(); if(!skipScroll&&['editPlayNumber','editPlayAmount'].includes(x)){scrollEditPlayField(document.getElementById(x))}}","function setFocus(x,skipScroll){focus=x;[num,amount,newLinkNumber,newLinkAmount,linkIntroNumbers,linkIntroAmount,modalAmount,editPlayNumber,editPlayAmount].filter(Boolean).forEach(el=>el.classList.toggle('active',el.id===x)); if(x!=='num')clearDuplicateWarning(); else updateDuplicateWarningLive(); if(!skipScroll&&['editPlayNumber','editPlayAmount'].includes(x)){scrollEditPlayField(document.getElementById(x))}}"],
   ["if(k==='ENT'){if(focus==='num'){if(!String(num.value||'').replace(/\\D/g,''))return show('No hay jugada');setFocus('amount');setTimeout(()=>amount.focus(),30);return}","if(k==='ENT'){if(focus==='num'){const d=String(num.value||'').replace(/\\D/g,'');if(!d)return show('No hay jugada');if(isSuperPaleEntryMode()&&d.length<4)return show(d.length<2?'Digite el primer número de 2 dígitos':'Primer número listo. Digite el segundo número de 2 dígitos');setFocus('amount');setTimeout(()=>amount.focus(),30);return}"],
   ["function updateModeLabel(){modeLabel.innerText='Modalidad: '+(selectedTypes.length?selectedTypes.map(typeName).join(' + '):'Automática')}","function isSuperPaleEntryMode(){return selectedTypes.length===1&&selectedTypes[0]==='superpale'}\nfunction superPaleEntryParts(value){const d=String(value||'').replace(/\\\\D/g,'').slice(0,4);return{digits:d,first:d.slice(0,2),second:d.slice(2,4)}}\nfunction maybeAdvanceSuperPaleAmount(){if(!isSuperPaleEntryMode()||focus!=='num')return false;const p=superPaleEntryParts(num.value);if(p.digits.length!==4)return false;setFocus('amount',true);setTimeout(()=>amount.focus(),30);return true}\nfunction updateModeLabel(){modeLabel.innerText='Modalidad: '+(selectedTypes.length?selectedTypes.map(typeName).join(' + '):'Automática')}"],
-  ["async function api(path,opt={},timeoutMs=30000){\n  const h={'Content-Type':'application/json',...deviceHeaders()};\n  if(token)h.Authorization='Bearer '+token;\n  const ctrl=new AbortController();\n  const tid=setTimeout(()=>ctrl.abort(),timeoutMs);\n  try{\n    const r=await fetch(path,{headers:h,cache:'no-store',...opt,signal:ctrl.signal});\n    let j={}; try{j=await r.json()}catch{}\n    if(!r.ok&&!j.message)j.message='Error servidor';\n    const serverEpoch=j.serverTimeEpochMs||j.data?.serverTimeEpochMs||0;\n    if(serverEpoch)applyServerTime(new Date(Number(serverEpoch)).toISOString());\n    else if(j.serverTime||j.data?.serverTime)applyServerTime(j.serverTime||j.data.serverTime);\n    applyTimeSyncPolicy(j);\n    if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}\n    if(r.status===401){\n      const msg=j.message||'Sesión inválida o vencida';\n      try{vf172ClearPosToken()}catch(e){}\n      token=''; window._apkBootStarted=false; disconnectWs();\n      try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}\n      if(isNativeApk()){\n        try{if(window.ValerioFixAndroid&&ValerioFixAndroid.nativeLogout)ValerioFixAndroid.nativeLogout()}catch(e){}\n      }else{\n        try{showLogin({keepToken:false,skipServerCheck:true})}catch(e){}\n      }\n      show(msg+' · Inicie sesión nuevamente');\n      return {ok:false,code:j.code||'SESSION_INVALID',message:msg,sessionInvalid:true};\n    }\n    if(j.forceLogout){forceLogout(j.message||'Acceso bloqueado');return {ok:false,...j}}\n    return j;\n  }catch(e){\n    if(e.name==='AbortError')return {ok:false,message:'Tiempo de espera agotado. Verifique conexión al servidor.'};\n    return {ok:false,message:e.message||'Sin conexión al servidor'};\n  }finally{clearTimeout(tid)}\n}","let vfSessionValidationPromise=null;\nfunction vfTicketOrPrintRequest(path){\n  const clean=String(path||'').split('?',1)[0];\n  return clean==='/api/tickets'||clean==='/api/v1/tickets'||clean.startsWith('/api/tickets/');\n}\nasync function vfSessionReallyInvalid(){\n  if(!token)return true;\n  if(vfSessionValidationPromise)return vfSessionValidationPromise;\n  vfSessionValidationPromise=(async()=>{\n    for(let attempt=0;attempt<2;attempt++){\n      try{\n        const h={'Content-Type':'application/json',...deviceHeaders(),Authorization:'Bearer '+token};\n        const r=await fetch('/api/auth/me?print_session_confirm='+Date.now()+'_'+attempt,{headers:h,cache:'no-store'});\n        if(r.status===200)return false;\n        if(r.status!==401&&r.status!==403)return false;\n      }catch(e){return false}\n      if(attempt===0)await new Promise(resolve=>setTimeout(resolve,450));\n    }\n    return true;\n  })();\n  try{return await vfSessionValidationPromise}\n  finally{vfSessionValidationPromise=null}\n}\nasync function api(path,opt={},timeoutMs=30000){\n  const h={'Content-Type':'application/json',...deviceHeaders()};\n  if(token)h.Authorization='Bearer '+token;\n  const ctrl=new AbortController();\n  const tid=setTimeout(()=>ctrl.abort(),timeoutMs);\n  try{\n    const r=await fetch(path,{headers:h,cache:'no-store',...opt,signal:ctrl.signal});\n    let j={}; try{j=await r.json()}catch{}\n    if(!r.ok&&!j.message)j.message='Error servidor';\n    const serverEpoch=j.serverTimeEpochMs||j.data?.serverTimeEpochMs||0;\n    if(serverEpoch)applyServerTime(new Date(Number(serverEpoch)).toISOString());\n    else if(j.serverTime||j.data?.serverTime)applyServerTime(j.serverTime||j.data.serverTime);\n    applyTimeSyncPolicy(j);\n    if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}\n    if(r.status===401||r.status===403){\n      const msg=j.message||'No se pudo validar la sesión';\n      if(window.__vfTicketOperationBusy===true||vfTicketOrPrintRequest(path)){\n        return {ok:false,code:j.code||'PRINT_SESSION_RETRY',message:msg+' · La sesión permanece abierta. Reintente la operación.',sessionRetry:true,_httpStatus:r.status};\n      }\n      const invalid=await vfSessionReallyInvalid();\n      if(!invalid){\n        return {ok:false,code:j.code||'SESSION_CHECK_RECOVERED',message:msg+' · La sesión continúa activa. Reintente.',sessionRetry:true,_httpStatus:r.status};\n      }\n      try{vf172ClearPosToken()}catch(e){}\n      token=''; window._apkBootStarted=false; disconnectWs();\n      try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}\n      if(isNativeApk()){\n        try{if(window.ValerioFixAndroid&&ValerioFixAndroid.nativeLogout)ValerioFixAndroid.nativeLogout()}catch(e){}\n      }else{\n        try{showLogin({keepToken:false,skipServerCheck:true})}catch(e){}\n      }\n      show(msg+' · Inicie sesión nuevamente');\n      return {ok:false,code:j.code||'SESSION_INVALID',message:msg,sessionInvalid:true};\n    }\n    if(j.forceLogout){forceLogout(j.message||'Acceso bloqueado');return {ok:false,...j}}\n    return j;\n  }catch(e){\n    if(e.name==='AbortError')return {ok:false,message:'Tiempo de espera agotado. Verifique conexión al servidor.'};\n    return {ok:false,message:e.message||'Sin conexión al servidor'};\n  }finally{clearTimeout(tid)}\n}"],
+  ["async function api(path,opt={},timeoutMs=30000){\n  const h={'Content-Type':'application/json',...deviceHeaders()};\n  if(token)h.Authorization='Bearer '+token;\n  const ctrl=new AbortController();\n  const tid=setTimeout(()=>ctrl.abort(),timeoutMs);\n  try{\n    const r=await fetch(path,{headers:h,cache:'no-store',...opt,signal:ctrl.signal});\n    let j={}; try{j=await r.json()}catch{}\n    if(!r.ok&&!j.message)j.message='Error servidor';\n    const serverEpoch=j.serverTimeEpochMs||j.data?.serverTimeEpochMs||0;\n    if(serverEpoch)applyServerTime(new Date(Number(serverEpoch)).toISOString());\n    else if(j.serverTime||j.data?.serverTime)applyServerTime(j.serverTime||j.data.serverTime);\n    applyTimeSyncPolicy(j);\n    if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}\n    if(r.status===401){\n      const msg=j.message||'Sesión inválida o vencida';\n      try{vf172ClearPosToken()}catch(e){}\n      token=''; window._apkBootStarted=false; disconnectWs();\n      try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}\n      if(isNativeApk()){\n        try{if(window.ValerioFixAndroid&&ValerioFixAndroid.nativeLogout)ValerioFixAndroid.nativeLogout()}catch(e){}\n      }else{\n        try{showLogin({keepToken:false,skipServerCheck:true})}catch(e){}\n      }\n      show(msg+' · Inicie sesión nuevamente');\n      return {ok:false,code:j.code||'SESSION_INVALID',message:msg,sessionInvalid:true};\n    }\n    if(j.forceLogout){forceLogout(j.message||'Acceso bloqueado');return {ok:false,...j}}\n    return j;\n  }catch(e){\n    if(e.name==='AbortError')return {ok:false,message:'Tiempo de espera agotado. Verifique conexión al servidor.'};\n    return {ok:false,message:e.message||'Sin conexión al servidor'};\n  }finally{clearTimeout(tid)}\n}","let vfSessionValidationPromise=null;\nfunction vfTicketOrPrintRequest(path){\n  const clean=String(path||'').split('?',1)[0];\n  return clean==='/api/tickets'||clean==='/api/v1/tickets'||clean.startsWith('/api/tickets/');\n}\nasync function vfSessionReallyInvalid(){\n  if(!token)return true;\n  if(vfSessionValidationPromise)return vfSessionValidationPromise;\n  vfSessionValidationPromise=(async()=>{\n    for(let attempt=0;attempt<2;attempt++){\n      try{\n        const h={'Content-Type':'application/json',...deviceHeaders(),Authorization:'Bearer '+token};\n        const r=await fetch('/api/auth/me?print_session_confirm='+Date.now()+'_'+attempt,{headers:h,cache:'no-store'});\n        if(r.status===200)return false;\n        if(r.status!==401&&r.status!==403)return false;\n      }catch(e){return false}\n      if(attempt===0)await new Promise(resolve=>setTimeout(resolve,450));\n    }\n    return true;\n  })();\n  try{return await vfSessionValidationPromise}\n  finally{vfSessionValidationPromise=null}\n}\nasync function api(path,opt={},timeoutMs=30000){\n  const h={'Content-Type':'application/json',...deviceHeaders()};\n  if(token)h.Authorization='Bearer '+token;\n  const ctrl=new AbortController();\n  const tid=setTimeout(()=>ctrl.abort(),timeoutMs);\n  try{\n    const r=await fetch(path,{headers:h,cache:'no-store',...opt,signal:ctrl.signal});\n    let j={}; try{j=await r.json()}catch{}\n    if(!r.ok&&!j.message)j.message='Error servidor';\n    const serverEpoch=j.serverTimeEpochMs||j.data?.serverTimeEpochMs||0;\n    if(serverEpoch)applyServerTime(new Date(Number(serverEpoch)).toISOString());\n    else if(j.serverTime||j.data?.serverTime)applyServerTime(j.serverTime||j.data.serverTime);\n    applyTimeSyncPolicy(j);\n    if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}\n    if(r.status===401||r.status===403){\n      const msg=j.message||'No se pudo validar la sesión';\n      if(window.__vfTicketOperationBusy===true||vfTicketOrPrintRequest(path)){\n        return {ok:false,code:j.code||'PRINT_SESSION_RETRY',message:msg+' · La sesión permanece abierta. Reintente la operación.',sessionRetry:true,_httpStatus:r.status};\n      }\n      const invalid=await vfSessionReallyInvalid();\n      if(!invalid||(isNativeApk()&&!vfExplicitSessionBlockCode(j.code))){\n        try{window.LizLotterySilentOfflineGuard&&window.LizLotterySilentOfflineGuard.sessionHold&&window.LizLotterySilentOfflineGuard.sessionHold()}catch(e){}\n        return {ok:false,code:j.code||'SESSION_CHECK_RECOVERED',message:'Validación temporal. La pantalla permanece abierta.',sessionRetry:true,_httpStatus:r.status};\n      }\n      try{vf172ClearPosToken()}catch(e){}\n      token=''; window._apkBootStarted=false; disconnectWs();\n      try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}\n      if(isNativeApk()){\n        try{if(window.ValerioFixAndroid&&ValerioFixAndroid.nativeLogout)ValerioFixAndroid.nativeLogout()}catch(e){}\n      }else{\n        try{showLogin({keepToken:false,skipServerCheck:true})}catch(e){}\n      }\n      show(msg+' · Inicie sesión nuevamente');\n      return {ok:false,code:j.code||'SESSION_INVALID',message:msg,sessionInvalid:true};\n    }\n    if(j.forceLogout){forceLogout(j.message||'Acceso bloqueado');return {ok:false,...j}}\n    return j;\n  }catch(e){\n    if(e.name==='AbortError')return {ok:false,message:'Tiempo de espera agotado. Verifique conexión al servidor.'};\n    return {ok:false,message:e.message||'Sin conexión al servidor'};\n  }finally{clearTimeout(tid)}\n}"],
   ["async function requireAdminSystemStarted(showBlock=true){\n  if(adminSyncState.checking)return adminSyncState.ready;","async function requireAdminSystemStarted(showBlock=true){\n  if(window.__vfTicketOperationBusy===true)return true;\n  if(adminSyncState.checking)return adminSyncState.ready;"],
   ["async function printThermalWithQr(thermal,code,auto){","async function printThermalWithQr(thermal,code,auto){\n  const vfPreviousTicketBusy=window.__vfTicketOperationBusy===true;window.__vfTicketOperationBusy=true;try{"],
   ["  return openBrowserPrintWindow(plainBody,qrCode,auto);\n}","  return openBrowserPrintWindow(plainBody,qrCode,auto);\n  }finally{window.__vfTicketOperationBusy=vfPreviousTicketBusy}\n}"],
@@ -4388,6 +4467,7 @@ const VF_SP_GEO1_POS_REPLACEMENTS=[
    +"function vfBeginNativeTicketGuard(){try{const b=vfNativeBridge();if(b&&typeof b.beginTicketOperation==='function')b.beginTicketOperation()}catch(e){}}\n"
    +"function vfEndNativeTicketGuard(){try{const b=vfNativeBridge();if(b&&typeof b.endTicketOperation==='function')b.endTicketOperation()}catch(e){}}\n"
    +"function vfTicketSessionProtected(){return window.__vfTicketOperationBusy===true||Date.now()<Number(window.__vfTicketOperationGraceUntil||0)}\n"
+   +"function vfExplicitSessionBlockCode(code){return ['DEVICE_BLOCKED','DEVICE_UNAUTHORIZED','BRANCH_INACTIVE','BRANCH_DELETED','APK_UPDATE_REQUIRED','USER_DISABLED','BACKUP_RESTORED','LICENSE_EXPIRED','LICENSE_INACTIVE'].indexOf(String(code||'').toUpperCase())>=0}\n"
    +"let vfSessionValidationPromise=null;"],
   ["if(window.__vfTicketOperationBusy===true||vfTicketOrPrintRequest(path)){",
    "if(vfTicketSessionProtected()||vfTicketOrPrintRequest(path)){window.__vfTicketOperationGraceUntil=Math.max(Number(window.__vfTicketOperationGraceUntil||0),Date.now()+15000);"],
@@ -4404,7 +4484,9 @@ const VF_SP_GEO1_POS_REPLACEMENTS=[
   [" finally{savePrintBusy=false;window.__vfTicketOperationBusy=false;setSavePrintBtn(btnLabel,false)}",
    " finally{savePrintBusy=false;window.__vfTicketOperationGraceUntil=Date.now()+15000;window.__vfTicketOperationBusy=false;vfEndNativeTicketGuard();setSavePrintBtn(btnLabel,false)}"],
   ["if(msg.type==='force_logout'){disconnectWs(); forceLogout(msg.payload?.message||'Acceso bloqueado'); return}",
-   "if(msg.type==='force_logout'){if(vfTicketSessionProtected()){window.__vfTicketOperationGraceUntil=Math.max(Number(window.__vfTicketOperationGraceUntil||0),Date.now()+15000);show((msg.payload?.message||'Validación de sesión')+' · Se revisará al terminar la impresión.');return}disconnectWs();forceLogout(msg.payload?.message||'Acceso bloqueado');return}"]
+   "if(msg.type==='force_logout'){if(vfTicketSessionProtected()){window.__vfTicketOperationGraceUntil=Math.max(Number(window.__vfTicketOperationGraceUntil||0),Date.now()+15000);show((msg.payload?.message||'Validación de sesión')+' · Se revisará al terminar la impresión.');return}disconnectWs();forceLogout(msg.payload?.message||'Acceso bloqueado');return}"],
+  ["window.addEventListener('error',e=>show('Error POS: '+e.message)); refreshDeviceProfile(); applyApkLayout(); startAdminSystemWatch();",
+   "window.addEventListener('error',e=>{const m=String(e&&e.message||'').trim();if(!m||/^Script error\.?$/i.test(m)){try{e.preventDefault()}catch(_e){}return}try{console.error('[POS JS]',m,e&&e.filename||'',e&&e.lineno||0)}catch(_e){}}); refreshDeviceProfile(); applyApkLayout(); startAdminSystemWatch();"]
 
 
 ];
@@ -5159,6 +5241,280 @@ window.LizLotteryPrintHF6={
 </script>`;
 
 
+
+// LIZLOTTERY_H43_SP_GEO1_HF7_SILENT_OFFLINE_RUNTIME
+
+
+// LIZLOTTERY_H43_SP_GEO1_HF8_EDITABLE_PREVIEW_MODERN_MANUAL_ONLY
+const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ticket-modern-hf8-css">
+#ticketPreviewPanel{display:none!important;position:fixed!important;inset:0!important;z-index:340!important;padding:12px!important;background:rgba(2,6,23,.72)!important;backdrop-filter:blur(5px)!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+#ticketPreviewPanel.show:not(.vfHf8Open){display:none!important}
+#ticketPreviewPanel.vfHf8Open{display:flex!important}
+#ticketPreviewPanel .vfHf8Card{width:min(94vw,390px)!important;max-width:390px!important;max-height:min(86dvh,650px)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;padding:0!important;margin:auto!important;border:1px solid rgba(148,163,184,.28)!important;border-radius:22px!important;background:#f8fafc!important;color:#0f172a!important;box-shadow:0 26px 80px rgba(2,6,23,.55)!important}
+#ticketPreviewPanel .vfHf8Head{display:flex!important;align-items:center!important;gap:10px!important;padding:13px 14px 11px!important;background:linear-gradient(135deg,#0f172a,#1e293b)!important;color:#fff!important}
+#ticketPreviewPanel .vfHf8Icon{width:36px!important;height:36px!important;display:grid!important;place-items:center!important;border-radius:12px!important;background:rgba(255,255,255,.1)!important;font-size:18px!important;flex:0 0 auto!important}
+#ticketPreviewPanel .vfHf8Title{min-width:0!important;flex:1!important}
+#ticketPreviewPanel .vfHf8Title h3{margin:0!important;font-size:17px!important;line-height:1.2!important;color:#fff!important}
+#ticketPreviewPanel .vfHf8Title p{margin:3px 0 0!important;font-size:11px!important;color:#cbd5e1!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+#ticketPreviewPanel .vfHf8Close{width:36px!important;height:36px!important;min-width:36px!important;border:0!important;border-radius:12px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;font-size:21px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf8Body{display:flex!important;flex-direction:column!important;gap:8px!important;min-height:0!important;padding:10px!important;overflow:hidden!important}
+#ticketPreviewPanel .vfHf8Stats{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important}
+#ticketPreviewPanel .vfHf8Stat{padding:8px 10px!important;border:1px solid #e2e8f0!important;border-radius:13px!important;background:#fff!important}
+#ticketPreviewPanel .vfHf8Stat small{display:block!important;font-size:10px!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#64748b!important}
+#ticketPreviewPanel .vfHf8Stat strong{display:block!important;margin-top:2px!important;font-size:16px!important;color:#0f172a!important}
+#ticketPreviewPanel .vfHf8List{display:flex!important;flex-direction:column!important;gap:6px!important;min-height:78px!important;max-height:min(30dvh,220px)!important;overflow-y:auto!important;padding-right:2px!important}
+#ticketPreviewPanel .vfHf8Empty{padding:18px 12px!important;text-align:center!important;border:1px dashed #cbd5e1!important;border-radius:14px!important;background:#fff!important;color:#64748b!important}
+#ticketPreviewPanel .vfHf8Row{display:grid!important;grid-template-columns:1fr auto!important;gap:8px!important;align-items:center!important;padding:9px 10px!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;box-shadow:0 2px 8px rgba(15,23,42,.04)!important}
+#ticketPreviewPanel .vfHf8RowMain{min-width:0!important}
+#ticketPreviewPanel .vfHf8RowTop{display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important}
+#ticketPreviewPanel .vfHf8Num{font-size:17px!important;font-weight:900!important;color:#0f172a!important;white-space:nowrap!important}
+#ticketPreviewPanel .vfHf8Type{padding:3px 6px!important;border-radius:999px!important;background:#e0f2fe!important;color:#075985!important;font-size:9px!important;font-weight:900!important;text-transform:uppercase!important;white-space:nowrap!important}
+#ticketPreviewPanel .vfHf8Meta{margin-top:3px!important;font-size:11px!important;color:#64748b!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+#ticketPreviewPanel .vfHf8Amount{margin-top:3px!important;font-size:13px!important;font-weight:900!important;color:#0f766e!important}
+#ticketPreviewPanel .vfHf8RowActions{display:flex!important;gap:5px!important}
+#ticketPreviewPanel .vfHf8Mini{width:34px!important;height:34px!important;display:grid!important;place-items:center!important;border:0!important;border-radius:11px!important;font-size:14px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf8Edit{background:#e0f2fe!important;color:#075985!important}
+#ticketPreviewPanel .vfHf8Delete{background:#ffe4e6!important;color:#be123c!important}
+#ticketPreviewPanel .vfHf8ReceiptWrap{min-height:0!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;overflow:hidden!important}
+#ticketPreviewPanel .vfHf8ReceiptHead{display:flex!important;justify-content:space-between!important;align-items:center!important;padding:7px 9px!important;border-bottom:1px solid #e2e8f0!important;background:#f1f5f9!important;font-size:10px!important;font-weight:900!important;color:#475569!important;text-transform:uppercase!important}
+#ticketPreviewPanel .vfHf8Receipt{margin:0!important;min-height:72px!important;max-height:min(18dvh,135px)!important;overflow-y:auto!important;padding:8px 10px!important;background:#fff!important;color:#000!important;font:10px/1.25 monospace!important;white-space:pre-wrap!important}
+#ticketPreviewPanel .vfHf8Actions{display:grid!important;grid-template-columns:1fr 1fr 1.15fr!important;gap:7px!important;padding:0 10px 10px!important;background:#f8fafc!important}
+#ticketPreviewPanel .vfHf8Actions button{min-height:40px!important;padding:8px 7px!important;border:0!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf8Back{background:#e2e8f0!important;color:#334155!important}
+#ticketPreviewPanel .vfHf8Lottery{background:#dbeafe!important;color:#1d4ed8!important}
+#ticketPreviewPanel .vfHf8Print{background:#0ea5e9!important;color:#06243a!important}
+#ticketPreviewPanel .vfHf8CancelCopy{grid-column:1/-1!important;background:#ffe4e6!important;color:#be123c!important}
+@media(max-height:640px){#ticketPreviewPanel .vfHf8Card{max-height:94dvh!important;border-radius:16px!important}#ticketPreviewPanel .vfHf8List{max-height:25dvh!important}#ticketPreviewPanel .vfHf8Receipt{max-height:14dvh!important}}
+</style>
+<script id="vf230-editable-ticket-modern-hf8">
+(function(){
+  'use strict';
+  if(window.__vf230EditableTicketModern)return;
+  window.__vf230EditableTicketModern=true;
+  window.__vfHf8EditableOpen=false;
+
+  function byId(id){return document.getElementById(id);}
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+  function money(v){var n=Number(v||0);return (Number.isFinite(n)?n:0).toFixed(2);}
+  function list(){try{if(typeof editPlaysList==='function')return editPlaysList()||[];}catch(e){}try{return Array.isArray(window.plays)?window.plays:[];}catch(e){return [];}}
+  function playType(p){var t=String(p&&p.type||'directo').toLowerCase();try{if(typeof typeName==='function')return String(typeName(t));}catch(e){}return t;}
+  function playNumber(p){try{if(typeof ticketPlayNumFmt==='function')return ticketPlayNumFmt(p);}catch(e){}return String(p&&p.number||'');}
+  function lottery(p){try{if(typeof playLotteryLabel==='function')return String(playLotteryLabel(p));}catch(e){}return String(p&&p.lottery||'Lotería');}
+  function receipt(items){try{if(typeof screenTicketPreview==='function')return String(screenTicketPreview(items)||'');}catch(e){}return items.map(function(p,i){return (i+1)+'. '+playType(p)+' '+playNumber(p)+' RD$ '+money(p&&p.amount);}).join('\n');}
+  function ensure(){
+    var p=byId('ticketPreviewPanel');
+    if(!p)return null;
+    p.classList.remove('show','copy-edit-mode','ticket-edit-mode');
+    p.classList.add('vfHf8EditableShade');
+    if(!p.querySelector('.vfHf8Card')){
+      p.innerHTML=''
+        +'<section class="vfHf8Card" role="dialog" aria-modal="true" aria-labelledby="vfHf8Title">'
+        +'<header class="vfHf8Head"><div class="vfHf8Icon">✎</div><div class="vfHf8Title"><h3 id="vfHf8Title">Editar ticket</h3><p>Revise y corrija las jugadas antes de imprimir.</p></div><button type="button" class="vfHf8Close" aria-label="Cerrar" onclick="closeCurrentTicketPreview()">×</button></header>'
+        +'<div class="vfHf8Body"><div class="vfHf8Stats"><div class="vfHf8Stat"><small>Jugadas</small><strong id="vfHf8Count">0</strong></div><div class="vfHf8Stat"><small>Total</small><strong id="vfHf8Total">RD$ 0.00</strong></div></div><div id="vfHf8List" class="vfHf8List"></div><div class="vfHf8ReceiptWrap"><div class="vfHf8ReceiptHead"><span>Comprobante</span><span>Vista compacta</span></div><pre id="vfHf8Receipt" class="vfHf8Receipt"></pre></div></div>'
+        +'<footer id="vfHf8Actions" class="vfHf8Actions"></footer></section>';
+      p.onclick=function(event){if(event.target===p)window.closeCurrentTicketPreview();};
+    }
+    return p;
+  }
+  function render(){
+    var p=ensure();if(!p)return;
+    var items=list(),total=items.reduce(function(sum,x){return sum+Number(x&&x.amount||0);},0);
+    var count=byId('vfHf8Count'),totalEl=byId('vfHf8Total'),box=byId('vfHf8List'),thermal=byId('vfHf8Receipt'),actions=byId('vfHf8Actions');
+    if(count)count.textContent=String(items.length);
+    if(totalEl)totalEl.textContent='RD$ '+money(total);
+    if(box){
+      if(!items.length)box.innerHTML='<div class="vfHf8Empty">No hay jugadas para revisar.</div>';
+      else box.innerHTML=items.map(function(play,index){return '<article class="vfHf8Row"><div class="vfHf8RowMain"><div class="vfHf8RowTop"><span class="vfHf8Num">'+esc(playNumber(play))+'</span><span class="vfHf8Type">'+esc(playType(play))+'</span></div><div class="vfHf8Meta">'+esc(lottery(play))+'</div><div class="vfHf8Amount">RD$ '+money(play&&play.amount)+'</div></div><div class="vfHf8RowActions"><button type="button" class="vfHf8Mini vfHf8Edit" aria-label="Editar" onclick="vfHf8EditPlay('+index+')">✎</button><button type="button" class="vfHf8Mini vfHf8Delete" aria-label="Eliminar" onclick="vfHf8DeletePlay('+index+')">×</button></div></article>';}).join('');
+    }
+    if(thermal)thermal.textContent=receipt(items);
+    if(actions){
+      var canEdit=true;try{if(typeof canEditCart==='function')canEdit=!!canEditCart();}catch(e){}
+      var canSell=true;try{if(typeof canMod==='function')canSell=!!canMod('vender');}catch(e){}
+      actions.innerHTML='<button type="button" class="vfHf8Back" onclick="closeCurrentTicketPreview()">Cerrar</button>'
+        +(canEdit&&items.length?'<button type="button" class="vfHf8Lottery" onclick="vfHf8ChangeLottery()">Lotería</button>':'<button type="button" class="vfHf8Lottery" disabled> Lotería </button>')
+        +(canSell&&items.length?'<button type="button" class="vfHf8Print" onclick="vfHf8PrintTicket()">Imprimir</button>':'<button type="button" class="vfHf8Print" disabled>Imprimir</button>')
+        +(window.copiedTicketEditMode?'<button type="button" class="vfHf8CancelCopy" onclick="vfHf8CancelCopy()">Cancelar copia completa</button>':'');
+    }
+  }
+  function hide(){var p=byId('ticketPreviewPanel');if(p){p.classList.remove('show','vfHf8Open','copy-edit-mode','ticket-edit-mode');}window.__vfHf8EditableOpen=false;document.body.classList.remove('vfHf8EditableOpen');}
+  window.hideTicketPreviewPanel=hide;
+  window.closeCurrentTicketPreview=function(){hide();};
+  window.renderCurrentTicketModal=function(){render();};
+  window.openCurrentTicketPreview=function(manual){
+    if(manual!==true){hide();return false;}
+    var p=ensure();if(!p)return false;
+    render();p.classList.remove('show');p.classList.add('vfHf8Open');window.__vfHf8EditableOpen=true;document.body.classList.add('vfHf8EditableOpen');return true;
+  };
+  window.vfHf8EditPlay=function(index){try{if(typeof openEditPlayModal==='function')openEditPlayModal(Number(index));}catch(e){}};
+  window.vfHf8DeletePlay=function(index){try{if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));else{var items=list();items.splice(Number(index),1);if(typeof draw==='function')draw();}}catch(e){}render();};
+  window.vfHf8ChangeLottery=function(){try{if(typeof openBulkLotteryModal==='function')openBulkLotteryModal();}catch(e){}};
+  window.vfHf8PrintTicket=function(){var fromCopy=!!window.copiedTicketEditMode;hide();try{if(typeof window.openSavePrintPreview==='function')return window.openSavePrintPreview(fromCopy,true);}catch(e){}};
+  window.vfHf8CancelCopy=function(){hide();try{if(typeof cancelCopyEdit==='function')cancelCopyEdit(true);}catch(e){}};
+  function init(){
+    var p=ensure();if(p)p.classList.remove('show','vfHf8Open');
+    var eye=document.querySelector('.eyeBtn');
+    if(eye){eye.setAttribute('title','Editar ticket');eye.setAttribute('aria-label','Editar ticket');eye.onclick=function(event){try{if(event)event.preventDefault();}catch(e){}return window.openCurrentTicketPreview(true);};}
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>`;
+
+const POS_SILENT_OFFLINE_RUNTIME_HF7 = String.raw`<style id="vf228-silent-offline-hf7-css">
+#vf204-network-guard{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+html[data-vf228-offline="1"]:before{content:"";position:fixed;z-index:2147483646;left:0;right:0;top:0;height:3px;background:#d97706;opacity:.82;pointer-events:none}
+html[data-vf228-offline="1"] [data-vf228-network-blocked="1"]{opacity:.66!important}
+</style>
+<script id="vf228-silent-offline-hf7">
+(function(){
+  'use strict';
+  if(window.__vf228SilentOfflineStable)return;
+  window.__vf228SilentOfflineStable=true;
+  window.__vf228PosRelease='HF7';
+
+  var root=document.documentElement;
+  var blocked=false;
+  var reason='';
+  var probeTimer=0;
+  var probeBusy=false;
+  var originalFetch=typeof window.fetch==='function'?window.fetch.bind(window):null;
+
+  function text(value){return String(value==null?'':value).trim();}
+  function networkText(value){return /failed to fetch|fetch failed|networkerror|network request failed|load failed|err_internet_disconnected|err_network_changed|sin conex|no hay conex|internet lento|servidor no disponible|sesión inválida|sesion invalida|sesión vencida/i.test(text(value));}
+  function safeControl(node){
+    if(!node||!node.closest)return false;
+    if(node.closest('#vf205-login-layer,#vfHf6PrintClose,[data-vf228-offline-safe="1"]'))return true;
+    var label=text(node.textContent||node.value||node.getAttribute&&node.getAttribute('aria-label')).toLowerCase();
+    return /^(cerrar|volver|atrás|atras|menú|menu)$/.test(label);
+  }
+  function controls(){return Array.prototype.slice.call(document.querySelectorAll('button,input,select,textarea,[role="button"]'));}
+  function disableControl(node){
+    if(!node||safeControl(node))return;
+    if(!node.hasAttribute('data-vf228-prev-disabled'))node.setAttribute('data-vf228-prev-disabled',node.disabled?'1':'0');
+    try{node.disabled=true}catch(e){}
+    node.setAttribute('data-vf228-network-blocked','1');
+  }
+  function restoreControl(node){
+    if(!node||!node.hasAttribute('data-vf228-prev-disabled'))return;
+    try{node.disabled=node.getAttribute('data-vf228-prev-disabled')==='1'}catch(e){}
+    node.removeAttribute('data-vf228-prev-disabled');
+    node.removeAttribute('data-vf228-network-blocked');
+  }
+  function hideOldNotices(){
+    var old=document.getElementById('vf204-network-guard');
+    if(old){old.style.setProperty('display','none','important');old.setAttribute('aria-hidden','true');}
+    var selector='[role="alert"],[aria-live],.alert,.toast,.toastify,.notification,.notice,.snackbar,.message,.error-message,.swal2-container,.iziToast-wrapper';
+    Array.prototype.slice.call(document.querySelectorAll(selector)).forEach(function(node){
+      if(networkText(node&&node.textContent)){node.style.setProperty('display','none','important');node.setAttribute('aria-hidden','true');}
+    });
+  }
+  function block(nextReason){
+    reason=text(nextReason)||'network';
+    blocked=true;
+    root.setAttribute('data-vf228-offline','1');
+    controls().forEach(disableControl);
+    hideOldNotices();
+  }
+  function unblock(){
+    blocked=false;reason='';
+    root.removeAttribute('data-vf228-offline');
+    controls().forEach(restoreControl);
+    hideOldNotices();
+  }
+  function hint(){
+    hideOldNotices();
+    scheduleProbe(1600);
+  }
+  function sessionHold(){
+    hideOldNotices();
+    scheduleProbe(2200);
+  }
+  function scheduleProbe(delay){
+    if(probeTimer)clearTimeout(probeTimer);
+    probeTimer=setTimeout(probe,Math.max(300,Number(delay||0)));
+  }
+  function probe(){
+    probeTimer=0;
+    if(probeBusy||!originalFetch)return;
+    probeBusy=true;
+    originalFetch('/api/health?_vf228='+Date.now(),{cache:'no-store',headers:{'Cache-Control':'no-cache'}})
+      .then(function(response){if(response&&response.ok)unblock();})
+      .catch(function(){})
+      .then(function(){probeBusy=false;if(blocked)scheduleProbe(6000);});
+  }
+  function patchNotifiers(){
+    ['show','showToast','toast','notify','notification','showError','errorToast'].forEach(function(name){
+      var fn=window[name];
+      if(typeof fn!=='function'||fn.__vf228Silent)return;
+      var wrapped=function(){
+        var value=Array.prototype.map.call(arguments,function(v){return v&&v.message?v.message:v;}).join(' ');
+        if(networkText(value)){hint();return;}
+        return fn.apply(this,arguments);
+      };
+      wrapped.__vf228Silent=true;
+      window[name]=wrapped;
+    });
+  }
+  function installLegacyBridge(){
+    var guard=window.LizLotteryNetworkGuard||{};
+    guard.freeze=function(){block('legacy-freeze')};
+    guard.confirmedOffline=function(){block('legacy-confirmed')};
+    guard.networkHint=hint;
+    guard.networkLost=hint;
+    guard.networkAvailable=function(){scheduleProbe(250)};
+    guard.restore=unblock;
+    guard.isFrozen=function(){return blocked};
+    window.LizLotteryNetworkGuard=guard;
+  }
+
+  window.LizLotterySilentOfflineGuard={
+    block:block,
+    unblock:unblock,
+    hint:hint,
+    sessionHold:sessionHold,
+    isBlocked:function(){return blocked},
+    reason:function(){return reason},
+    probe:function(){scheduleProbe(0)}
+  };
+
+  document.addEventListener('click',function(event){
+    if(!blocked)return;
+    var target=event.target&&event.target.closest?event.target.closest('button,input,select,textarea,[role="button"]'):null;
+    if(!target||safeControl(target))return;
+    event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+  },true);
+  document.addEventListener('submit',function(event){
+    if(!blocked)return;
+    event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+  },true);
+  document.addEventListener('keydown',function(event){
+    if(!blocked)return;
+    var target=event.target;
+    if(!target||safeControl(target))return;
+    if(target.matches&&target.matches('input,select,textarea')){event.preventDefault();event.stopPropagation();}
+  },true);
+
+  window.addEventListener('offline',function(){scheduleProbe(1500)});
+  window.addEventListener('online',function(){scheduleProbe(250)});
+  window.addEventListener('error',function(event){
+    var message=text(event&&event.message);
+    if(!message||/^Script error\.?$/i.test(message)){
+      try{event.preventDefault()}catch(e){}
+      try{event.stopImmediatePropagation()}catch(e){}
+      return false;
+    }
+  },true);
+  window.addEventListener('unhandledrejection',function(event){
+    var value=event&&event.reason&&(event.reason.message||event.reason);
+    if(networkText(value)){try{event.preventDefault()}catch(e){}hint();}
+  },true);
+
+  function ready(){hideOldNotices();patchNotifiers();installLegacyBridge();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+  setTimeout(ready,500);
+  setTimeout(ready,1800);
+})();
+</script>`;
+
 function serveFile(req, res, file){
   if(fs.existsSync(file) && fs.statSync(file).isDirectory()) file=path.join(file,'index.html');
   if(!fs.existsSync(file)) return sendPublicNotFound(res);
@@ -5199,7 +5555,13 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf226-modern-ticket-checkout-hf5["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf226-modern-ticket-checkout-hf5-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf227-print-floating-manual-hf6["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+        .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf228-silent-offline-hf7["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf197-unique-multilottery-preview-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf229-unique-plays-stable-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf230-editable-ticket-modern-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf230-editable-ticket-modern-hf8-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<style\s+id=["']vf228-silent-offline-hf7-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
         const headOpen=lower.indexOf('<head');
@@ -5222,9 +5584,9 @@ function serveFile(req, res, file){
           ?html.slice(0,headEnd+1)+'\n'+POS_NETWORK_ANTIFRAUD_RUNTIME_H14+'\n'+html.slice(headEnd+1)
           :POS_NETWORK_ANTIFRAUD_RUNTIME_H14+'\n'+html;
       }
-      if(!html.includes('vf197-unique-multilottery-preview-runtime')){
+      if(!html.includes('vf229-unique-plays-stable-hf8')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_H7+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_H7;
+        html=close>=0?html.slice(0,close)+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+html.slice(close):html+POS_UNIQUE_PLAYS_RUNTIME_HF8;
       }
       if(!html.includes('vf221-global-stability-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -5251,6 +5613,14 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+html.slice(close):html+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
       }
+      if(!html.includes('vf230-editable-ticket-modern-hf8')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_EDITABLE_PREVIEW_RUNTIME_HF8+'\n'+html.slice(close):html+POS_EDITABLE_PREVIEW_RUNTIME_HF8;
+      }
+      if(!html.includes('vf228-silent-offline-hf7')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_SILENT_OFFLINE_RUNTIME_HF7+'\n'+html.slice(close):html+POS_SILENT_OFFLINE_RUNTIME_HF7;
+      }
       const payload=Buffer.from(html,'utf8');
       headers['Content-Length']=String(payload.length);
       res.writeHead(200,headers);
@@ -5272,8 +5642,14 @@ function serveFile(req, res, file){
             .replace(/<script\s+id=["']vf226-modern-ticket-checkout-hf5["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
             .replace(/<style\s+id=["']vf226-modern-ticket-checkout-hf5-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
             .replace(/<script\s+id=["']vf227-print-floating-manual-hf6["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-            .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
+            .replace(/<style\s+id=["']vf227-print-floating-manual-hf6-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf228-silent-offline-hf7["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf228-silent-offline-hf7-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf197-unique-multilottery-preview-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf229-unique-plays-stable-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<script\s+id=["']vf230-editable-ticket-modern-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf230-editable-ticket-modern-hf8-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_EDITABLE_PREVIEW_RUNTIME_HF8+'\n'+POS_SILENT_OFFLINE_RUNTIME_HF7;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -8749,7 +9125,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'DEFERRED_NATIVE_SESSION_RECHECK_NO_TOKEN_CLEAR_HF6',ticketPreviewMode:'FLOATING_MANUAL_RECEIPT_VISIBLE_HF6',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF6',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF6'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_SILENT_RECHECK_HF8',ticketPreviewMode:'MODERN_EDITABLE_MANUAL_ONLY_HF8',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF8',networkMode:'SILENT_LOCK_NO_RELOAD_HF8',scriptErrorMode:'GENERIC_SCRIPT_ERROR_SUPPRESSED_HF8',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF8'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
