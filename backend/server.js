@@ -29,7 +29,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF1_UUID_V4_TICKET_MONOCHROME
 // LIZLOTTERY_H43_SP_GEO1_HF6_IMPRIMIR_MODAL_MANUAL_SESSION_STABLE
 // LIZLOTTERY_H43_SP_GEO1_HF7_POS_SILENT_OFFLINE_STABLE
-// LIZLOTTERY_H43_SP_GEO1_HF8_EDITABLE_PREVIEW_MODERN_MANUAL_ONLY
+// LIZLOTTERY_H43_SP_GEO1_HF9_EDITABLE_PREVIEW_SINGLE_SCROLL_TOUCH
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -46,7 +46,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 
 const PORT = process.env.PORT || 3000;
 const BUILD_VERSION = '1.0.230';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF8-EDITABLE-PREVIEW-MODERN-MANUAL-ONLY';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF9-EDITABLE-PREVIEW-SINGLE-SCROLL-TOUCH';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -5245,52 +5245,115 @@ window.LizLotteryPrintHF6={
 // LIZLOTTERY_H43_SP_GEO1_HF7_SILENT_OFFLINE_RUNTIME
 
 
-// LIZLOTTERY_H43_SP_GEO1_HF8_EDITABLE_PREVIEW_MODERN_MANUAL_ONLY
-const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ticket-modern-hf8-css">
-#ticketPreviewPanel{display:none!important;position:fixed!important;inset:0!important;z-index:340!important;padding:12px!important;background:rgba(2,6,23,.72)!important;backdrop-filter:blur(5px)!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+// LIZLOTTERY_H43_SP_GEO1_HF9_EDITABLE_PREVIEW_SINGLE_SCROLL_TOUCH
+const POS_EDITABLE_PREVIEW_RUNTIME_HF9 = String.raw`<style id="vf231-editable-ticket-scroll-hf9-css">
+body.vfHf8EditableOpen{overflow:hidden!important;overscroll-behavior:none!important}
+#ticketPreviewPanel{
+ display:none!important;position:fixed!important;inset:0!important;z-index:340!important;
+ padding:max(6px,env(safe-area-inset-top,0px)) 7px max(6px,env(safe-area-inset-bottom,0px))!important;
+ background:rgba(2,6,23,.74)!important;backdrop-filter:blur(5px)!important;
+ align-items:flex-start!important;justify-content:center!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
+ touch-action:pan-y!important;box-sizing:border-box!important
+}
 #ticketPreviewPanel.show:not(.vfHf8Open){display:none!important}
 #ticketPreviewPanel.vfHf8Open{display:flex!important}
-#ticketPreviewPanel .vfHf8Card{width:min(94vw,390px)!important;max-width:390px!important;max-height:min(86dvh,650px)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;padding:0!important;margin:auto!important;border:1px solid rgba(148,163,184,.28)!important;border-radius:22px!important;background:#f8fafc!important;color:#0f172a!important;box-shadow:0 26px 80px rgba(2,6,23,.55)!important}
-#ticketPreviewPanel .vfHf8Head{display:flex!important;align-items:center!important;gap:10px!important;padding:13px 14px 11px!important;background:linear-gradient(135deg,#0f172a,#1e293b)!important;color:#fff!important}
-#ticketPreviewPanel .vfHf8Icon{width:36px!important;height:36px!important;display:grid!important;place-items:center!important;border-radius:12px!important;background:rgba(255,255,255,.1)!important;font-size:18px!important;flex:0 0 auto!important}
+#ticketPreviewPanel .vfHf8Card{
+ width:min(96vw,400px)!important;max-width:400px!important;
+ height:min(94dvh,690px)!important;max-height:calc(100dvh - 12px)!important;
+ display:grid!important;grid-template-rows:auto minmax(0,1fr) auto!important;
+ overflow:hidden!important;padding:0!important;margin:auto!important;
+ border:1px solid rgba(148,163,184,.3)!important;border-radius:20px!important;
+ background:#f8fafc!important;color:#0f172a!important;
+ box-shadow:0 24px 75px rgba(2,6,23,.58)!important;
+ touch-action:pan-y!important;box-sizing:border-box!important
+}
+#ticketPreviewPanel .vfHf8Head{
+ display:flex!important;align-items:center!important;gap:10px!important;
+ padding:12px 13px 10px!important;background:linear-gradient(135deg,#0f172a,#1e293b)!important;
+ color:#fff!important;position:relative!important;z-index:4!important;flex-shrink:0!important
+}
+#ticketPreviewPanel .vfHf8Icon{
+ width:36px!important;height:36px!important;display:grid!important;place-items:center!important;
+ border-radius:12px!important;background:rgba(255,255,255,.1)!important;font-size:18px!important;flex:0 0 auto!important
+}
 #ticketPreviewPanel .vfHf8Title{min-width:0!important;flex:1!important}
 #ticketPreviewPanel .vfHf8Title h3{margin:0!important;font-size:17px!important;line-height:1.2!important;color:#fff!important}
 #ticketPreviewPanel .vfHf8Title p{margin:3px 0 0!important;font-size:11px!important;color:#cbd5e1!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-#ticketPreviewPanel .vfHf8Close{width:36px!important;height:36px!important;min-width:36px!important;border:0!important;border-radius:12px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;font-size:21px!important;font-weight:900!important}
-#ticketPreviewPanel .vfHf8Body{display:flex!important;flex-direction:column!important;gap:8px!important;min-height:0!important;padding:10px!important;overflow:hidden!important}
-#ticketPreviewPanel .vfHf8Stats{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important}
+#ticketPreviewPanel .vfHf8Close{
+ width:38px!important;height:38px!important;min-width:38px!important;border:0!important;border-radius:12px!important;
+ background:rgba(255,255,255,.13)!important;color:#fff!important;font-size:22px!important;font-weight:900!important;
+ touch-action:manipulation!important
+}
+#ticketPreviewPanel .vfHf8Body{
+ display:block!important;min-height:0!important;padding:9px!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
+ touch-action:pan-y!important;scroll-behavior:smooth!important;scrollbar-width:thin!important
+}
+#ticketPreviewPanel .vfHf8Stats{
+ display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;
+ position:sticky!important;top:-9px!important;z-index:3!important;
+ padding:9px 0 7px!important;background:#f8fafc!important
+}
 #ticketPreviewPanel .vfHf8Stat{padding:8px 10px!important;border:1px solid #e2e8f0!important;border-radius:13px!important;background:#fff!important}
 #ticketPreviewPanel .vfHf8Stat small{display:block!important;font-size:10px!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:#64748b!important}
 #ticketPreviewPanel .vfHf8Stat strong{display:block!important;margin-top:2px!important;font-size:16px!important;color:#0f172a!important}
-#ticketPreviewPanel .vfHf8List{display:flex!important;flex-direction:column!important;gap:6px!important;min-height:78px!important;max-height:min(30dvh,220px)!important;overflow-y:auto!important;padding-right:2px!important}
+#ticketPreviewPanel .vfHf8List{
+ display:flex!important;flex-direction:column!important;gap:8px!important;
+ min-height:78px!important;max-height:none!important;overflow:visible!important;
+ padding:0 0 9px!important;touch-action:pan-y!important
+}
 #ticketPreviewPanel .vfHf8Empty{padding:18px 12px!important;text-align:center!important;border:1px dashed #cbd5e1!important;border-radius:14px!important;background:#fff!important;color:#64748b!important}
-#ticketPreviewPanel .vfHf8Row{display:grid!important;grid-template-columns:1fr auto!important;gap:8px!important;align-items:center!important;padding:9px 10px!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;box-shadow:0 2px 8px rgba(15,23,42,.04)!important}
-#ticketPreviewPanel .vfHf8RowMain{min-width:0!important}
+#ticketPreviewPanel .vfHf8Row{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;
+ align-items:stretch!important;padding:10px!important;border:1px solid #e2e8f0!important;
+ border-radius:15px!important;background:#fff!important;box-shadow:0 2px 9px rgba(15,23,42,.05)!important;
+ touch-action:pan-y!important
+}
+#ticketPreviewPanel .vfHf8RowMain{min-width:0!important;touch-action:pan-y!important}
 #ticketPreviewPanel .vfHf8RowTop{display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important}
-#ticketPreviewPanel .vfHf8Num{font-size:17px!important;font-weight:900!important;color:#0f172a!important;white-space:nowrap!important}
-#ticketPreviewPanel .vfHf8Type{padding:3px 6px!important;border-radius:999px!important;background:#e0f2fe!important;color:#075985!important;font-size:9px!important;font-weight:900!important;text-transform:uppercase!important;white-space:nowrap!important}
-#ticketPreviewPanel .vfHf8Meta{margin-top:3px!important;font-size:11px!important;color:#64748b!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-#ticketPreviewPanel .vfHf8Amount{margin-top:3px!important;font-size:13px!important;font-weight:900!important;color:#0f766e!important}
-#ticketPreviewPanel .vfHf8RowActions{display:flex!important;gap:5px!important}
-#ticketPreviewPanel .vfHf8Mini{width:34px!important;height:34px!important;display:grid!important;place-items:center!important;border:0!important;border-radius:11px!important;font-size:14px!important;font-weight:900!important}
-#ticketPreviewPanel .vfHf8Edit{background:#e0f2fe!important;color:#075985!important}
+#ticketPreviewPanel .vfHf8Num{font-size:18px!important;font-weight:900!important;color:#0f172a!important;white-space:nowrap!important}
+#ticketPreviewPanel .vfHf8Type{padding:3px 7px!important;border-radius:999px!important;background:#e0f2fe!important;color:#075985!important;font-size:9px!important;font-weight:900!important;text-transform:uppercase!important;white-space:nowrap!important}
+#ticketPreviewPanel .vfHf8Meta{margin-top:3px!important;font-size:11px!important;color:#64748b!important;white-space:normal!important;overflow-wrap:anywhere!important}
+#ticketPreviewPanel .vfHf8Amount{margin-top:4px!important;font-size:14px!important;font-weight:900!important;color:#0f766e!important}
+#ticketPreviewPanel .vfHf8RowActions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;width:100%!important}
+#ticketPreviewPanel .vfHf8Mini{
+ width:100%!important;height:39px!important;min-height:39px!important;display:flex!important;align-items:center!important;
+ justify-content:center!important;gap:5px!important;border:0!important;border-radius:11px!important;
+ padding:7px 8px!important;font-size:12px!important;font-weight:900!important;touch-action:manipulation!important
+}
+#ticketPreviewPanel .vfHf8Edit{background:#dbeafe!important;color:#1d4ed8!important}
 #ticketPreviewPanel .vfHf8Delete{background:#ffe4e6!important;color:#be123c!important}
-#ticketPreviewPanel .vfHf8ReceiptWrap{min-height:0!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;overflow:hidden!important}
-#ticketPreviewPanel .vfHf8ReceiptHead{display:flex!important;justify-content:space-between!important;align-items:center!important;padding:7px 9px!important;border-bottom:1px solid #e2e8f0!important;background:#f1f5f9!important;font-size:10px!important;font-weight:900!important;color:#475569!important;text-transform:uppercase!important}
-#ticketPreviewPanel .vfHf8Receipt{margin:0!important;min-height:72px!important;max-height:min(18dvh,135px)!important;overflow-y:auto!important;padding:8px 10px!important;background:#fff!important;color:#000!important;font:10px/1.25 monospace!important;white-space:pre-wrap!important}
-#ticketPreviewPanel .vfHf8Actions{display:grid!important;grid-template-columns:1fr 1fr 1.15fr!important;gap:7px!important;padding:0 10px 10px!important;background:#f8fafc!important}
-#ticketPreviewPanel .vfHf8Actions button{min-height:40px!important;padding:8px 7px!important;border:0!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important}
+#ticketPreviewPanel .vfHf8ReceiptWrap{min-height:0!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;overflow:hidden!important;margin-bottom:2px!important}
+#ticketPreviewPanel .vfHf8ReceiptHead{display:flex!important;justify-content:space-between!important;align-items:center!important;padding:8px 9px!important;border-bottom:1px solid #e2e8f0!important;background:#f1f5f9!important;font-size:10px!important;font-weight:900!important;color:#475569!important;text-transform:uppercase!important}
+#ticketPreviewPanel .vfHf8Receipt{margin:0!important;min-height:72px!important;max-height:none!important;overflow:visible!important;padding:9px 10px!important;background:#fff!important;color:#000!important;font:10px/1.3 monospace!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+#ticketPreviewPanel .vfHf8Actions{
+ display:grid!important;grid-template-columns:1fr 1fr!important;gap:7px!important;
+ padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px))!important;
+ border-top:1px solid #e2e8f0!important;background:#f8fafc!important;
+ position:relative!important;z-index:5!important;flex-shrink:0!important
+}
+#ticketPreviewPanel .vfHf8Actions button{min-height:41px!important;padding:8px 7px!important;border:0!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important;touch-action:manipulation!important}
 #ticketPreviewPanel .vfHf8Back{background:#e2e8f0!important;color:#334155!important}
 #ticketPreviewPanel .vfHf8Lottery{background:#dbeafe!important;color:#1d4ed8!important}
-#ticketPreviewPanel .vfHf8Print{background:#0ea5e9!important;color:#06243a!important}
+#ticketPreviewPanel .vfHf8Print{grid-column:1/-1!important;background:#0ea5e9!important;color:#06243a!important}
 #ticketPreviewPanel .vfHf8CancelCopy{grid-column:1/-1!important;background:#ffe4e6!important;color:#be123c!important}
-@media(max-height:640px){#ticketPreviewPanel .vfHf8Card{max-height:94dvh!important;border-radius:16px!important}#ticketPreviewPanel .vfHf8List{max-height:25dvh!important}#ticketPreviewPanel .vfHf8Receipt{max-height:14dvh!important}}
+@media(max-height:640px){
+ #ticketPreviewPanel{padding:4px!important}
+ #ticketPreviewPanel .vfHf8Card{height:calc(100dvh - 8px)!important;max-height:calc(100dvh - 8px)!important;border-radius:15px!important}
+ #ticketPreviewPanel .vfHf8Head{padding:9px 11px!important}
+ #ticketPreviewPanel .vfHf8Body{padding:7px!important}
+ #ticketPreviewPanel .vfHf8Stats{top:-7px!important;padding:7px 0 6px!important}
+ #ticketPreviewPanel .vfHf8Actions{padding:7px!important}
+}
 </style>
-<script id="vf230-editable-ticket-modern-hf8">
+<script id="vf231-editable-ticket-scroll-hf9">
 (function(){
   'use strict';
-  if(window.__vf230EditableTicketModern)return;
-  window.__vf230EditableTicketModern=true;
+  if(window.__vf231EditableTicketScroll)return;
+  window.__vf231EditableTicketScroll=true;
   window.__vfHf8EditableOpen=false;
 
   function byId(id){return document.getElementById(id);}
@@ -5310,7 +5373,7 @@ const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ti
       p.innerHTML=''
         +'<section class="vfHf8Card" role="dialog" aria-modal="true" aria-labelledby="vfHf8Title">'
         +'<header class="vfHf8Head"><div class="vfHf8Icon">✎</div><div class="vfHf8Title"><h3 id="vfHf8Title">Editar ticket</h3><p>Revise y corrija las jugadas antes de imprimir.</p></div><button type="button" class="vfHf8Close" aria-label="Cerrar" onclick="closeCurrentTicketPreview()">×</button></header>'
-        +'<div class="vfHf8Body"><div class="vfHf8Stats"><div class="vfHf8Stat"><small>Jugadas</small><strong id="vfHf8Count">0</strong></div><div class="vfHf8Stat"><small>Total</small><strong id="vfHf8Total">RD$ 0.00</strong></div></div><div id="vfHf8List" class="vfHf8List"></div><div class="vfHf8ReceiptWrap"><div class="vfHf8ReceiptHead"><span>Comprobante</span><span>Vista compacta</span></div><pre id="vfHf8Receipt" class="vfHf8Receipt"></pre></div></div>'
+        +'<div id="vfHf9ScrollBody" class="vfHf8Body"><div class="vfHf8Stats"><div class="vfHf8Stat"><small>Jugadas</small><strong id="vfHf8Count">0</strong></div><div class="vfHf8Stat"><small>Total</small><strong id="vfHf8Total">RD$ 0.00</strong></div></div><div id="vfHf8List" class="vfHf8List"></div><div class="vfHf8ReceiptWrap"><div class="vfHf8ReceiptHead"><span>Comprobante</span><span>Vista compacta</span></div><pre id="vfHf8Receipt" class="vfHf8Receipt"></pre></div></div>'
         +'<footer id="vfHf8Actions" class="vfHf8Actions"></footer></section>';
       p.onclick=function(event){if(event.target===p)window.closeCurrentTicketPreview();};
     }
@@ -5318,13 +5381,14 @@ const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ti
   }
   function render(){
     var p=ensure();if(!p)return;
+    var scrollBox=byId('vfHf9ScrollBody'),savedScroll=scrollBox?Number(scrollBox.scrollTop||0):0;
     var items=list(),total=items.reduce(function(sum,x){return sum+Number(x&&x.amount||0);},0);
     var count=byId('vfHf8Count'),totalEl=byId('vfHf8Total'),box=byId('vfHf8List'),thermal=byId('vfHf8Receipt'),actions=byId('vfHf8Actions');
     if(count)count.textContent=String(items.length);
     if(totalEl)totalEl.textContent='RD$ '+money(total);
     if(box){
       if(!items.length)box.innerHTML='<div class="vfHf8Empty">No hay jugadas para revisar.</div>';
-      else box.innerHTML=items.map(function(play,index){return '<article class="vfHf8Row"><div class="vfHf8RowMain"><div class="vfHf8RowTop"><span class="vfHf8Num">'+esc(playNumber(play))+'</span><span class="vfHf8Type">'+esc(playType(play))+'</span></div><div class="vfHf8Meta">'+esc(lottery(play))+'</div><div class="vfHf8Amount">RD$ '+money(play&&play.amount)+'</div></div><div class="vfHf8RowActions"><button type="button" class="vfHf8Mini vfHf8Edit" aria-label="Editar" onclick="vfHf8EditPlay('+index+')">✎</button><button type="button" class="vfHf8Mini vfHf8Delete" aria-label="Eliminar" onclick="vfHf8DeletePlay('+index+')">×</button></div></article>';}).join('');
+      else box.innerHTML=items.map(function(play,index){return '<article class="vfHf8Row"><div class="vfHf8RowMain"><div class="vfHf8RowTop"><span class="vfHf8Num">'+esc(playNumber(play))+'</span><span class="vfHf8Type">'+esc(playType(play))+'</span></div><div class="vfHf8Meta">'+esc(lottery(play))+'</div><div class="vfHf8Amount">RD$ '+money(play&&play.amount)+'</div></div><div class="vfHf8RowActions"><button type="button" class="vfHf8Mini vfHf8Edit" aria-label="Editar jugada" onclick="vfHf8EditPlay('+index+')">✎ Editar</button><button type="button" class="vfHf8Mini vfHf8Delete" aria-label="Eliminar jugada" onclick="vfHf8DeletePlay('+index+')">× Eliminar</button></div></article>';}).join('');
     }
     if(thermal)thermal.textContent=receipt(items);
     if(actions){
@@ -5335,6 +5399,7 @@ const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ti
         +(canSell&&items.length?'<button type="button" class="vfHf8Print" onclick="vfHf8PrintTicket()">Imprimir</button>':'<button type="button" class="vfHf8Print" disabled>Imprimir</button>')
         +(window.copiedTicketEditMode?'<button type="button" class="vfHf8CancelCopy" onclick="vfHf8CancelCopy()">Cancelar copia completa</button>':'');
     }
+    if(scrollBox){requestAnimationFrame(function(){try{scrollBox.scrollTop=Math.min(savedScroll,Math.max(0,scrollBox.scrollHeight-scrollBox.clientHeight));}catch(e){}});}
   }
   function hide(){var p=byId('ticketPreviewPanel');if(p){p.classList.remove('show','vfHf8Open','copy-edit-mode','ticket-edit-mode');}window.__vfHf8EditableOpen=false;document.body.classList.remove('vfHf8EditableOpen');}
   window.hideTicketPreviewPanel=hide;
@@ -5343,9 +5408,9 @@ const POS_EDITABLE_PREVIEW_RUNTIME_HF8 = String.raw`<style id="vf230-editable-ti
   window.openCurrentTicketPreview=function(manual){
     if(manual!==true){hide();return false;}
     var p=ensure();if(!p)return false;
-    render();p.classList.remove('show');p.classList.add('vfHf8Open');window.__vfHf8EditableOpen=true;document.body.classList.add('vfHf8EditableOpen');return true;
+    render();var sb=byId('vfHf9ScrollBody');if(sb)sb.scrollTop=0;p.classList.remove('show');p.classList.add('vfHf8Open');window.__vfHf8EditableOpen=true;document.body.classList.add('vfHf8EditableOpen');return true;
   };
-  window.vfHf8EditPlay=function(index){try{if(typeof openEditPlayModal==='function')openEditPlayModal(Number(index));}catch(e){}};
+  window.vfHf8EditPlay=function(index){var i=Number(index);hide();try{if(typeof openEditPlayModal==='function')openEditPlayModal(i);}catch(e){}};
   window.vfHf8DeletePlay=function(index){try{if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));else{var items=list();items.splice(Number(index),1);if(typeof draw==='function')draw();}}catch(e){}render();};
   window.vfHf8ChangeLottery=function(){try{if(typeof openBulkLotteryModal==='function')openBulkLotteryModal();}catch(e){}};
   window.vfHf8PrintTicket=function(){var fromCopy=!!window.copiedTicketEditMode;hide();try{if(typeof window.openSavePrintPreview==='function')return window.openSavePrintPreview(fromCopy,true);}catch(e){}};
@@ -5559,8 +5624,8 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf228-silent-offline-hf7["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf197-unique-multilottery-preview-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf229-unique-plays-stable-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf230-editable-ticket-modern-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<style\s+id=["']vf230-editable-ticket-modern-hf8-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf231-editable-ticket-scroll-hf9["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf231-editable-ticket-scroll-hf9-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<style\s+id=["']vf228-silent-offline-hf7-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
         const lower=html.toLowerCase();
@@ -5613,9 +5678,9 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+html.slice(close):html+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
       }
-      if(!html.includes('vf230-editable-ticket-modern-hf8')){
+      if(!html.includes('vf231-editable-ticket-scroll-hf9')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_EDITABLE_PREVIEW_RUNTIME_HF8+'\n'+html.slice(close):html+POS_EDITABLE_PREVIEW_RUNTIME_HF8;
+        html=close>=0?html.slice(0,close)+POS_EDITABLE_PREVIEW_RUNTIME_HF9+'\n'+html.slice(close):html+POS_EDITABLE_PREVIEW_RUNTIME_HF9;
       }
       if(!html.includes('vf228-silent-offline-hf7')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -5647,9 +5712,9 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf228-silent-offline-hf7-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf197-unique-multilottery-preview-runtime["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<script\s+id=["']vf229-unique-plays-stable-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<script\s+id=["']vf230-editable-ticket-modern-hf8["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
-        .replace(/<style\s+id=["']vf230-editable-ticket-modern-hf8-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_EDITABLE_PREVIEW_RUNTIME_HF8+'\n'+POS_SILENT_OFFLINE_RUNTIME_HF7;
+        .replace(/<script\s+id=["']vf231-editable-ticket-scroll-hf9["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf231-editable-ticket-scroll-hf9-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_GLOBAL_STABILITY_RUNTIME_H35+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_EDITABLE_PREVIEW_RUNTIME_HF9+'\n'+POS_SILENT_OFFLINE_RUNTIME_HF7;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
@@ -9125,7 +9190,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_SILENT_RECHECK_HF8',ticketPreviewMode:'MODERN_EDITABLE_MANUAL_ONLY_HF8',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF8',networkMode:'SILENT_LOCK_NO_RELOAD_HF8',scriptErrorMode:'GENERIC_SCRIPT_ERROR_SUPPRESSED_HF8',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF8'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_SILENT_RECHECK_HF8',ticketPreviewMode:'MODERN_EDITABLE_SINGLE_SCROLL_TOUCH_HF9',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF9',networkMode:'SILENT_LOCK_NO_RELOAD_HF8',scriptErrorMode:'GENERIC_SCRIPT_ERROR_SUPPRESSED_HF8',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF9'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
