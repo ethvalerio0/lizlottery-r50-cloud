@@ -53,8 +53,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
+const BUILD_VERSION = '1.0.241';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF22-OFFLINE-SILENCIOSO-BLOQUEO-INTERNO';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6859,6 +6859,354 @@ body.vfHf19ModalOpen{overflow:hidden!important}
 
 // LIZLOTTERY_H43_SP_GEO1_HF20_STALE_NETWORK_OVERLAY_RECOVERY
 // LIZLOTTERY_H43_SP_GEO1_HF21_GENERIC_ORPHAN_DARK_LAYER_RECOVERY
+// LIZLOTTERY_H43_SP_GEO1_HF22_SILENT_INTERNAL_OFFLINE_BLOCK
+const POS_SILENT_INTERNAL_OFFLINE_BLOCK_HF22 = String.raw`<style id="vf244-silent-internal-offline-hf22-css">
+/* HF22: sin mensajes, sin oscurecimiento; el bloqueo permanece en la logica. */
+html[data-vf233-offline="1"],
+html[data-vf237-network-hold="1"],
+html.vfHf22OfflineSilent,
+html[data-vf233-offline="1"] body,
+html[data-vf237-network-hold="1"] body,
+html.vfHf22OfflineSilent body{
+  opacity:1!important;
+  visibility:visible!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+html.vfHf22OfflineSilent #app,
+html.vfHf22OfflineSilent .app,
+html.vfHf22OfflineSilent .pos-app,
+html.vfHf22OfflineSilent main,
+html.vfHf22OfflineSilent .main,
+html.vfHf22OfflineSilent .screen,
+html.vfHf22OfflineSilent .page,
+html.vfHf22OfflineSilent .content{
+  opacity:1!important;
+  visibility:visible!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+.vfHf22OfflineVisualHidden{
+  display:none!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+</style>
+<script id="vf244-silent-internal-offline-hf22">
+(function(){
+  'use strict';
+  if(window.__vf244SilentInternalOfflineHf22)return;
+  window.__vf244SilentInternalOfflineHf22=true;
+  window.__vf244PosRelease='HF22';
+
+  var root=document.documentElement;
+  var running=false;
+  var lastSilentCleanup=0;
+  var hiddenCount=0;
+
+  var offlineMessagePattern=/no\s+hay\s+conexi[oÃ³]n\s+a\s+internet|funciones?\s+temporalmente\s+bloqueadas?|sin\s+conexi[oÃ³]n|failed\s+to\s+fetch|network\s+error|servidor\s+no\s+disponible/i;
+  var clockPattern=/reloj|hora\s+incorrecta|zona\s+horaria|fecha\s+incorrecta|sincroniza.*hora/i;
+
+  function styleOf(node){
+    try{return getComputedStyle(node);}catch(e){return null;}
+  }
+
+  function visible(node){
+    if(!node||node.nodeType!==1||!node.getBoundingClientRect)return false;
+    var style=styleOf(node),rect=node.getBoundingClientRect();
+    if(!style||!rect)return false;
+    if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity||1)<=0.02)return false;
+    return rect.width>2&&rect.height>2;
+  }
+
+  function screenCover(node,ratio){
+    if(!visible(node))return false;
+    var rect=node.getBoundingClientRect();
+    var width=Math.max(document.documentElement.clientWidth||0,window.innerWidth||0);
+    var height=Math.max(document.documentElement.clientHeight||0,window.innerHeight||0);
+    ratio=ratio||0.68;
+    return width>0&&height>0&&rect.width>=width*ratio&&rect.height>=height*ratio;
+  }
+
+  function textOf(node){
+    try{return String(node.textContent||'').replace(/\s+/g,' ').trim();}catch(e){return '';}
+  }
+
+  function isOffline(){
+    return navigator.onLine===false||
+      root.getAttribute('data-vf233-offline')==='1'||
+      root.getAttribute('data-vf237-network-hold')==='1'||
+      root.classList.contains('vf233Offline')||
+      root.classList.contains('vf237NetworkHold');
+  }
+
+  function isClockWarning(node){
+    return clockPattern.test(textOf(node));
+  }
+
+  function hideVisual(node,reason){
+    if(!node||!node.style||isClockWarning(node))return false;
+    if(node.classList.contains('vfHf22OfflineVisualHidden')&&!visible(node))return false;
+
+    try{
+      node.setAttribute('data-vf-hf22-hidden-reason',String(reason||'offline-visual'));
+      node.setAttribute('aria-hidden','true');
+      node.classList.add('vfHf22OfflineVisualHidden');
+      node.classList.remove('show','open','active','visible','loading','is-open');
+      node.style.setProperty('display','none','important');
+      node.style.setProperty('visibility','hidden','important');
+      node.style.setProperty('opacity','0','important');
+      node.style.setProperty('pointer-events','none','important');
+      node.style.setProperty('filter','none','important');
+      node.style.setProperty('backdrop-filter','none','important');
+      node.style.setProperty('-webkit-backdrop-filter','none','important');
+      hiddenCount++;
+      return true;
+    }catch(e){
+      return false;
+    }
+  }
+
+  function findMessageContainer(node){
+    if(!node||node.nodeType!==1)return null;
+
+    var current=node;
+    for(var i=0;i<6&&current&&current!==document.body;i++,current=current.parentElement){
+      var style=styleOf(current);
+      if(!style)continue;
+
+      var position=String(style.position||'static');
+      var role=String(current.getAttribute('role')||'').toLowerCase();
+      var name=((current.id||'')+' '+(current.className||'')).toLowerCase();
+
+      if(
+        role==='alert'||
+        role==='status'||
+        /toast|snackbar|notice|message|alert|offline|network/.test(name)||
+        position==='fixed'
+      ){
+        return current;
+      }
+    }
+
+    return node;
+  }
+
+  function hideOfflineMessages(){
+    var changed=false;
+    var all=document.body?document.body.querySelectorAll('*'):[];
+    var limit=Math.min(all.length,1100);
+
+    for(var i=0;i<limit;i++){
+      var node=all[i];
+      if(!visible(node))continue;
+
+      var text=textOf(node);
+      if(!text||text.length>220||!offlineMessagePattern.test(text)||clockPattern.test(text))continue;
+
+      var container=findMessageContainer(node);
+      changed=hideVisual(container,'offline-message')||changed;
+    }
+
+    return changed;
+  }
+
+  function hideOfflineOverlays(){
+    var changed=false;
+    var selectors=[
+      '#apkLoadScreen',
+      '#vf204-network-guard',
+      '[data-network-overlay]',
+      '.network-overlay',
+      '.offline-overlay',
+      '.modal-backdrop',
+      '.vf-backdrop',
+      '[data-modal-backdrop]',
+      '[data-backdrop="true"]'
+    ];
+
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      var limit=Math.min(nodes.length,80);
+
+      for(var j=0;j<limit;j++){
+        var node=nodes[j];
+        if(!visible(node)||isClockWarning(node))continue;
+
+        var text=textOf(node);
+        if(
+          offlineMessagePattern.test(text)||
+          isOffline()||
+          screenCover(node,0.68)
+        ){
+          changed=hideVisual(node,'offline-overlay:'+selectors[i])||changed;
+        }
+      }
+    }
+
+    var blocker=document.getElementById('timeSyncBlocker');
+    if(blocker&&visible(blocker)&&offlineMessagePattern.test(textOf(blocker))&&!isClockWarning(blocker)){
+      changed=hideVisual(blocker,'offline-time-blocker')||changed;
+    }
+
+    return changed;
+  }
+
+  function restoreSurface(){
+    var changed=false;
+    var selectors=['#app','.app','.pos-app','main','.main','.screen','.page','.content'];
+
+    for(var i=0;i<selectors.length;i++){
+      var nodes=document.querySelectorAll(selectors[i]);
+      var limit=Math.min(nodes.length,50);
+
+      for(var j=0;j<limit;j++){
+        var node=nodes[j],style=styleOf(node);
+        if(!style||!visible(node))continue;
+
+        var opacity=Number(style.opacity||1);
+        var filter=String(style.filter||'none');
+        var backdrop=String(style.backdropFilter||style.webkitBackdropFilter||'none');
+
+        if(opacity<0.92||filter!=='none'||backdrop!=='none'){
+          node.style.setProperty('opacity','1','important');
+          node.style.setProperty('visibility','visible','important');
+          node.style.setProperty('filter','none','important');
+          node.style.setProperty('backdrop-filter','none','important');
+          node.style.setProperty('-webkit-backdrop-filter','none','important');
+          changed=true;
+        }
+      }
+    }
+
+    return changed;
+  }
+
+  function clearVisualBodyClasses(){
+    if(!document.body)return;
+    document.body.classList.remove(
+      'network-loading',
+      'offline-overlay-open',
+      'is-loading'
+    );
+    document.body.style.removeProperty('filter');
+    document.body.style.removeProperty('opacity');
+    document.body.style.removeProperty('backdrop-filter');
+    document.body.style.removeProperty('-webkit-backdrop-filter');
+  }
+
+  /*
+    HF22 NO modifica:
+    - data-vf233-offline
+    - data-vf237-network-hold
+    - navigator.onLine
+    - disabled de botones
+    - funciones de venta, impresion o limpieza
+
+    Por tanto, el bloqueo interno anterior permanece activo.
+  */
+  function cleanup(){
+    if(running)return;
+    running=true;
+
+    try{
+      if(isOffline()){
+        root.classList.add('vfHf22OfflineSilent');
+      }else{
+        root.classList.remove('vfHf22OfflineSilent');
+      }
+
+      var changed=false;
+      changed=hideOfflineMessages()||changed;
+      changed=hideOfflineOverlays()||changed;
+      changed=restoreSurface()||changed;
+      clearVisualBodyClasses();
+
+      if(changed)lastSilentCleanup=Date.now();
+    }catch(e){}
+
+    running=false;
+  }
+
+  function schedule(){
+    setTimeout(cleanup,0);
+    setTimeout(cleanup,120);
+    setTimeout(cleanup,450);
+  }
+
+  window.addEventListener('offline',schedule,false);
+  window.addEventListener('online',schedule,false);
+  window.addEventListener('pageshow',schedule,false);
+  window.addEventListener('focus',schedule,false);
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible')schedule();
+  },false);
+
+  try{
+    new MutationObserver(function(mutations){
+      for(var i=0;i<mutations.length;i++){
+        var mutation=mutations[i];
+
+        if(mutation.type==='attributes'){
+          schedule();
+          return;
+        }
+
+        var added=mutation.addedNodes||[];
+        for(var j=0;j<added.length;j++){
+          var node=added[j];
+          if(!node||node.nodeType!==1)continue;
+
+          var value=textOf(node);
+          if(
+            offlineMessagePattern.test(value)||
+            (node.matches&&node.matches(
+              '#apkLoadScreen,#vf204-network-guard,[data-network-overlay],.network-overlay,.offline-overlay,.modal-backdrop,.vf-backdrop'
+            ))
+          ){
+            schedule();
+            return;
+          }
+        }
+      }
+    }).observe(document.documentElement,{
+      childList:true,
+      subtree:true,
+      attributes:true,
+      attributeFilter:['class','style','aria-hidden','data-vf233-offline','data-vf237-network-hold','data-network-overlay']
+    });
+  }catch(e){}
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',schedule,{once:true});
+  }else{
+    schedule();
+  }
+
+  setInterval(cleanup,500);
+
+  window.LizLotterySilentOfflineHF22={
+    cleanup:cleanup,
+    state:function(){
+      return {
+        ok:true,
+        offline:isOffline(),
+        lastSilentCleanup:lastSilentCleanup,
+        hiddenCount:hiddenCount
+      };
+    }
+  };
+})();
+</script>`;
+
+
 const POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21 = String.raw`<style id="vf243-generic-orphan-dark-layer-hf21-css">
 .vfHf21OrphanDarkLayerHidden{
   display:none!important;
@@ -7786,7 +8134,10 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+html.slice(close):html+POS_TICKET_SPLIT_RUNTIME_HF19;
       }
-      if(!html.includes('vf243-generic-orphan-dark-layer-hf21')){
+      if(!html.includes('vf244-silent-internal-offline-hf22')){
+        const close=html.toLowerCase().lastIndexOf('</body>');
+        html=close>=0?html.slice(0,close)+POS_SILENT_INTERNAL_OFFLINE_BLOCK_HF22+'\n'+html.slice(close):html+POS_SILENT_INTERNAL_OFFLINE_BLOCK_HF22;
+      }      if(!html.includes('vf243-generic-orphan-dark-layer-hf21')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+html.slice(close):html+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21;
       }      if(!html.includes('vf242-stale-network-overlay-guard-hf20')){
@@ -7842,7 +8193,7 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_SILENT_INTERNAL_OFFLINE_BLOCK_HF22+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
