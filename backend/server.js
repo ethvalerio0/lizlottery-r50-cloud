@@ -37,6 +37,7 @@ const http = require('http');
 // LIZLOTTERY_H43_SP_GEO1_HF16_TICKET_ROOT_STABLE_DRAG_NO_AUTO_HIDE
 // LIZLOTTERY_H43_SP_GEO1_HF17_TICKET_COMPACT_MODERN_BOTTOM_PREVIEW
 // LIZLOTTERY_H43_SP_GEO1_HF18_TICKET_SPLIT_EDIT_TOP_PRINT_PREVIEW_BOTTOM
+// LIZLOTTERY_H43_SP_GEO1_HF19_TICKET_MODERN_TRUE_HALF_CLOSE_TOTALS
 // LIZLOTTERY_R50_H39_LOGIN_NATIVO_SESION_DISPOSITIVO_ESTABLE
 // LIZLOTTERY_SADMIN_WEB_MOVIL_INDEPENDIENTE_V1
 const https = require('https');
@@ -52,8 +53,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
-const BUILD_VERSION = '1.0.237';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF18-TICKET-SPLIT-EDIT-TOP-PRINT-PREVIEW-BOTTOM';
+const BUILD_VERSION = '1.0.238';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF19-TICKET-MODERN-TRUE-HALF-CLOSE-TOTALS';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -6319,103 +6320,218 @@ body.vfHf17ModalOpen{overflow:hidden!important}
 })();
 </script>`;
 
-// LIZLOTTERY_H43_SP_GEO1_HF18_TICKET_SPLIT_EDIT_TOP_PRINT_PREVIEW_BOTTOM
-const POS_TICKET_SPLIT_RUNTIME_HF18 = String.raw`<style id="vf240-ticket-split-hf18-css">
-/* HF18: diseño anterior recuperado, edición arriba y ticket tipo impresión abajo. */
-body.vfHf18ModalOpen{overflow:hidden!important}
-#vfHf18TicketRoot{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483450;margin:0;padding:0;box-sizing:border-box;background:#0b111a;color:#fff;overflow:hidden;align-items:stretch;justify-content:center}
-#vfHf18TicketRoot.vfHf18Open{display:flex!important;visibility:visible!important;opacity:1!important}
-#vfHf18TicketCard{width:100%;max-width:430px;height:100%;margin:0 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#111827;box-sizing:border-box}
-#vfHf18MainHead{flex:0 0 48px;display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:2px solid #f97316;background:#0b0f17;color:#fff;box-sizing:border-box}
-#vfHf18MainHead>div{flex:1 1 auto;min-width:0}
-#vfHf18MainHead strong{display:block;font-size:16px;line-height:1.05;color:#fff}
-#vfHf18MainHead small{display:block;margin-top:2px;font-size:9px;line-height:1.1;color:#cbd5e1}
-#vfHf18Back{width:34px;height:34px;min-width:34px;margin:0;padding:0;border:0;border-radius:8px;background:#1f2937;color:#fff;font-size:26px;font-weight:800;line-height:32px}
-#vfHf18Lottery{height:32px;margin:0;padding:0 9px;border:1px solid #fb923c;border-radius:8px;background:#f97316;color:#fff;font-size:10px;font-weight:900}
-#vfHf18EditPane{flex:1 1 50%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:#111827}
-#vfHf18EditHead{flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;padding:5px 9px;border-bottom:1px solid #374151;background:#171f2d;box-sizing:border-box}
-#vfHf18EditHead>div{display:flex;align-items:center;gap:6px}
-#vfHf18EditHead b{font-size:12px;color:#fff}
-#vfHf18Count{display:inline-block;min-width:20px;padding:2px 6px;border-radius:999px;background:#f97316;color:#fff;font-size:10px;font-weight:900;text-align:center}
-#vfHf18TotalTop{font-size:13px;color:#fb923c}
-#vfHf18EditScroll{flex:1 1 auto;min-height:0;margin:0;padding:6px 7px 8px;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#111827;-webkit-overflow-scrolling:auto;touch-action:pan-y}
-.vfHf18Row{display:flex;align-items:center;gap:5px;margin:0 0 5px;padding:6px 6px 6px 8px;border:1px solid #374151;border-radius:8px;background:#1f2937;box-sizing:border-box}
-.vfHf18Play{flex:1 1 auto;min-width:0}
-.vfHf18Play>div{display:flex;align-items:center;gap:5px}
-.vfHf18Play b{font-size:16px;line-height:1;color:#fff}
-.vfHf18Play span{padding:2px 5px;border-radius:999px;background:#374151;color:#fed7aa;font-size:8px;font-weight:900;text-transform:uppercase}
-.vfHf18Play small{display:block;margin-top:3px;color:#cbd5e1;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vfHf18Amount{font-size:11px;color:#fdba74;white-space:nowrap}
-.vfHf18Edit,.vfHf18Delete{width:30px;height:30px;min-width:30px;margin:0;padding:0;border:0;border-radius:7px;font-size:14px;font-weight:900;line-height:30px;text-align:center}
-.vfHf18Edit{background:#f97316;color:#fff}.vfHf18Delete{background:#3f1d24;color:#fecdd3}
-.vfHf18Empty{padding:18px 8px;text-align:center;border:1px dashed #4b5563;border-radius:8px;color:#94a3b8;font-size:11px}
-#vfHf18PreviewPane{flex:1 1 50%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-top:3px solid #f97316;background:#171717}
-#vfHf18PreviewHead{flex:0 0 38px;display:flex;align-items:center;justify-content:space-between;padding:5px 9px;border-bottom:1px solid #374151;background:#090909;color:#fff;box-sizing:border-box}
-#vfHf18PreviewHead b{display:block;font-size:13px;color:#fff}
-#vfHf18PreviewHead small{display:block;margin-top:1px;font-size:8px;color:#cbd5e1}
-#vfHf18PreviewHead>span{font-size:17px;color:#fb923c}
-#vfHf18PreviewScroll{flex:1 1 auto;min-height:0;margin:0;padding:7px 8px;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#262626;-webkit-overflow-scrolling:auto;touch-action:pan-y}
-#vfHf18Paper{width:100%;max-width:322px;min-height:100%;margin:0 auto;padding:11px 9px 16px;border:1px solid #d4d4d4;background:#fff;color:#000;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.35)}
-#vfHf18Receipt{display:block;margin:0;padding:0;white-space:pre-wrap;word-break:break-word;background:#fff;color:#000;font:9px/1.24 monospace}
-#vfHf18Actions{flex:0 0 46px;display:flex;gap:7px;padding:6px 8px;border-top:1px solid #374151;background:#0b0b0b;box-sizing:border-box}
-#vfHf18Actions button{flex:1 1 50%;height:34px;margin:0;border:0;border-radius:7px;font-size:10px;font-weight:900}
-#vfHf18Cancel{background:#262626;color:#fff;border:1px solid #525252!important}
-#vfHf18Print{background:#f97316;color:#fff}
-#vfHf17TicketRoot,#vfHf17PreviewRoot,#vfHf16TicketRoot,#ticketPreviewPanel{display:none!important}
-@media (max-height:520px){
- #vfHf18MainHead{flex-basis:42px;padding-top:4px;padding-bottom:4px}
- #vfHf18EditHead{flex-basis:30px}
- #vfHf18PreviewHead{flex-basis:34px}
- #vfHf18Actions{flex-basis:42px;padding-top:4px;padding-bottom:4px}
- #vfHf18Actions button{height:32px}
- .vfHf18Row{padding-top:5px;padding-bottom:5px;margin-bottom:4px}
+// LIZLOTTERY_H43_SP_GEO1_HF19_TICKET_MODERN_TRUE_HALF_CLOSE_TOTALS
+const POS_TICKET_SPLIT_RUNTIME_HF19 = String.raw`<style id="vf241-ticket-split-modern-hf19-css">
+
+/* HF19: espacio moderno 50/50, totales siempre visibles y cierres confiables. */
+body.vfHf19ModalOpen{overflow:hidden!important}
+#vfHf19TicketRoot{
+  display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483500;margin:0;padding:0;
+  box-sizing:border-box;background:#07101f;color:#f8fafc;overflow:hidden;
+  align-items:stretch;justify-content:center;font-family:Arial,sans-serif
+}
+#vfHf19TicketRoot.vfHf19Open{display:flex!important;visibility:visible!important;opacity:1!important}
+#vfHf19Card{
+  width:100%;max-width:430px;height:100%;margin:0 auto;display:flex;flex-direction:column;
+  min-height:0;overflow:hidden;background:#0b1324;box-sizing:border-box
+}
+#vfHf19Topbar{
+  flex:0 0 54px;display:flex;align-items:center;gap:9px;padding:7px 9px;
+  box-sizing:border-box;border-bottom:1px solid rgba(148,163,184,.18);
+  background:linear-gradient(180deg,#111c31 0%,#0b1425 100%)
+}
+#vfHf19TopbarText{flex:1 1 auto;min-width:0}
+#vfHf19TopbarText strong{display:block;color:#fff;font-size:16px;line-height:1.08}
+#vfHf19TopbarText small{display:block;margin-top:3px;color:#94a3b8;font-size:9px;line-height:1.1}
+.vfHf19IconBtn{
+  width:36px;height:36px;min-width:36px;margin:0;padding:0;display:flex;align-items:center;
+  justify-content:center;border:1px solid rgba(148,163,184,.22);border-radius:11px;
+  background:#17233a;color:#fff;font-size:20px;font-weight:900;line-height:1
+}
+#vfHf19CloseTop{font-size:22px}
+#vfHf19Lottery{
+  height:34px;max-width:105px;margin:0;padding:0 10px;border:1px solid #fb923c;
+  border-radius:10px;background:#f97316;color:#fff;font-size:10px;font-weight:900;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#vfHf19Body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.vfHf19Pane{flex:0 0 50%;height:50%;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+#vfHf19EditPane{background:#0d172a;border-bottom:2px solid #f97316}
+#vfHf19PreviewPane{background:#e8edf4}
+.vfHf19SectionHead{
+  flex:0 0 45px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 9px;box-sizing:border-box
+}
+#vfHf19EditHead{background:#101d33;border-bottom:1px solid rgba(148,163,184,.17)}
+#vfHf19PreviewHead{background:#f8fafc;border-bottom:1px solid #cbd5e1;color:#0f172a}
+.vfHf19SectionTitle{min-width:0}
+.vfHf19SectionTitle b{display:block;font-size:12px;line-height:1.1}
+.vfHf19SectionTitle small{display:block;margin-top:2px;font-size:8px;line-height:1.05;color:#94a3b8}
+#vfHf19PreviewHead .vfHf19SectionTitle small{color:#64748b}
+#vfHf19Stats{display:flex;align-items:stretch;gap:5px}
+.vfHf19Stat{
+  min-width:62px;padding:5px 7px;border:1px solid rgba(251,146,60,.26);border-radius:9px;
+  background:rgba(249,115,22,.1);text-align:right;box-sizing:border-box
+}
+.vfHf19Stat small{display:block;color:#fdba74;font-size:7px;font-weight:900;text-transform:uppercase;letter-spacing:.25px}
+.vfHf19Stat strong{display:block;margin-top:1px;color:#fff;font-size:12px;line-height:1.05;white-space:nowrap}
+#vfHf19EditScroll{
+  flex:1 1 auto;min-height:0;margin:0;padding:6px 7px 8px;overflow-y:scroll;overflow-x:hidden;
+  box-sizing:border-box;background:#0d172a;-webkit-overflow-scrolling:touch;touch-action:pan-y
+}
+#vfHf19Rows{min-height:101%}
+.vfHf19Row{
+  display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:7px 7px 7px 9px;
+  border:1px solid rgba(148,163,184,.18);border-radius:12px;background:#16243b;
+  box-shadow:0 4px 12px rgba(0,0,0,.12);box-sizing:border-box
+}
+.vfHf19NumberBox{flex:1 1 auto;min-width:0}
+.vfHf19NumberLine{display:flex;align-items:center;gap:6px;min-width:0}
+.vfHf19Number{
+  color:#fff;font-size:21px;font-weight:900;line-height:1;letter-spacing:.4px;white-space:nowrap
+}
+.vfHf19Type{
+  max-width:86px;padding:3px 6px;border-radius:999px;background:#263753;color:#fed7aa;
+  font-size:7.5px;font-weight:900;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.vfHf19LotteryName{
+  display:block;margin-top:4px;color:#aebed2;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.vfHf19Amount{
+  min-width:66px;color:#fdba74;font-size:12px;font-weight:900;text-align:right;white-space:nowrap
+}
+.vfHf19RowBtn{
+  width:32px;height:32px;min-width:32px;margin:0;padding:0;border:0;border-radius:9px;
+  font-size:14px;font-weight:900;line-height:32px;text-align:center
+}
+.vfHf19EditBtn{background:#f97316;color:#fff}
+.vfHf19DeleteBtn{background:#3b1b28;color:#fecdd3}
+.vfHf19Empty{
+  margin:6px 2px;padding:20px 10px;border:1px dashed #42526b;border-radius:12px;
+  color:#94a3b8;font-size:11px;text-align:center
+}
+#vfHf19PreviewSummary{
+  display:flex;align-items:center;gap:6px
+}
+.vfHf19PreviewChip{
+  padding:5px 7px;border:1px solid #dbe3ed;border-radius:9px;background:#fff;
+  color:#334155;font-size:8px;font-weight:800;white-space:nowrap
+}
+.vfHf19PreviewChip strong{color:#0f172a;font-size:10px}
+#vfHf19PreviewScroll{
+  flex:1 1 auto;min-height:0;margin:0;padding:7px 8px 10px;overflow-y:scroll;overflow-x:hidden;
+  box-sizing:border-box;background:#dfe6ef;-webkit-overflow-scrolling:touch;touch-action:pan-y
+}
+#vfHf19Paper{
+  width:100%;max-width:318px;min-height:calc(100% + 2px);margin:0 auto;padding:12px 10px 16px;
+  border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:#000;
+  box-sizing:border-box;box-shadow:0 7px 20px rgba(15,23,42,.18)
+}
+#vfHf19Receipt{
+  display:block;margin:0;padding:0;white-space:pre-wrap;word-break:break-word;
+  background:#fff;color:#000;font:9.5px/1.28 "Courier New",monospace
+}
+#vfHf19Actions{
+  flex:0 0 54px;display:flex;gap:8px;align-items:center;padding:7px 9px;
+  border-top:1px solid rgba(148,163,184,.18);background:#0a1221;box-sizing:border-box
+}
+#vfHf19Actions button{
+  height:39px;margin:0;border-radius:11px;font-size:11px;font-weight:900
+}
+#vfHf19CloseBottom{
+  flex:0 0 34%;border:1px solid #45546b;background:#18253a;color:#fff
+}
+#vfHf19Print{
+  flex:1 1 auto;border:1px solid #f97316;background:#f97316;color:#fff;
+  box-shadow:0 5px 16px rgba(249,115,22,.25)
+}
+.vfHf19ScrollRail{
+  position:absolute;right:4px;top:50%;z-index:2;display:flex;flex-direction:column;gap:4px;
+  transform:translateY(-50%)
+}
+.vfHf19ScrollRail button{
+  width:24px;height:24px;margin:0;padding:0;border:1px solid rgba(148,163,184,.2);
+  border-radius:8px;background:rgba(15,23,42,.8);color:#fff;font-size:11px;font-weight:900
+}
+#vfHf19EditPane,#vfHf19PreviewPane{position:relative}
+#vfHf19PreviewPane .vfHf19ScrollRail button{background:rgba(255,255,255,.94);color:#334155;border-color:#cbd5e1}
+#vfHf18TicketRoot,#vfHf17TicketRoot,#vfHf17PreviewRoot,#vfHf16TicketRoot,#ticketPreviewPanel{display:none!important}
+@media(max-height:560px){
+ #vfHf19Topbar{flex-basis:48px;padding-top:5px;padding-bottom:5px}
+ .vfHf19SectionHead{flex-basis:39px;padding-top:4px;padding-bottom:4px}
+ #vfHf19Actions{flex-basis:48px;padding-top:5px;padding-bottom:5px}
+ #vfHf19Actions button{height:36px}
+ .vfHf19Row{padding-top:5px;padding-bottom:5px;margin-bottom:4px}
+ .vfHf19Number{font-size:18px}
 }
 
+/* Compatibilidad WebView Android 7: márgenes de respaldo cuando flex-gap no existe. */
+#vfHf19TopbarText{margin-left:8px}
+#vfHf19Lottery{margin-left:4px}
+#vfHf19CloseTop{margin-left:4px}
+#vfHf19Stats .vfHf19Stat+.vfHf19Stat{margin-left:5px}
+.vfHf19NumberLine .vfHf19Type{margin-left:6px}
+.vfHf19Row .vfHf19Amount,.vfHf19Row .vfHf19RowBtn{margin-left:5px}
+#vfHf19PreviewSummary .vfHf19PreviewChip+.vfHf19PreviewChip{margin-left:5px}
+#vfHf19Actions #vfHf19Print{margin-left:8px}
+.vfHf19ScrollRail button+button{margin-top:4px}
+
 </style>
-<script id="vf240-ticket-split-hf18">
+<script id="vf241-ticket-split-modern-hf19">
+
 (function(){
  'use strict';
- if(window.__vf240TicketSplitHf18)return;
- window.__vf240TicketSplitHf18=true;
+ if(window.__vf241TicketSplitHf19)return;
+ window.__vf241TicketSplitHf19=true;
 
  var opened=false;
  var lastSignature='';
  var timer=null;
+ var resumeAfterEdit=false;
 
  function byId(id){return document.getElementById(id);}
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
- function money(v){var n=Number(v||0);return (isFinite(n)?n:0).toFixed(2);}
- function plays(){
+ function money(v){
+   var n=Number(v||0);
+   if(!isFinite(n))n=0;
+   try{return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}catch(e){return n.toFixed(2);}
+ }
+ function list(){
    try{if(typeof editPlaysList==='function')return editPlaysList()||[];}catch(e){}
    try{return Array.isArray(window.plays)?window.plays:[];}catch(e){return [];}
  }
- function playType(p){
+ function pType(p){
    var t=String(p&&p.type||'directo').toLowerCase();
    try{if(typeof typeName==='function')return String(typeName(t));}catch(e){}
    return t;
  }
- function playNumber(p){
+ function pNumber(p){
    try{if(typeof ticketPlayNumFmt==='function')return String(ticketPlayNumFmt(p));}catch(e){}
    return String(p&&p.number||'');
  }
- function playLottery(p){
+ function pLottery(p){
    try{if(typeof playLotteryLabel==='function')return String(playLotteryLabel(p));}catch(e){}
    return String(p&&p.lottery||'Lotería');
  }
+ function total(items){
+   var n=0;
+   for(var i=0;i<items.length;i++)n+=Number(items[i]&&items[i].amount||0);
+   return n;
+ }
  function receipt(items){
    try{if(typeof screenTicketPreview==='function')return String(screenTicketPreview(items)||'');}catch(e){}
-   var total=0,lines=['LIZ SISTEMA DE LOTERIAS DOMINICANAS','--------------------------------'];
+   var lines=['LIZ SISTEMA DE LOTERIAS DOMINICANAS','--------------------------------'];
    for(var i=0;i<items.length;i++){
-     var p=items[i]||{};total+=Number(p.amount||0);
-     lines.push(playLottery(p)+'  '+playType(p)+'  '+playNumber(p)+'  RD$ '+money(p.amount));
+     var p=items[i]||{};
+     lines.push(pLottery(p)+'  '+pType(p));
+     lines.push(pNumber(p)+'                 RD$ '+money(p.amount));
    }
    lines.push('--------------------------------');
    lines.push('TOTAL JUGADAS: '+items.length);
-   lines.push('TOTAL: RD$ '+money(total));
+   lines.push('TOTAL: RD$ '+money(total(items)));
    lines.push('¡BUENA SUERTE!');
    return lines.join('\n');
  }
- function total(items){var n=0;for(var i=0;i<items.length;i++)n+=Number(items[i]&&items[i].amount||0);return n;}
  function signature(items){
    var out=[];
    for(var i=0;i<items.length;i++){
@@ -6428,26 +6544,26 @@ body.vfHf18ModalOpen{overflow:hidden!important}
    while(node&&node!==document.body){
      var tag=String(node.tagName||'').toLowerCase();
      if(tag==='button'||tag==='input'||tag==='select'||tag==='textarea'||tag==='a'||tag==='label')return true;
-     try{if(node.getAttribute&&node.getAttribute('role')==='button')return true;}catch(e){}
      node=node.parentNode;
    }
    return false;
  }
- function dragScroll(box){
-   if(!box||box.__vf240Drag)return;
-   box.__vf240Drag=true;
-   var active=false,startY=0,startTop=0,moved=false;
+ function installDrag(box){
+   if(!box||box.__vf241Drag)return;
+   box.__vf241Drag=true;
+   var active=false,startY=0,startTop=0;
    box.addEventListener('touchstart',function(event){
      var t=event.touches&&event.touches[0];
      if(!t||interactive(event.target)){active=false;return;}
-     active=true;moved=false;startY=t.clientY;startTop=Number(box.scrollTop||0);
+     active=true;startY=t.clientY;startTop=Number(box.scrollTop||0);
    },false);
    box.addEventListener('touchmove',function(event){
      if(!active)return;
-     var t=event.touches&&event.touches[0];if(!t)return;
+     var t=event.touches&&event.touches[0];
+     if(!t)return;
      var dy=t.clientY-startY;
      if(Math.abs(dy)>2){
-       moved=true;box.scrollTop=startTop-dy;
+       box.scrollTop=startTop-dy;
        if(event.cancelable)event.preventDefault();
        try{event.stopPropagation();}catch(e){}
      }
@@ -6455,11 +6571,6 @@ body.vfHf18ModalOpen{overflow:hidden!important}
    function stop(){active=false;}
    box.addEventListener('touchend',stop,false);
    box.addEventListener('touchcancel',stop,false);
-   box.addEventListener('wheel',function(event){
-     var d=Number(event.deltaY||0);if(!d)return;
-     box.scrollTop=Number(box.scrollTop||0)+d;
-     if(event.cancelable)event.preventDefault();
-   },false);
  }
  function viewportHeight(){
    var h=Number(window.innerHeight||document.documentElement.clientHeight||640);
@@ -6467,79 +6578,138 @@ body.vfHf18ModalOpen{overflow:hidden!important}
    return Math.max(420,Math.round(h));
  }
  function fit(){
-   var root=byId('vfHf18TicketRoot'),card=byId('vfHf18TicketCard');
+   var root=byId('vfHf19TicketRoot'),card=byId('vfHf19Card'),body=byId('vfHf19Body');
+   var edit=byId('vfHf19EditPane'),preview=byId('vfHf19PreviewPane');
    var h=viewportHeight();
    if(root)root.style.height=h+'px';
    if(card)card.style.height=h+'px';
+   if(body&&edit&&preview){
+     var bodyH=Math.max(260,Number(body.clientHeight||h-108));
+     var half=Math.floor(bodyH/2);
+     edit.style.height=half+'px';
+     edit.style.flexBasis=half+'px';
+     preview.style.height=(bodyH-half)+'px';
+     preview.style.flexBasis=(bodyH-half)+'px';
+   }
+ }
+ function stopEvent(event){
+   if(!event)return;
+   try{event.preventDefault();}catch(e){}
+   try{event.stopPropagation();}catch(e){}
+ }
+ function bindClick(node,handler){
+   if(!node||node.__vf241Bound)return;
+   node.__vf241Bound=true;
+   node.addEventListener('click',function(event){stopEvent(event);handler();},true);
+ }
+ function scrollById(id,delta){
+   var box=byId(id);
+   if(!box)return;
+   var step=Math.max(90,Math.round(Number(box.clientHeight||200)*.72));
+   box.scrollTop=Number(box.scrollTop||0)+(delta<0?-step:step);
  }
  function ensure(){
-   var root=byId('vfHf18TicketRoot');
+   var root=byId('vfHf19TicketRoot');
    if(root)return root;
    root=document.createElement('div');
-   root.id='vfHf18TicketRoot';
+   root.id='vfHf19TicketRoot';
    root.setAttribute('aria-hidden','true');
    root.innerHTML=
-     '<section id="vfHf18TicketCard" role="dialog" aria-modal="true" aria-labelledby="vfHf18Title">'+
-       '<header id="vfHf18MainHead">'+
-         '<button type="button" id="vfHf18Back" aria-label="Cerrar" onclick="closeCurrentTicketPreview()">‹</button>'+
-         '<div><strong id="vfHf18Title">Editar ticket</strong><small>Números arriba · comprobante abajo</small></div>'+
-         '<button type="button" id="vfHf18Lottery" onclick="vfHf18ChangeLottery()">Lotería</button>'+
-       '</header>'+
-       '<section id="vfHf18EditPane">'+
-         '<div id="vfHf18EditHead">'+
-           '<div><b>Jugadas</b><span id="vfHf18Count">0</span></div>'+
-           '<strong id="vfHf18TotalTop">RD$ 0.00</strong>'+
-         '</div>'+
-         '<main id="vfHf18EditScroll"><div id="vfHf18Rows"></div></main>'+
-       '</section>'+
-       '<section id="vfHf18PreviewPane">'+
-         '<header id="vfHf18PreviewHead">'+
-           '<div><b>Vista previa del ticket</b><small>Como saldrá impreso</small></div>'+
-           '<span aria-hidden="true">▣</span>'+
-         '</header>'+
-         '<main id="vfHf18PreviewScroll">'+
-           '<div id="vfHf18Paper"><pre id="vfHf18Receipt"></pre></div>'+
-         '</main>'+
-         '<footer id="vfHf18Actions">'+
-           '<button type="button" id="vfHf18Cancel" onclick="closeCurrentTicketPreview()">CANCELAR</button>'+
-           '<button type="button" id="vfHf18Print" onclick="vfHf18PrintTicket()">IMPRIMIR TICKET</button>'+
-         '</footer>'+
-       '</section>'+
-     '</section>';
+    '<section id="vfHf19Card" role="dialog" aria-modal="true" aria-labelledby="vfHf19Title">'+
+      '<header id="vfHf19Topbar">'+
+        '<button type="button" id="vfHf19Back" class="vfHf19IconBtn" aria-label="Cerrar">‹</button>'+
+        '<div id="vfHf19TopbarText"><strong id="vfHf19Title">Editar y revisar ticket</strong><small>Edición arriba · comprobante abajo</small></div>'+
+        '<button type="button" id="vfHf19Lottery">Lotería</button>'+
+        '<button type="button" id="vfHf19CloseTop" class="vfHf19IconBtn" aria-label="Cerrar">×</button>'+
+      '</header>'+
+      '<div id="vfHf19Body">'+
+        '<section id="vfHf19EditPane" class="vfHf19Pane">'+
+          '<header id="vfHf19EditHead" class="vfHf19SectionHead">'+
+            '<div class="vfHf19SectionTitle"><b>Números del ticket</b><small>Toque el lápiz para modificar</small></div>'+
+            '<div id="vfHf19Stats">'+
+              '<div class="vfHf19Stat"><small>Jugadas</small><strong id="vfHf19Count">0</strong></div>'+
+              '<div class="vfHf19Stat"><small>Total</small><strong id="vfHf19TotalTop">RD$ 0.00</strong></div>'+
+            '</div>'+
+          '</header>'+
+          '<main id="vfHf19EditScroll"><div id="vfHf19Rows"></div></main>'+
+          '<div class="vfHf19ScrollRail"><button type="button" id="vfHf19EditUp" aria-label="Subir">▲</button><button type="button" id="vfHf19EditDown" aria-label="Bajar">▼</button></div>'+
+        '</section>'+
+        '<section id="vfHf19PreviewPane" class="vfHf19Pane">'+
+          '<header id="vfHf19PreviewHead" class="vfHf19SectionHead">'+
+            '<div class="vfHf19SectionTitle"><b>Vista previa de impresión</b><small>Comprobante térmico</small></div>'+
+            '<div id="vfHf19PreviewSummary">'+
+              '<span class="vfHf19PreviewChip"><strong id="vfHf19CountBottom">0</strong> jugadas</span>'+
+              '<span class="vfHf19PreviewChip">Total <strong id="vfHf19TotalBottom">RD$ 0.00</strong></span>'+
+            '</div>'+
+          '</header>'+
+          '<main id="vfHf19PreviewScroll"><div id="vfHf19Paper"><pre id="vfHf19Receipt"></pre></div></main>'+
+          '<div class="vfHf19ScrollRail"><button type="button" id="vfHf19PreviewUp" aria-label="Subir">▲</button><button type="button" id="vfHf19PreviewDown" aria-label="Bajar">▼</button></div>'+
+        '</section>'+
+      '</div>'+
+      '<footer id="vfHf19Actions">'+
+        '<button type="button" id="vfHf19CloseBottom">CERRAR</button>'+
+        '<button type="button" id="vfHf19Print">IMPRIMIR TICKET</button>'+
+      '</footer>'+
+    '</section>';
    (document.body||document.documentElement).appendChild(root);
+
+   bindClick(byId('vfHf19Back'),close);
+   bindClick(byId('vfHf19CloseTop'),close);
+   bindClick(byId('vfHf19CloseBottom'),close);
+   bindClick(byId('vfHf19Lottery'),changeLottery);
+   bindClick(byId('vfHf19Print'),printTicket);
+   bindClick(byId('vfHf19EditUp'),function(){scrollById('vfHf19EditScroll',-1);});
+   bindClick(byId('vfHf19EditDown'),function(){scrollById('vfHf19EditScroll',1);});
+   bindClick(byId('vfHf19PreviewUp'),function(){scrollById('vfHf19PreviewScroll',-1);});
+   bindClick(byId('vfHf19PreviewDown'),function(){scrollById('vfHf19PreviewScroll',1);});
+   root.addEventListener('click',function(event){if(event.target===root)close();},false);
+
+   var rows=byId('vfHf19Rows');
+   rows.addEventListener('click',function(event){
+     var node=event.target;
+     while(node&&node!==rows&&!node.getAttribute('data-vf-action'))node=node.parentNode;
+     if(!node||node===rows)return;
+     stopEvent(event);
+     var action=node.getAttribute('data-vf-action');
+     var index=Number(node.getAttribute('data-index'));
+     if(action==='edit')editPlay(index);
+     if(action==='delete')deletePlay(index);
+   },true);
+
+   installDrag(byId('vfHf19EditScroll'));
+   installDrag(byId('vfHf19PreviewScroll'));
    fit();
-   dragScroll(byId('vfHf18EditScroll'));
-   dragScroll(byId('vfHf18PreviewScroll'));
    return root;
  }
  function render(force){
    ensure();
-   var items=plays(),sig=signature(items);
+   var items=list(),sig=signature(items);
    if(!force&&sig===lastSignature)return;
    lastSignature=sig;
-   var editBox=byId('vfHf18EditScroll'),previewBox=byId('vfHf18PreviewScroll');
+   var editBox=byId('vfHf19EditScroll'),previewBox=byId('vfHf19PreviewScroll');
    var editTop=editBox?Number(editBox.scrollTop||0):0;
    var previewTop=previewBox?Number(previewBox.scrollTop||0):0;
-   var rows=byId('vfHf18Rows');
+   var rows=byId('vfHf19Rows'),paper=byId('vfHf19Receipt');
    var sum=total(items);
-   var count=byId('vfHf18Count'),topTotal=byId('vfHf18TotalTop'),paper=byId('vfHf18Receipt');
-   if(count)count.textContent=String(items.length);
-   if(topTotal)topTotal.textContent='RD$ '+money(sum);
+   var ids=['vfHf19Count','vfHf19CountBottom'];
+   for(var c=0;c<ids.length;c++){var countEl=byId(ids[c]);if(countEl)countEl.textContent=String(items.length);}
+   var tids=['vfHf19TotalTop','vfHf19TotalBottom'];
+   for(var t=0;t<tids.length;t++){var totalEl=byId(tids[t]);if(totalEl)totalEl.textContent='RD$ '+money(sum);}
    if(rows){
      if(!items.length){
-       rows.innerHTML='<div class="vfHf18Empty">Todavía no hay jugadas en el ticket.</div>';
+       rows.innerHTML='<div class="vfHf19Empty">Todavía no hay jugadas en este ticket.</div>';
      }else{
        var html='';
        for(var i=0;i<items.length;i++){
          var p=items[i]||{};
-         html+='<article class="vfHf18Row">'+
-           '<div class="vfHf18Play">'+
-             '<div><b>'+esc(playNumber(p))+'</b><span>'+esc(playType(p))+'</span></div>'+
-             '<small>'+esc(playLottery(p))+'</small>'+
+         html+='<article class="vfHf19Row">'+
+           '<div class="vfHf19NumberBox">'+
+             '<div class="vfHf19NumberLine"><strong class="vfHf19Number">'+esc(pNumber(p))+'</strong><span class="vfHf19Type">'+esc(pType(p))+'</span></div>'+
+             '<small class="vfHf19LotteryName">'+esc(pLottery(p))+'</small>'+
            '</div>'+
-           '<strong class="vfHf18Amount">RD$ '+money(p.amount)+'</strong>'+
-           '<button type="button" class="vfHf18Edit" aria-label="Editar" onclick="vfHf18EditPlay('+i+')">✎</button>'+
-           '<button type="button" class="vfHf18Delete" aria-label="Eliminar" onclick="vfHf18DeletePlay('+i+')">×</button>'+
+           '<strong class="vfHf19Amount">RD$ '+money(p.amount)+'</strong>'+
+           '<button type="button" class="vfHf19RowBtn vfHf19EditBtn" data-vf-action="edit" data-index="'+i+'" aria-label="Editar jugada">✎</button>'+
+           '<button type="button" class="vfHf19RowBtn vfHf19DeleteBtn" data-vf-action="delete" data-index="'+i+'" aria-label="Eliminar jugada">×</button>'+
          '</article>';
        }
        rows.innerHTML=html;
@@ -6547,104 +6717,144 @@ body.vfHf18ModalOpen{overflow:hidden!important}
    }
    if(paper)paper.textContent=receipt(items)||'No hay jugadas para mostrar.';
    setTimeout(function(){
-     if(editBox){var max1=Math.max(0,editBox.scrollHeight-editBox.clientHeight);editBox.scrollTop=Math.min(editTop,max1);dragScroll(editBox);}
-     if(previewBox){var max2=Math.max(0,previewBox.scrollHeight-previewBox.clientHeight);previewBox.scrollTop=Math.min(previewTop,max2);dragScroll(previewBox);}
+     if(editBox){
+       var max1=Math.max(0,editBox.scrollHeight-editBox.clientHeight);
+       editBox.scrollTop=Math.min(editTop,max1);installDrag(editBox);
+     }
+     if(previewBox){
+       var max2=Math.max(0,previewBox.scrollHeight-previewBox.clientHeight);
+       previewBox.scrollTop=Math.min(previewTop,max2);installDrag(previewBox);
+     }
+     fit();
    },0);
  }
  function bindEye(){
    var eye=document.querySelector('.eyeBtn');
    if(!eye)return;
-   if(eye.__vf240Handler)return;
-   eye.__vf240Handler=true;
-   eye.setAttribute('title','Editar ticket y vista previa');
-   eye.setAttribute('aria-label','Editar ticket y vista previa');
-   eye.onclick=function(event){if(event)event.preventDefault();return open();};
+   eye.setAttribute('title','Editar ticket y ver comprobante');
+   eye.setAttribute('aria-label','Editar ticket y ver comprobante');
+   eye.removeAttribute('onclick');
+   eye.onclick=null;
+   if(eye.__vf241Handler)return;
+   eye.__vf241Handler=true;
+   eye.addEventListener('click',function(event){stopEvent(event);open();},true);
  }
  function open(){
    var root=ensure();
    render(true);
-   root.classList.add('vfHf18Open');
+   root.classList.add('vfHf19Open');
    root.setAttribute('aria-hidden','false');
+   root.style.display='flex';
    opened=true;
-   window.__vfHf18TicketOpen=true;
-   window.__vfHf17TicketOpen=false;
-   window.__vfHf17PreviewOpen=false;
-   var old1=byId('vfHf17TicketRoot'),old2=byId('vfHf17PreviewRoot');
-   if(old1)old1.style.setProperty('display','none','important');
-   if(old2)old2.style.setProperty('display','none','important');
-   var e=byId('vfHf18EditScroll'),p=byId('vfHf18PreviewScroll');
-   if(e)e.scrollTop=0;if(p)p.scrollTop=0;
-   if(document.body)document.body.classList.add('vfHf18ModalOpen');
+   window.__vfHf19TicketOpen=true;
+   var oldIds=['vfHf18TicketRoot','vfHf17TicketRoot','vfHf17PreviewRoot','vfHf16TicketRoot'];
+   for(var i=0;i<oldIds.length;i++){var old=byId(oldIds[i]);if(old)old.style.setProperty('display','none','important');}
+   if(document.body)document.body.classList.add('vfHf19ModalOpen');
+   var edit=byId('vfHf19EditScroll'),preview=byId('vfHf19PreviewScroll');
+   if(edit)edit.scrollTop=0;
+   if(preview)preview.scrollTop=0;
    fit();
    return true;
  }
  function close(){
-   var root=byId('vfHf18TicketRoot');
-   if(root){root.classList.remove('vfHf18Open');root.setAttribute('aria-hidden','true');}
-   opened=false;window.__vfHf18TicketOpen=false;
-   if(document.body)document.body.classList.remove('vfHf18ModalOpen');
+   var root=byId('vfHf19TicketRoot');
+   if(root){
+     root.classList.remove('vfHf19Open');
+     root.setAttribute('aria-hidden','true');
+     root.style.display='none';
+   }
+   opened=false;
+   window.__vfHf19TicketOpen=false;
+   if(document.body)document.body.classList.remove('vfHf19ModalOpen');
+   return false;
+ }
+ function editPlay(index){
+   var items=list();
+   if(index<0||index>=items.length)return;
+   resumeAfterEdit=true;
+   close();
+   setTimeout(function(){
+     try{
+       if(typeof openEditPlayModal==='function')openEditPlayModal(index);
+       else{resumeAfterEdit=false;open();}
+     }catch(e){resumeAfterEdit=false;open();}
+   },30);
+ }
+ function deletePlay(index){
+   try{
+     if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));
+     else{
+       var items=list();
+       if(index>=0&&index<items.length)items.splice(index,1);
+       if(typeof draw==='function')draw();
+     }
+   }catch(e){}
+   lastSignature='';
+   render(true);
+ }
+ function changeLottery(){
+   try{if(typeof openBulkLotteryModal==='function')openBulkLotteryModal();}catch(e){}
+ }
+ function printTicket(){
+   var copy=!!window.copiedTicketEditMode;
+   close();
+   setTimeout(function(){
+     try{if(typeof window.openSavePrintPreview==='function')window.openSavePrintPreview(copy,true);}catch(e){}
+   },30);
+ }
+ function wrap(name,after){
+   var original=window[name];
+   if(typeof original!=='function'||original.__vf241Wrapped)return;
+   var wrapped=function(){
+     var value=original.apply(this,arguments);
+     setTimeout(after,0);setTimeout(after,100);
+     return value;
+   };
+   wrapped.__vf241Wrapped=true;
+   window[name]=wrapped;
+ }
+ function afterEditClose(){
+   if(resumeAfterEdit){
+     resumeAfterEdit=false;
+     setTimeout(function(){open();},50);
+   }else if(opened){
+     lastSignature='';render(true);
+   }
+ }
+ function init(){
+   var oldIds=['vfHf18TicketRoot','vfHf17TicketRoot','vfHf17PreviewRoot','vfHf16TicketRoot','ticketPreviewPanel'];
+   for(var i=0;i<oldIds.length;i++){var old=byId(oldIds[i]);if(old)old.style.setProperty('display','none','important');}
+   bindEye();
+   wrap('closeEditPlayModal',afterEditClose);
+   wrap('saveEditPlay',function(){lastSignature='';afterEditClose();});
+   wrap('renderSavePrintPreview',function(){if(opened){lastSignature='';render(false);}});
+   fit();
  }
  window.hideTicketPreviewPanel=close;
  window.closeCurrentTicketPreview=close;
- window.renderCurrentTicketModal=function(){if(opened)render(true);};
+ window.renderCurrentTicketModal=function(){if(opened){lastSignature='';render(true);}};
  window.openCurrentTicketPreview=function(manual){
    if(manual===true)return open();
    if(opened){render(false);return true;}
    return false;
  };
- window.vfHf18EditPlay=function(index){
-   try{if(typeof openEditPlayModal==='function')openEditPlayModal(Number(index));}catch(e){}
- };
- window.vfHf18DeletePlay=function(index){
-   try{
-     if(typeof deleteCurrentPlay==='function')deleteCurrentPlay(Number(index));
-     else{var items=plays();items.splice(Number(index),1);if(typeof draw==='function')draw();}
-   }catch(e){}
-   render(true);
- };
- window.vfHf18ChangeLottery=function(){
-   try{if(typeof openBulkLotteryModal==='function')openBulkLotteryModal();}catch(e){}
- };
- window.vfHf18PrintTicket=function(){
-   var copy=!!window.copiedTicketEditMode;
-   try{if(typeof window.openSavePrintPreview==='function')return window.openSavePrintPreview(copy,true);}catch(e){}
- };
- function wrap(name,after){
-   var original=window[name];
-   if(typeof original!=='function'||original.__vf240Wrapped)return;
-   var wrapped=function(){
-     var value=original.apply(this,arguments);
-     setTimeout(after,0);setTimeout(after,120);
-     return value;
-   };
-   wrapped.__vf240Wrapped=true;
-   window[name]=wrapped;
- }
- function init(){
-   var old=byId('ticketPreviewPanel'),old16=byId('vfHf16TicketRoot'),old17=byId('vfHf17TicketRoot'),old17p=byId('vfHf17PreviewRoot');
-   if(old)old.style.setProperty('display','none','important');
-   if(old16)old16.style.setProperty('display','none','important');
-   if(old17)old17.style.setProperty('display','none','important');
-   if(old17p)old17p.style.setProperty('display','none','important');
-   bindEye();
-   wrap('closeEditPlayModal',function(){if(opened)render(true);});
-   wrap('saveEditPlay',function(){if(opened)render(true);});
-   wrap('renderSavePrintPreview',function(){if(opened)render(false);});
-   fit();
- }
+ window.LizLotteryTicketWorkspaceHF19={open:open,close:close,render:function(){lastSignature='';render(true);}};
+
  window.addEventListener('resize',fit,false);
  if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',fit,false);
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,false);else init();
- setTimeout(init,200);setTimeout(init,450);setTimeout(init,900);setTimeout(init,1500);
+ setTimeout(init,200);setTimeout(init,500);setTimeout(init,1000);
  timer=setInterval(function(){
    bindEye();
    if(opened){
-     var root=ensure();root.classList.add('vfHf18Open');root.setAttribute('aria-hidden','false');
+     var root=ensure();
+     root.classList.add('vfHf19Open');
+     root.style.display='flex';
      render(false);
    }
- },600);
- window.LizLotteryTicketWorkspaceHF18={open:open,close:close,render:function(){render(true);}};
+ },700);
 })();
+
 </script>`;
 
 const POS_NETWORK_STABLE_RUNTIME_HF15 = String.raw`<style id="vf237-network-stable-hf15-css">
@@ -6759,6 +6969,8 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf240-ticket-split-hf18["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf239-ticket-modern-hf17-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<style\s+id=["']vf240-ticket-split-hf18-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf241-ticket-split-modern-hf19["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
       if(!html.includes('vf213-pos-theme-clean-runtime')){
@@ -6812,13 +7024,9 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+html.slice(close):html+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6;
       }
-      if(!html.includes('vf239-ticket-modern-hf17')){
+      if(!html.includes('vf241-ticket-split-modern-hf19')){
         const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_TICKET_WORKSPACE_RUNTIME_HF17+'\n'+html.slice(close):html+POS_TICKET_WORKSPACE_RUNTIME_HF17;
-      }
-      if(!html.includes('vf240-ticket-split-hf18')){
-        const close=html.toLowerCase().lastIndexOf('</body>');
-        html=close>=0?html.slice(0,close)+POS_TICKET_SPLIT_RUNTIME_HF18+'\n'+html.slice(close):html+POS_TICKET_SPLIT_RUNTIME_HF18;
+        html=close>=0?html.slice(0,close)+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+html.slice(close):html+POS_TICKET_SPLIT_RUNTIME_HF19;
       }
       if(!html.includes('vf233-invisible-offline-hf10')){
         const close=html.toLowerCase().lastIndexOf('</body>');
@@ -6866,9 +7074,11 @@ function serveFile(req, res, file){
         .replace(/<script\s+id=["']vf240-ticket-split-hf18["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf239-ticket-modern-hf17-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<style\s+id=["']vf240-ticket-split-hf18-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
+        .replace(/<script\s+id=["']vf241-ticket-split-modern-hf19["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
+        .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_WORKSPACE_RUNTIME_HF17+'\n'+POS_TICKET_SPLIT_RUNTIME_HF18+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
