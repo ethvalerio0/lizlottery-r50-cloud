@@ -4010,7 +4010,7 @@ async function showLogin(opts={}){
     if(!ok){window._vf164ServerLoginAllowed=false; showActivate(); return false}
   }
   if(isNativeApk()&&window._vf164ServerLoginAllowed!==true&&opts.serverAuthorized!==true){showActivate();return false}
-  stopActivationPoll(); if(isNativeApk()&&!opts.keepToken){token=''; vf172ClearPosToken(); window._apkBootStarted=false} topBar.classList.add('hidden'); main.classList.add('hidden'); setAuthMode('login'); openAuthScreen(); syncGotoLoginBtn(); notifyAuthUiReady(); if(isNativeApk()){try{if(window.ValerioFixAndroid&&ValerioFixAndroid.notifyPageReady)ValerioFixAndroid.notifyPageReady()}catch(e){}} const rm=document.getElementById('rememberMe'); const saved=localStorage.getItem('vf_remember_user')||''; if(u&&saved){u.value=saved; if(rm)rm.checked=true} if(deviceInfoLine)deviceInfoLine.style.display='none'; return true}
+  stopActivationPoll(); if(isNativeApk()&&!opts.keepToken){token=''; vf172ClearPosToken(); window._apkBootStarted=false} topBar.classList.add('hidden'); main.classList.add('hidden'); setAuthMode('login'); openAuthScreen(); syncGotoLoginBtn(); notifyAuthUiReady(); if(isNativeApk()){try{if(window.ValerioFixAndroid&&ValerioFixAndroid.notifyPageReady)ValerioFixAndroid.notifyPageReady()}catch(e){}} const rm=document.getElementById('rememberMe'); const saved=localStorage.getItem('vf_remember_user')||''; if(u&&saved){u.value=saved; if(rm)rm.checked=true} fillSavedLoginFields(); if(deviceInfoLine)deviceInfoLine.style.display='none'; if(isNativeApk()&&opts.noAutoLogin!==true)scheduleNativeAutoLogin(); return true}
 let _resetConfirmAt=0;
 async function doResetActivation(){
   disconnectWs();
@@ -4039,6 +4039,31 @@ function resetActivation(){
 }
 let activeTab='venta', tabHistory=[];
 function show(msg){clearTimeout(window._toastTimer); if(toast){toast.innerText=msg;toast.style.display='block';window._toastTimer=setTimeout(()=>toast.style.display='none',3000)}}
+function nativeSavedLogin(){
+  if(!isNativeApk()||!window.ValerioFixAndroid||typeof ValerioFixAndroid.getSavedLoginCredentials!=='function')return null;
+  try{const c=JSON.parse(ValerioFixAndroid.getSavedLoginCredentials()||'{}');return c&&c.hasCredentials?c:null}catch(e){return null}
+}
+function fillSavedLoginFields(){
+  const c=nativeSavedLogin();
+  const rm=document.getElementById('rememberMe');
+  if(c&&u&&!u.value)u.value=String(c.username||'');
+  if(c&&p&&!p.value)p.value=String(c.password||'');
+  if(c&&rm)rm.checked=true;
+  return c;
+}
+function saveNativeLoginCredentials(){
+  if(!isNativeApk()||!window.ValerioFixAndroid||typeof ValerioFixAndroid.saveLoginCredentials!=='function')return;
+  try{ValerioFixAndroid.saveLoginCredentials(u?.value||'',p?.value||'')}catch(e){}
+}
+let vfAutoLoginBusy=false;
+function scheduleNativeAutoLogin(){
+  if(!isNativeApk()||vfAutoLoginBusy||window._vfNativeAutoLoginTried)return;
+  const c=fillSavedLoginFields();
+  if(!c||!u?.value||!p?.value)return;
+  window._vfNativeAutoLoginTried=true;
+  vfAutoLoginBusy=true;
+  setTimeout(()=>{try{doLogin()}finally{setTimeout(()=>{vfAutoLoginBusy=false},1200)}},250);
+}
 function clearDuplicateWarning(){const box=document.getElementById('duplicateWarn'); if(box){box.classList.remove('show');box.textContent=''} if(num)num.classList.remove('dup-active')}
 function dupWarnMsg(p){const lot=playLotteryLabel(p); return 'Advertencia: el número '+p.number+' está repetido en '+lot+' ('+typeName(p.type)+')'}
 function dupMergeMsg(p){const lot=playLotteryLabel(p); return 'El número '+p.number+' ya está en '+lot+' ('+typeName(p.type)+'): se sumará el monto.'}
@@ -4066,6 +4091,10 @@ async function api(path,opt={},timeoutMs=30000){
     if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}
     if(r.status===401){
       const msg=j.message||'Sesión inválida o vencida';
+      if(isNativeApk()){
+        lockAdminSystem(msg||'Validación temporal de sesión');
+        return {ok:false,code:j.code||'SESSION_RETRY_NATIVE',message:msg,sessionRetry:true,_httpStatus:r.status};
+      }
       try{vf172ClearPosToken()}catch(e){}
       token=''; window._apkBootStarted=false; disconnectWs();
       try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}
@@ -4091,6 +4120,11 @@ function adminBlockerEl(){return document.getElementById('adminSystemBlocker')}
 function setAdminBlockMessage(msg){const el=document.getElementById('adminBlockMsg'); if(el)el.textContent=msg||'La aplicación está esperando conexión con el sistema administrador.'}
 function lockAdminSystem(msg){
   adminSyncState.ready=false; adminSyncState.locked=true; adminSyncState.lastMessage=msg||'Sistema administrador no iniciado.';
+  if(isNativeApk()){
+    if(window.status)status.innerText='sin conexion';
+    updateTopInfo();
+    return;
+  }
   document.body.classList.add('admin-system-locked');
   setAdminBlockMessage(adminSyncState.lastMessage);
   const b=adminBlockerEl(); if(b)b.classList.add('show');
@@ -4166,6 +4200,7 @@ async function doLogin(){
   if(r.device?.code){saveDeviceProfile({activated:true,deviceCode:r.device.code});persistDeviceCodeToNative(r.device.code,true)}
   const rm=document.getElementById('rememberMe');
   if(rm?.checked)localStorage.setItem('vf_remember_user',u.value||'');else localStorage.removeItem('vf_remember_user');
+  if(isNativeApk())saveNativeLoginCredentials();
   token=r.token;vf172WritePosToken(token);data.user=r.user;data.role=r.role;refreshModulePermissions();applyApkLayout();
   closeAuthScreen();topBar.classList.add('hidden');main.classList.add('hidden');
   await boot();
