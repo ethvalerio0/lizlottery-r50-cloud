@@ -2843,7 +2843,8 @@ const POS_H14_SCHEDULE_LOGIN_RUNTIME = `<script id="vf204-schedule-login-runtime
 // H26: los colores del APK se administran desde el modulo Diseno; no se inyectan botones flotantes.
 
 
-const POS_H15_EXACT_LOGIN_RUNTIME = String.raw`<script id="vf205-exact-login-runtime" data-vf228-modern-only="1">
+const POS_H15_EXACT_LOGIN_RUNTIME = '';
+const POS_H15_EXACT_LOGIN_RUNTIME_DISABLED = String.raw`<script id="vf205-exact-login-runtime" data-vf228-modern-only="1">
 (function(){
   'use strict';
   if(window.__vf228ModernLoginOnlyRuntime)return;
