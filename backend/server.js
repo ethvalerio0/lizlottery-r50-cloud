@@ -7073,8 +7073,9 @@ function serveFile(req, res, file){
     ||/(?:[?&])apk_client=1(?:&|$)/i.test(requestUrl)
     ||/(?:[?&])apk_v=\d+(?:&|$)/i.test(requestUrl);
   if(isPosIndex){
+    let html='';
     try{
-      let html=fs.readFileSync(file,'utf8');
+      html=fs.readFileSync(file,'utf8');
       html=injectTicketMonochromeCssHf1(applySuperPaleSourcePatchSpGeo1(html));
       // H26 elimina cualquier runtime visual flotante anterior y conserva solo los runtimes estables H14/H15.
       html=html
@@ -7187,6 +7188,27 @@ function serveFile(req, res, file){
       return res.end(payload);
     }catch(error){
       console.error('[H29 POS SAFE FALLBACK]',String(error&&error.stack||error));
+
+      /*
+       * Si el HTML común ya fue preparado correctamente y solamente
+       * falló un complemento exclusivo de Android, entregar ese HTML.
+       * Nunca devolver una pantalla JSON al WebView por un complemento
+       * visual opcional.
+       */
+      if(
+        lizAndroid &&
+        typeof html==='string' &&
+        /(?:<!doctype|<html[\s>])/i.test(html)
+      ){
+        const fallbackPayload=Buffer.from(html,'utf8');
+
+        headers['Content-Length']=String(fallbackPayload.length);
+        headers['X-LizLottery-Pos-Fallback']='android-common-html';
+
+        res.writeHead(200,headers);
+        return res.end(fallbackPayload);
+      }
+
       try{
         let payload;
         if(lizAndroid){
