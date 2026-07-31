@@ -2831,7 +2831,7 @@ html.sunmi-v2-pro #loginBox #p {
 </div>
 <script>(function(){if(!window.ValerioFixAndroid)return;document.body.classList.add('layout-ready');var s=document.getElementById('authScreen');if(s&&!localStorage.getItem('vf_pos_token')){s.classList.add('hidden','auth-mode-none');s.classList.remove('show-activate','auth-mode-login','auth-mode-activate')}try{var n=JSON.parse(ValerioFixAndroid.getDeviceInfo());if(n.activated&&n.deviceCode)document.body.classList.remove('apk-not-activated')}catch(e){}})();</script>
 <div class="app">
-  <div id="topBar" class="top hidden"><button id="backBtn" class="backBtn" onclick="goBack()">←</button><div class="topInfo topClockStable topClockStacked" id="topInfo"><span class="topDateTimeStack"><span id="topDateText" class="topDateText">--/--/--</span><span id="topClockText" class="topClockText">--:--:-- --</span></span><span id="topBranchText" class="topBranchText">Banca</span></div><span id="apkVersionBadge" class="apkVersionBadge">v155</span><div class="topRight"><div class="topActions"><button class="btn ghost topCopyBtn" data-perm="copiar" onclick="openCopyPanel()">Copiar</button><button id="topPayBtn" class="btn pay topPayBtn" data-perm="pagar" onclick="openScanner()">Pagar</button><button id="topCamBtn" class="btn ghost topCamBtn" data-perm="camara qr" onclick="openScanner()">📷</button></div><div class="vf133MenuMount"><button id="vf133MenuButton" class="vf133MenuButton" type="button" aria-label="Abrir menú principal" aria-controls="vf133MenuOverlay" aria-expanded="false" onclick="return vf133ToggleMenu(event)"><span class="vf133Hamb" aria-hidden="true">☰</span><span>MENÚ</span></button></div></div></div>
+  <div id="topBar" class="top hidden"><button id="backBtn" class="backBtn" onclick="goBack()">←</button><div class="topInfo topClockStable topClockStacked" id="topInfo"><span class="topDateTimeStack"><span id="topDateText" class="topDateText">--/--/--</span><span id="topClockText" class="topClockText">--:-- --</span></span><span id="topBranchText" class="topBranchText">Banca</span></div><span id="apkVersionBadge" class="apkVersionBadge">v155</span><div class="topRight"><div class="topActions"><button class="btn ghost topCopyBtn" data-perm="copiar" onclick="openCopyPanel()">Copiar</button><button id="topPayBtn" class="btn pay topPayBtn" data-perm="pagar" onclick="openScanner()">Pagar</button><button id="topCamBtn" class="btn ghost topCamBtn" data-perm="camara qr" onclick="openScanner()">📷</button></div><div class="vf133MenuMount"><button id="vf133MenuButton" class="vf133MenuButton" type="button" aria-label="Abrir menú principal" aria-controls="vf133MenuOverlay" aria-expanded="false" onclick="return vf133ToggleMenu(event)"><span class="vf133Hamb" aria-hidden="true">☰</span><span>MENÚ</span></button></div></div></div>
   <!-- v133: menú APK nuevo, aislado del menú legado -->
   <div id="vf133MenuOverlay" class="vf133MenuOverlay" aria-hidden="true" onclick="return vf133BackdropClose(event)">
     <aside id="vf133MenuDrawer" class="vf133MenuDrawer" role="dialog" aria-modal="true" aria-label="Menú principal" onclick="if(event)event.stopPropagation()">
@@ -4213,7 +4213,7 @@ function ensureTopInfoClockSlots(){
   if(!box)return null;
   if(!document.getElementById('topClockText')){
     box.className='topInfo topClockStable topClockStacked noUserTop';
-    box.innerHTML='<span class="topDateTimeStack"><span id="topDateText" class="topDateText">--/--/--</span><span id="topClockText" class="topClockText">--:--:-- --</span></span><span id="topBranchText" class="topBranchText">Banca</span>';
+    box.innerHTML='<span class="topDateTimeStack"><span id="topDateText" class="topDateText">--/--/--</span><span id="topClockText" class="topClockText">--:-- --</span></span><span id="topBranchText" class="topBranchText">Banca</span>';
   }
   return box;
 }
@@ -4223,7 +4223,7 @@ function updateTopInfo(){
   const oldUser=document.getElementById('topUserText');
   if(oldUser)oldUser.remove();
   setTextIfChanged(document.getElementById('topDateText'),currentSystemDateLabel());
-  setTextIfChanged(document.getElementById('topClockText'),currentSystemClockLabel());
+  setTextIfChanged(document.getElementById('topClockText'),formatSystemTimeValue(correctedSystemNow(),false));
   setTextIfChanged(document.getElementById('topBranchText'),currentBranchLabel());
 }
 function inputForFocus(){return document.getElementById(focus)||num}
