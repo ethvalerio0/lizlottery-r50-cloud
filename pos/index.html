@@ -2896,38 +2896,7 @@ html.sunmi-v2-pro #loginBox #p {
 <div id="lotPickerModal" class="modalShade lotPickerShade" onclick="if(event.target.id==='lotPickerModal')closeLotteryPickerModal()"><div class="modal lotPickerModal" onclick="event.stopPropagation()"><div class="lotPickerHead"><h3>Seleccionar loterías</h3><button type="button" class="floatClose" onclick="closeLotteryPickerModal()">×</button></div><div id="lotPickerList" class="lotPickList"></div><div class="lotPickActions"><button type="button" class="btn ghost" onclick="clearLotPicker()">Limpiar</button><button type="button" class="btn ghost" onclick="selectAllLotPicker()">Todos</button><button type="button" class="btn" onclick="confirmLotPicker()">Ok</button></div></div></div>
 <div id="datePickerModal" class="modalShade datePickerShade" onclick="if(event.target.id==='datePickerModal')PosDatePicker.cancel()"><div class="modal date-picker-modal" onclick="event.stopPropagation()"><h3>📅 Calendario</h3><div class="cal-head"><button type="button" class="cal-nav" id="datePickerPrev">‹</button><select id="datePickerMonth"></select><select id="datePickerYear"></select><button type="button" class="cal-nav" id="datePickerNext">›</button></div><div id="datePickerCal" class="cal-grid"></div><div id="datePickerSummary" class="cal-summary">Seleccione fechas en el calendario</div><div class="cal-actions"><button type="button" class="btn ghost" id="datePickerSave">Guardar</button><button type="button" class="btn" id="datePickerSearch">Buscar</button></div></div></div>
 <div id="toast" class="toast"></div><script src="/shared/ticket-font-sizes.js?v=1"></script><script>
-/* LIZLOTTERY_REMEMBER_LOGIN_STRICT_V1 */
-function vf172RememberLoginEnabled(){
-  try{
-    return localStorage.getItem('vf_remember_login')==='1';
-  }catch{
-    return false;
-  }
-}
-(function vf172RemoveLegacyAutoLogin(){
-  try{
-    if(!vf172RememberLoginEnabled()){
-      localStorage.removeItem('vf_pos_token');
-      localStorage.removeItem('vf_token');
-      localStorage.removeItem('vf_remember_user');
-    }
-  }catch{}
-})();
-function vf172PosTokenStore(){
-  try{
-    if(
-      typeof isNativeApk==='function'
-      && isNativeApk()
-      && vf172RememberLoginEnabled()
-    ){
-      return localStorage;
-    }
-
-    return sessionStorage;
-  }catch{
-    return sessionStorage;
-  }
-}
+function vf172PosTokenStore(){try{return (typeof isNativeApk==='function'&&isNativeApk())?localStorage:sessionStorage}catch{return sessionStorage}}
 function vf172ReadPosToken(){try{return vf172PosTokenStore().getItem('vf_pos_token')||''}catch{return ''}}
 function vf172WritePosToken(v){try{vf172PosTokenStore().setItem('vf_pos_token',String(v||''));if(vf172PosTokenStore()!==localStorage)localStorage.removeItem('vf_pos_token')}catch{}}
 function vf172ClearPosToken(){try{sessionStorage.removeItem('vf_pos_token');localStorage.removeItem('vf_pos_token')}catch{}}
@@ -4230,15 +4199,7 @@ async function doLogin(){
   }
   if(r.device?.code){saveDeviceProfile({activated:true,deviceCode:r.device.code});persistDeviceCodeToNative(r.device.code,true)}
   const rm=document.getElementById('rememberMe');
-  if(rm?.checked){
-    localStorage.setItem('vf_remember_login','1');
-    localStorage.setItem('vf_remember_user',u.value||'');
-  }else{
-    localStorage.removeItem('vf_remember_login');
-    localStorage.removeItem('vf_remember_user');
-    localStorage.removeItem('vf_pos_token');
-    localStorage.removeItem('vf_token');
-  }
+  if(rm?.checked)localStorage.setItem('vf_remember_user',u.value||'');else localStorage.removeItem('vf_remember_user');
   if(isNativeApk())saveNativeLoginCredentials();
   token=r.token;vf172WritePosToken(token);data.user=r.user;data.role=r.role;refreshModulePermissions();applyApkLayout();
   closeAuthScreen();topBar.classList.add('hidden');main.classList.add('hidden');
