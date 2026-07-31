@@ -3832,7 +3832,7 @@ function guardSecureOp(msg){if(adminSyncState.locked||!adminSyncState.ready){sho
 function updateClockBanner(){const el=document.getElementById('clockWarn');if(!el)return;const bad=!isClockSynced();el.classList.toggle('show',bad);el.textContent=bad?'⚠ Sin hora oficial del sistema/servidor':'';if(isNativeApk()){if(bad)lockTimeSync(clockSync.lastError||'El APK necesita la hora oficial del sistema para funcionar.');else unlockTimeSync()}}
 function deviceHeaders(){refreshDeviceProfile();const h={'X-Clock-Source':'SERVER_ONLY'};if(deviceProfile.deviceCode)h['X-Device-Code']=deviceProfile.deviceCode;if(deviceProfile.hardwareId)h['X-Hardware-Id']=deviceProfile.hardwareId;if(isNativeApk()&&deviceProfile.apkVersion)h['X-Apk-Version']=deviceProfile.apkVersion;return h}
 function loginPayload(extra={}){refreshDeviceProfile();const clientType=isNativeApk()?'apk':(String(deviceProfile.deviceCode||'').trim()?'pos':'web');return {clientType,deviceCode:deviceProfile.deviceCode||'',hardwareId:deviceProfile.hardwareId||'',androidId:deviceProfile.hardwareId||'',model:deviceProfile.model||'',androidVersion:deviceProfile.androidVersion||'',apkVersion:deviceProfile.apkVersion||('WEB-'+POS_VERSION),type:deviceProfile.type||'WEB',clockSource:'SERVER_ONLY',...extra}}
-function forceLogout(msg){disconnectWs(); token=''; vf172ClearPosToken(); window._apkBootStarted=false; topBar.classList.add('hidden'); main.classList.add('hidden'); if(isNativeApk()){saveDeviceProfile({activated:false,deviceCode:''}); try{if(window.ValerioFixAndroid&&ValerioFixAndroid.saveDeviceCode)ValerioFixAndroid.saveDeviceCode('')}catch(e){} checkDeviceGate()}else showLogin(); show(msg||'Sesión cerrada'); if(window.u)u.value=localStorage.getItem('vf_remember_user')||''; if(window.p)p.value=''}
+function forceLogout(msg){disconnectWs(); token=''; vf172ClearPosToken(); window._apkBootStarted=false; topBar.classList.add('hidden'); main.classList.add('hidden'); if(isNativeApk()){/* Cerrar la sesión no desactiva ni desvincula un dispositivo autorizado. */ window._vf164ServerLoginAllowed=true; showLogin({serverAuthorized:true,keepToken:false,noAutoLogin:true})}else showLogin(); show(msg||'Sesión cerrada'); if(window.u)u.value=localStorage.getItem('vf_remember_user')||''; if(window.p)p.value=''}
 function wsEndpoint(){refreshDeviceProfile(); const proto=location.protocol==='https:'?'wss:':'ws:'; return proto+'//'+location.host+'/ws?token='+encodeURIComponent(token)+'&deviceCode='+encodeURIComponent(deviceProfile.deviceCode||'')+'&client=pos'}
 let syncBusy=false,syncPending=false,syncDebounceTimer=null,lastDataRevision=null,lastSettingsRevision=null;
 /* LIZLOTTERY_R49_PALE_RAPIDO_AUTOMATICO */
@@ -7622,6 +7622,11 @@ html.sunmi-v2-pro .vf133MenuDrawer .vf194-r43-tapped {
       devtoolSamples=0;restoreConsole();return;
     }
     muteConsole();
+    // En WebView Android, teclado, menú y modo inmersivo alteran outerHeight/innerHeight.
+    // Esa variación no es DevTools y nunca debe cerrar ni desactivar la sesión del APK.
+    if(typeof isNativeApk==='function'&&isNativeApk()){
+      devtoolSamples=0;return;
+    }
     if(document.visibilityState!=='visible'||!document.hasFocus()){devtoolSamples=0;return}
     var widthGap=Math.max(0,Number(window.outerWidth||0)-Number(window.innerWidth||0));
     var heightGap=Math.max(0,Number(window.outerHeight||0)-Number(window.innerHeight||0));
