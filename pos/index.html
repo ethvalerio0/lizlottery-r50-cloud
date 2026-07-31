@@ -7565,33 +7565,6 @@ html.sunmi-v2-pro .vf133MenuDrawer .vf194-r43-tapped {
 }
 </style>
 
-<script id="vf-bg4-activation-login-recovery">
-/* Si Android confirma activación pero aún no existe token, el login debe quedar visible. */
-(function(){
-  if(window.__vfBg4ActivationLoginRecovery)return;
-  window.__vfBg4ActivationLoginRecovery=true;
-  var busy=false;
-  setInterval(function(){
-    if(busy||typeof isNativeApk!=='function'||!isNativeApk())return;
-    var current='';
-    try{current=typeof vf172ReadPosToken==='function'?vf172ReadPosToken():String(token||'')}catch(e){}
-    if(current)return;
-    var nativeDevice=null;
-    try{nativeDevice=typeof readNativeDevice==='function'?readNativeDevice():null}catch(e){}
-    if(!nativeDevice||nativeDevice.activated!==true||!String(nativeDevice.deviceCode||'').trim())return;
-    var screen=document.getElementById('authScreen');
-    var login=document.getElementById('loginBox');
-    var visible=!!(screen&&login&&!screen.classList.contains('hidden')&&screen.classList.contains('auth-mode-login')&&!login.classList.contains('hidden'));
-    if(visible)return;
-    busy=true;
-    window._vf164ServerLoginAllowed=true;
-    Promise.resolve(typeof showLogin==='function'?showLogin({serverAuthorized:true,keepToken:true,noAutoLogin:true}):false)
-      .catch(function(){})
-      .then(function(){busy=false;});
-  },800);
-})();
-</script>
-
 <script id="vf-r49-h4-pos-privacy-guard">
 /* LIZLOTTERY_R49_H4_PROTECCION_INSPECCION_USUARIOS */
 /* El clic derecho y Copiar/Pegar permanecen habilitados intencionalmente. */
