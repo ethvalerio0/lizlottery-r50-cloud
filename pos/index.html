@@ -3802,43 +3802,171 @@ function fillFilterDefaults(){
 function togglePass(id,btn){const el=document.getElementById(id); if(!el)return; const show=el.type==='password'; el.type=show?'text':'password'; if(btn)btn.textContent=show?'🙈':'👁'}
 function openAuthScreen(){if(isNativeApk())return; const s=document.getElementById('authScreen'); if(s)s.classList.remove('hidden','auth-mode-none'); document.body.classList.add('auth-open'); document.body.classList.remove('screen-venta')}
 function closeAuthScreen(){setAuthMode('none'); if(!main.classList.contains('hidden'))document.body.classList.add('screen-venta')}
+// LIZLOTTERY_2_1_015B_NATIVE_POS_BOOT_STABLE
 async function apkEnterPos(tok,userObj){
-  if(!tok)return;
-  if(!await requireAdminSystemStarted(true))return;
-  window._apkBootStarted=true;
-  token=tok; vf172WritePosToken(token);
-  if(userObj){data.user=typeof userObj==='string'?JSON.parse(userObj):userObj; data.role=data.user?.role||data.role; refreshModulePermissions()}
-  applyApkLayout();
-  setAuthMode('none');
-  topBar.classList.add('hidden');
-  main.classList.add('hidden');
-  boot().then(()=>{
-    if(!token)return;
-    topBar.classList.remove('hidden');
-    main.classList.remove('hidden');
-    document.body.classList.remove('vf-auth-boot-pending');
-    document.body.classList.add('screen-venta');
-    finishBootLayout();
-  });
+  const cleanToken=String(tok||'').trim();
+  if(!cleanToken)return false;
+
+  // Android puede invocar apkEnterPos más de una vez mientras onPageFinished
+  // y el refuerzo de sesión se ejecutan. Todas las llamadas comparten una sola
+  // carga para evitar boot duplicado, parpadeos y estados ocultos.
+  if(window.__vf21015bNativeBootPromise){
+    return window.__vf21015bNativeBootPromise;
+  }
+
+  const task=(async()=>{
+    try{
+      window._apkBootStarted=true;
+      token=cleanToken;
+      vf172WritePosToken(token);
+
+      if(userObj){
+        try{
+          data.user=typeof userObj==='string'
+            ?JSON.parse(userObj)
+            :userObj;
+        }catch(e){
+          data.user=data.user||{};
+        }
+        data.role=data.user?.role||data.role;
+        refreshModulePermissions();
+      }
+
+      applyApkLayout();
+      setAuthMode('none');
+      document.documentElement.classList.remove('vf205-login-active');
+      document.body.classList.remove(
+        'auth-open',
+        'vf-auth-boot-pending'
+      );
+      topBar.classList.add('hidden');
+      main.classList.add('hidden');
+
+      // La autenticación, el dispositivo y la ubicación ya fueron aceptados
+      // por /api/auth/login. /api/sync/admin-apk es la validación autoritativa
+      // de sesión para abrir el POS; no se hace un preflight duplicado.
+      const result=await boot({
+        skipAdminGate:true,
+        nativeEntry:true
+      });
+
+      if(!result||result.ok!==true){
+        throw new Error(
+          result?.message
+          ||'El servidor no entregó la información del sistema.'
+        );
+      }
+      if(!token){
+        throw new Error('La sesión fue cerrada durante la carga.');
+      }
+
+      unlockAdminSystem();
+      setAuthMode('none');
+      document.documentElement.classList.remove('vf205-login-active');
+      document.body.classList.remove(
+        'auth-open',
+        'vf-auth-boot-pending',
+        'admin-system-locked'
+      );
+      topBar.classList.remove('hidden');
+      main.classList.remove('hidden');
+      document.body.classList.add('screen-venta');
+      finishBootLayout();
+      ensureVentaScreen();
+
+      // Android mantiene el WebView oculto hasta recibir esta señal.
+      const notifyNativeReady=()=>{
+        try{
+          if(window.ValerioFixAndroid
+              &&ValerioFixAndroid.notifyPageReady){
+            ValerioFixAndroid.notifyPageReady();
+          }
+        }catch(e){}
+      };
+      if(typeof requestAnimationFrame==='function'){
+        requestAnimationFrame(
+          ()=>requestAnimationFrame(notifyNativeReady)
+        );
+      }else{
+        setTimeout(notifyNativeReady,50);
+      }
+      return true;
+    }catch(error){
+      const message='No se pudo abrir el sistema: '
+        +String(error?.message||'error de carga');
+      window._apkBootStarted=false;
+      window.__vf21009EnterStarted=false;
+      topBar.classList.add('hidden');
+      main.classList.add('hidden');
+      show(message);
+
+      // Nunca dejar el WebView blanco: regresar al login Android conservando
+      // la activación del equipo y mostrando una ruta de recuperación.
+      try{
+        if(window.ValerioFixAndroid
+            &&ValerioFixAndroid.showNativeLoginFromWeb){
+          ValerioFixAndroid.showNativeLoginFromWeb();
+        }
+      }catch(e){}
+      return false;
+    }
+  })();
+
+  window.__vf21015bNativeBootPromise=task;
+  const outcome=await task;
+  window.__vf21015bNativeBootPromise=null;
+  return outcome;
 }
 window.apkEnterPos=apkEnterPos;
+
+// Con una sesión nativa en proceso o ya abierta, los runtimes históricos no
+// pueden mostrar otro login ni repetir la puerta de activación.
+(function installNativeSingleSessionGuard21015b(){
+  if(window.__vf21015bNativeSessionGuard)return;
+  window.__vf21015bNativeSessionGuard=true;
+
+  const originalShowLogin=window.showLogin;
+  if(typeof originalShowLogin==='function'){
+    window.showLogin=async function(){
+      if(isNativeApk()
+          &&token
+          &&(window._apkBootStarted
+             ||window.__vf21015bNativeBootPromise)){
+        setAuthMode('none');
+        document.body.classList.remove('auth-open');
+        return true;
+      }
+      return originalShowLogin.apply(this,arguments);
+    };
+  }
+
+  const originalDeviceGate=window.checkDeviceGate;
+  if(typeof originalDeviceGate==='function'){
+    window.checkDeviceGate=async function(){
+      if(isNativeApk()
+          &&token
+          &&(window._apkBootStarted
+             ||window.__vf21015bNativeBootPromise)){
+        setAuthMode('none');
+        document.body.classList.remove('auth-open');
+        return true;
+      }
+      return originalDeviceGate.apply(this,arguments);
+    };
+  }
+})();
 function applyPosUiVersion(ver){
-  const ui=String(ver||'').trim(); if(!ui)return false;
-  const prev=localStorage.getItem('vf_pos_ui_ver')||'';
-  if(isNativeApk()&&document.body.classList.contains('auth-open')&&!window._apkBootStarted){
-    localStorage.setItem('vf_pos_ui_ver',ui);
-    return false;
+  const ui=String(ver||'').trim();
+  if(!ui)return false;
+
+  // LIZLOTTERY_2_1_015B_NO_NATIVE_POS_RELOAD
+  // El HTML actual ya es la revisión enviada por el servidor. Recargar a
+  // /pos?_ eliminaba apk_client, versión, build y el fragmento de sesión.
+  localStorage.setItem('vf_pos_ui_ver',ui);
+  if(isNativeApk()){
+    sessionStorage.removeItem('vf_pos_ui_reload_at');
   }
-  if(prev&&prev!==ui&&isNativeApk()){
-    const lastReload=Number(sessionStorage.getItem('vf_pos_ui_reload_at')||0);
-    if(Date.now()-lastReload<60000){ localStorage.setItem('vf_pos_ui_ver',ui); return false; }
-    localStorage.setItem('vf_pos_ui_ver',ui);
-    sessionStorage.setItem('vf_pos_ui_reload_at',String(Date.now()));
-    // Recarga suave: vf_pos_token se conserva (APK ya no lo borra al recargar).
-    location.replace('/pos?_='+Date.now());
-    return true;
-  }
-  localStorage.setItem('vf_pos_ui_ver',ui); return false;
+  return false;
 }
 function applySyncPayload(incoming){
   if(!incoming||typeof incoming!=='object')return false;
@@ -4259,17 +4387,47 @@ async function retryAdminSystemStart(){
   show('Sistema administrador conectado');
   const tok=vf172ReadPosToken()||token||'';
   if(tok&&!window._apkBootStarted){ verifyApkSessionAndEnter(tok); return; }
-  if(tok&&main.classList.contains('hidden')){ token=tok; await boot(); main.classList.remove('hidden'); topBar.classList.remove('hidden'); document.body.classList.add('screen-venta'); return; }
+  if(tok&&main.classList.contains('hidden')){
+    token=tok;
+    const result=await boot({
+      skipAdminGate:isNativeApk(),
+      nativeEntry:isNativeApk()
+    });
+    if(result?.ok){
+      main.classList.remove('hidden');
+      topBar.classList.remove('hidden');
+      document.body.classList.add('screen-venta');
+      if(isNativeApk()){
+        try{
+          window.ValerioFixAndroid?.notifyPageReady?.();
+        }catch(e){}
+      }
+    }else{
+      show(result?.message||'No se pudo recuperar la pantalla del sistema.');
+    }
+    return;
+  }
   if(!tok){ checkDeviceGate(); }
 }
 function startAdminSystemWatch(){
   if(adminSyncState.timer)return;
   adminSyncState.timer=setInterval(async()=>{
     if(document.visibilityState==='hidden')return;
-    if(!token && !window._apkBootStarted && !adminSyncState.locked)return;
+    if(isNativeApk()
+        &&token
+        &&(window.__vf21015bNativeBootPromise
+           ||(window._apkBootStarted&&main.classList.contains('hidden')))){
+      return;
+    }
+    if(!token&&!window._apkBootStarted&&!adminSyncState.locked)return;
     const ok=await requireAdminSystemStarted(true);
-    if(ok&&token&&!wsConnected&&!document.body.classList.contains('auth-open'))connectWs();
-  },2000);
+    if(ok
+        &&token
+        &&!wsConnected
+        &&!document.body.classList.contains('auth-open')){
+      connectWs();
+    }
+  },10000);
 }
 async function doLogin(){
   const btn=document.getElementById('loginBtn');
@@ -4305,14 +4463,165 @@ async function doLogin(){
   if(rm?.checked)localStorage.setItem('vf_remember_user',u.value||'');else localStorage.removeItem('vf_remember_user');
   token=r.token;vf172WritePosToken(token);data.user=r.user;data.role=r.role;refreshModulePermissions();applyApkLayout();
   closeAuthScreen();topBar.classList.add('hidden');main.classList.add('hidden');
-  await boot();
-  if(!token){if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}return}
+  const bootResult=await boot();
+  if(!token||!bootResult||bootResult.ok!==true){
+    if(btn){
+      btn.disabled=false;
+      btn.textContent=btn.dataset.prev||'Entrar';
+    }
+    show(bootResult?.message||'No se pudo cargar el sistema.');
+    return;
+  }
   topBar.classList.remove('hidden');main.classList.remove('hidden');
   document.body.classList.remove('vf-auth-boot-pending');document.body.classList.add('screen-venta');
   finishBootLayout();show('Conectado');if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}
 }
 let bootLotTimerStarted=false;
-async function boot(){if(!await requireAdminSystemStarted(true))return; let r=await api('/api/sync/admin-apk?_='+Date.now()); if(r.forceLogout){if(r.message)show(r.message); return} if(r.ok){applyTimeSyncPolicy(r);applyServerTime(r.data?.serverTime||r.serverTime); if(applyPosUiVersion(r.data?.posUiVersion))return; applySyncPayload(r.data); if(r.data?.dataRevision!==undefined)lastDataRevision=Math.max(Number(lastDataRevision||0),Number(r.data.dataRevision));if(r.data?.settingsRevision!==undefined)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),Number(r.data.settingsRevision)); if(!data.user&&token){const sess=await api('/api/auth/me'); if(sess.forceLogout)return; if(sess.ok&&sess.user){data.user=sess.user; data.role=sess.role}}}else{const b=await api('/api/bootstrap'); if(b.ok||b.settings){applySyncPayload({...b,modulePermissions:(b.user&&b.user.modulePermissions)||data.modulePermissions||{}})}else data=b} data.role=data.role||data.user?.role; normalizeLoadedData(); refreshModulePermissions(); applySettings(); applyApkLayout(); applyModulePermissions(); ensureDateInputs(); renderLots(); renderTypes(); renderResultsBar(); draw(); fillFilterDefaults(); finishBootLayout(); syncStatus(); connectWs(); updateClockBanner(); ensureVentaScreen(); if(!bootLotTimerStarted){bootLotTimerStarted=true; setInterval(()=>{syncStatus();updateClockBanner()},60000)} setTimeout(()=>{renderPosResults(); renderTickets(); renderSummary(); renderDetail(); checkApkUpdateNotice()},0)}
+async function boot(opts={}){
+  const nativeAuthenticated=
+    opts?.skipAdminGate===true
+    &&isNativeApk()
+    &&!!token;
+
+  if(!nativeAuthenticated){
+    const ready=await requireAdminSystemStarted(true);
+    if(!ready){
+      return {
+        ok:false,
+        code:'ADMIN_SYSTEM_NOT_READY',
+        message:adminSyncState.lastMessage
+          ||'El sistema administrador no respondió.'
+      };
+    }
+  }
+
+  try{
+    const r=await api(
+      '/api/sync/admin-apk?_='+Date.now(),
+      {},
+      45000
+    );
+
+    if(r?.forceLogout){
+      if(r.message)show(r.message);
+      return {
+        ok:false,
+        code:r.code||'SESSION_BLOCKED',
+        message:r.message||'Acceso bloqueado por el administrador.'
+      };
+    }
+
+    if(r?.ok&&r?.data){
+      unlockAdminSystem();
+      applyTimeSyncPolicy(r);
+      applyServerTime(r.data?.serverTime||r.serverTime);
+      applyPosUiVersion(r.data?.posUiVersion);
+      applySyncPayload(r.data);
+
+      if(r.data?.dataRevision!==undefined){
+        lastDataRevision=Math.max(
+          Number(lastDataRevision||0),
+          Number(r.data.dataRevision)
+        );
+      }
+      if(r.data?.settingsRevision!==undefined){
+        lastSettingsRevision=Math.max(
+          Number(lastSettingsRevision||0),
+          Number(r.data.settingsRevision)
+        );
+      }
+
+      if(!data.user&&token){
+        const sess=await api('/api/auth/me',{},20000);
+        if(sess?.forceLogout||sess?.sessionInvalid){
+          return {
+            ok:false,
+            code:sess.code||'SESSION_BLOCKED',
+            message:sess.message||'La sesión fue rechazada.'
+          };
+        }
+        if(sess?.ok&&sess.user){
+          data.user=sess.user;
+          data.role=sess.role;
+        }
+      }
+    }else{
+      // Una APK autenticada nunca debe sustituir un error de sesión por un
+      // bootstrap anónimo: eso produce una pantalla sin información.
+      if(nativeAuthenticated){
+        return {
+          ok:false,
+          code:r?.code||'NATIVE_SYNC_FAILED',
+          message:r?.message
+            ||'El servidor no entregó los datos autorizados del POS.'
+        };
+      }
+
+      const b=await api('/api/bootstrap',{},30000);
+      if(b?.ok||b?.settings){
+        applySyncPayload({
+          ...b,
+          modulePermissions:
+            (b.user&&b.user.modulePermissions)
+            ||data.modulePermissions
+            ||{}
+        });
+      }else{
+        return {
+          ok:false,
+          code:r?.code||b?.code||'POS_BOOT_DATA_FAILED',
+          message:r?.message||b?.message
+            ||'El servidor no entregó la información del POS.'
+        };
+      }
+    }
+
+    data.role=data.role||data.user?.role;
+    normalizeLoadedData();
+    refreshModulePermissions();
+    applySettings();
+    applyApkLayout();
+    applyModulePermissions();
+    ensureDateInputs();
+    renderLots();
+    renderTypes();
+    renderResultsBar();
+    draw();
+    fillFilterDefaults();
+    finishBootLayout();
+    syncStatus();
+    connectWs();
+    updateClockBanner();
+    ensureVentaScreen();
+
+    if(!bootLotTimerStarted){
+      bootLotTimerStarted=true;
+      setInterval(()=>{
+        syncStatus();
+        updateClockBanner();
+      },60000);
+    }
+
+    setTimeout(()=>{
+      renderPosResults();
+      renderTickets();
+      renderSummary();
+      renderDetail();
+      checkApkUpdateNotice();
+    },0);
+
+    return {ok:true};
+  }catch(error){
+    return {
+      ok:false,
+      code:'POS_BOOT_EXCEPTION',
+      message:String(
+        error?.message
+        ||'Ocurrió un error preparando la pantalla de ventas.'
+      )
+    };
+  }
+}
 function normalizeTicketPrintFontSize(v){const T=window.TicketFontSizes;if(T&&T.normalizePrintSize)return T.normalizePrintSize(v);const n=Number(v)||24;if(n===16)return 20;return[18,20,22,24,26,28].includes(n)?n:([20,24,28].includes(n)?n:24)}
 function ticketFontSizes(){const T=window.TicketFontSizes;return T&&T.normalizeFontSizes?T.normalizeFontSizes(data.settings||{}):{header:ticketPrintFontSize(),info:ticketPrintFontSize(),review:ticketPrintFontSize(),lotteries:ticketPrintFontSize(),plays:ticketPrintFontSize(),total:ticketPrintFontSize(),qr:ticketPrintFontSize(),footer:ticketPrintFontSize()}}
 function ticketPrintFontSize(){return normalizeTicketPrintFontSize((data.settings||{}).ticketPrintFontSize||(data.settings||{}).ticketFontSize)}
