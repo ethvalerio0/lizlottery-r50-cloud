@@ -11504,6 +11504,9 @@ const coreRequestHandler=async(req,res)=>{
 
     let device=null;
     let deviceProofCompatibility=false;
+    // LIZLOTTERY_2_1_013_FIX_PROOF_SCOPE
+    // Mantener disponible la clave pública ya validada durante todo el login.
+    let verifiedDevicePublicKey='';
     if(isApkLogin){
       device=apkCtx.device;
       if(user.modulePermissions && user.modulePermissions.apk===false) return denyLogin(res,db,'APK_PERMISSION_DENIED','El usuario no tiene permiso para usar APK',user);
@@ -11524,6 +11527,9 @@ const coreRequestHandler=async(req,res)=>{
         const proofCode=proofCheck.missing?'DEVICE_PROOF_REQUIRED':proofCheck.code;
         return denyLogin(res,db,proofCode,`Comprobación criptográfica rechazada: ${proofCode}`,user);
       }
+      verifiedDevicePublicKey=normalizeDevicePublicKey(
+        proofCheck?.publicKey||device?.devicePublicKey||''
+      );
       deviceProofCompatibility=!!proofGate.compatibility;
       if(device.authorized!==true){
         const request=h43RecordActivation(db,device,user,req,body,'APK_LOGIN');
@@ -11568,7 +11574,7 @@ const coreRequestHandler=async(req,res)=>{
         device,
         'LOGIN',
         apkCtx.hardwareId||hardwareFromRequest(req,body),
-        proofCheck?.publicKey||device?.devicePublicKey||''
+        verifiedDevicePublicKey||device?.devicePublicKey||''
       );
       if(!geoGate.ok)return send(res,geoGate.status,geoGate.body);
       acceptedLoginLocation=geoGate.location;
