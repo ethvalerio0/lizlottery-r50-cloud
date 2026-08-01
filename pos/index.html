@@ -3817,6 +3817,9 @@ async function apkEnterPos(tok,userObj){
   const task=(async()=>{
     try{
       clearNativeBlockingLayers21016();
+      window.__vf21017FullBootComplete=false;
+      window.__vf21017ReadyNotified=false;
+      window.__vf21017LastAudit=null;
       window._apkBootStarted=true;
       token=cleanToken;
       vf172WritePosToken(token);
@@ -3861,6 +3864,17 @@ async function apkEnterPos(tok,userObj){
         throw new Error('La sesión fue cerrada durante la carga.');
       }
 
+      const fullAudit=await ensureNativeFullSync21017();
+      if(!fullAudit?.ok){
+        throw new Error(
+          fullAudit?.message
+          ||('Sincronización incompleta: '
+            +String((fullAudit?.missing||[]).join(', ')))
+        );
+      }
+
+      // Marcar listo solo después de recibir datos, permisos y funciones.
+      window.__vf21017FullBootComplete=true;
       unlockAdminSystem();
       clearNativeBlockingLayers21016();
       setAuthMode('none');
@@ -3892,6 +3906,8 @@ async function apkEnterPos(tok,userObj){
       clearNativeBlockingLayers21016();
       const message='No se pudo abrir el sistema: '
         +String(error?.message||'error de carga');
+      window.__vf21017FullBootComplete=false;
+      window.__vf21017ReadyNotified=false;
       window._apkBootStarted=false;
       window.__vf21009EnterStarted=false;
       topBar.classList.add('hidden');
@@ -3966,6 +3982,114 @@ function applyPosUiVersion(ver){
   }
   return false;
 }
+function nativeFullSyncAudit21017(){
+  const missing=[];
+  if(!token)missing.push('token');
+  if(!data||typeof data!=='object')missing.push('data');
+  if(!data?.user)missing.push('user');
+  if(!data?.role)missing.push('role');
+  if(!data?.settings||typeof data.settings!=='object')missing.push('settings');
+  if(!data?.modulePermissions||typeof data.modulePermissions!=='object'){
+    missing.push('modulePermissions');
+  }
+  if(!Array.isArray(data?.branches))missing.push('branches');
+  if(!Array.isArray(data?.users))missing.push('users');
+  if(!Array.isArray(data?.lotteries))missing.push('lotteries');
+  if(!Array.isArray(data?.tickets))missing.push('tickets');
+  if(!Array.isArray(data?.results))missing.push('results');
+  if(!Array.isArray(data?.specialLimits))missing.push('specialLimits');
+
+  const authorized={
+    vender:canMod('vender'),
+    imprimir:canMod('imprimir'),
+    pagar:canMod('pagar'),
+    anular:canMod('anular'),
+    modificarTicket:canMod('modificarTicket'),
+    copiar:canMod('copiar'),
+    reimprimir:canMod('reimprimir'),
+    editarJugadas:canMod('editarJugadas'),
+    ligar:canMod('ligar'),
+    reportes:canMod('reportes'),
+    monitoreo:canMod('monitoreo'),
+    resultados:canMod('resultados'),
+    sincronizar:canMod('sincronizar'),
+    camara:canMod('camara'),
+    qr:canMod('qr'),
+    diseno:canMod('diseno')
+  };
+
+  const audit={
+    ok:missing.length===0,
+    missing,
+    fullSync:data?.fullSync===true,
+    user:data?.user?.username||'',
+    role:data?.role?.code||data?.role?.name||'',
+    branches:Array.isArray(data?.branches)?data.branches.length:0,
+    lotteries:Array.isArray(data?.lotteries)?data.lotteries.length:0,
+    tickets:Array.isArray(data?.tickets)?data.tickets.length:0,
+    results:Array.isArray(data?.results)?data.results.length:0,
+    authorized
+  };
+  window.__vf21017LastAudit=audit;
+  return audit;
+}
+
+function renderAuthorizedPosFunctions21017(){
+  normalizeLoadedData();
+  refreshModulePermissions();
+  applySettings();
+  applyApkLayout();
+  applyModulePermissions();
+  ensureDateInputs();
+  renderLots();
+  renderTypes();
+  renderResultsBar();
+  draw();
+  fillFilterDefaults();
+  finishBootLayout();
+  renderPosResults();
+  renderTickets();
+  renderSummary();
+  renderDetail();
+  updateClosingMini();
+  ensureVentaScreen();
+}
+
+async function ensureNativeFullSync21017(){
+  let audit=nativeFullSyncAudit21017();
+  if(audit.ok&&audit.fullSync)return audit;
+
+  const response=await api(
+    '/api/sync/admin-apk?resultDays=45&resultLimit=1000'
+      +'&ticketLimit=250&full=1&_='+Date.now(),
+    {},
+    45000
+  );
+
+  if(response?.forceLogout){
+    return {
+      ok:false,
+      missing:['session'],
+      message:response.message||'La sesión fue rechazada.'
+    };
+  }
+  if(!response?.ok||!response?.data){
+    return {
+      ok:false,
+      missing:['sync'],
+      message:response?.message
+        ||'El servidor no entregó la sincronización completa.'
+    };
+  }
+
+  applyTimeSyncPolicy(response);
+  applyServerTime(response.data?.serverTime||response.serverTime);
+  applySyncPayload(response.data);
+  renderAuthorizedPosFunctions21017();
+  audit=nativeFullSyncAudit21017();
+  return audit;
+}
+
 function applySyncPayload(incoming){
   if(!incoming||typeof incoming!=='object')return false;
   const incomingRev=Number(incoming.dataRevision||0), incomingSettingsRev=Number(incoming.settingsRevision||0);
@@ -4352,14 +4476,56 @@ function clearNativeBlockingLayers21016(){
   const hide=id=>{const el=document.getElementById(id);if(!el)return;el.classList.remove('show');el.classList.add('hidden');el.setAttribute('aria-hidden','true');el.style.setProperty('display','none','important');el.style.setProperty('visibility','hidden','important');el.style.setProperty('opacity','0','important');el.style.setProperty('pointer-events','none','important')};
   hide('adminSystemBlocker');hide('timeSyncBlocker');hide('apkLoadScreen');hide('authScreen');return true;
 }
-function nativePosReady21016(){return !!(isNativeApk()&&token&&window._apkBootStarted&&main&&!main.classList.contains('hidden')&&!document.body.classList.contains('auth-open'))}
-function forceNativePosRecovery21016(){
-  if(!isNativeApk())return false;clearNativeBlockingLayers21016();
-  if(token&&data?.user&&adminSyncState.ready&&main){setAuthMode('none');topBar.classList.remove('hidden');main.classList.remove('hidden');document.body.classList.add('screen-venta');finishBootLayout();ensureVentaScreen()}
-  if(!nativePosReady21016())return false;
-  try{window.ValerioFixAndroid?.notifyPageReady?.()}catch(e){}return true;
+// LIZLOTTERY_2_1_017_POS_COMPLETO_SIN_FRIZARSE
+window.__vf21017FullBootComplete=false;
+window.__vf21017ReadyNotified=false;
+window.__vf21017LastAudit=null;
+
+function nativePosReady21016(){
+  return !!(
+    isNativeApk()
+    &&token
+    &&window._apkBootStarted
+    &&window.__vf21017FullBootComplete
+    &&main
+    &&!main.classList.contains('hidden')
+    &&!document.body.classList.contains('auth-open')
+  );
 }
-window.LizLotteryNativeAccess21016={clear:clearNativeBlockingLayers21016,forceRecover:forceNativePosRecovery21016,status:()=>({token:!!token,boot:!!window._apkBootStarted,mainVisible:!!(main&&!main.classList.contains('hidden')),adminReady:!!adminSyncState.ready,adminLocked:!!adminSyncState.locked,blocker:!!document.querySelector('#adminSystemBlocker.show,#timeSyncBlocker.show')})};
+
+function forceNativePosRecovery21016(){
+  if(!isNativeApk())return false;
+  clearNativeBlockingLayers21016();
+
+  // Recuperación visual solamente. No volver a ejecutar render, fechas,
+  // eventos ni diseño: hacerlo repetidamente congelaba el POS.
+  if(!nativePosReady21016())return false;
+
+  if(!window.__vf21017ReadyNotified){
+    window.__vf21017ReadyNotified=true;
+    try{
+      window.ValerioFixAndroid?.notifyPageReady?.();
+    }catch(e){}
+  }
+  return true;
+}
+
+window.LizLotteryNativeAccess21016={
+  clear:clearNativeBlockingLayers21016,
+  forceRecover:forceNativePosRecovery21016,
+  status:()=>({
+    token:!!token,
+    boot:!!window._apkBootStarted,
+    fullBoot:!!window.__vf21017FullBootComplete,
+    mainVisible:!!(main&&!main.classList.contains('hidden')),
+    adminReady:!!adminSyncState.ready,
+    adminLocked:!!adminSyncState.locked,
+    blocker:!!document.querySelector(
+      '#adminSystemBlocker.show,#timeSyncBlocker.show'
+    ),
+    audit:window.__vf21017LastAudit||null
+  })
+};
 function adminBlockerEl(){return document.getElementById('adminSystemBlocker')}
 function setAdminBlockMessage(msg){const el=document.getElementById('adminBlockMsg'); if(el)el.textContent=msg||'La aplicación está esperando conexión con el sistema administrador.'}
 function lockAdminSystem(msg){
@@ -4521,6 +4687,13 @@ async function boot(opts={}){
     }
 
     if(r?.ok&&r?.data){
+      if(r.data.fullSync!==true){
+        return {
+          ok:false,
+          code:'POS_FULL_SYNC_REQUIRED',
+          message:'El servidor no confirmó la sincronización completa del POS.'
+        };
+      }
       unlockAdminSystem();
       applyTimeSyncPolicy(r);
       applyServerTime(r.data?.serverTime||r.serverTime);
@@ -4619,7 +4792,21 @@ async function boot(opts={}){
       checkApkUpdateNotice();
     },0);
 
-    return {ok:true};
+    const audit=nativeFullSyncAudit21017();
+    if(isNativeApk()&&!audit.ok){
+      return {
+        ok:false,
+        code:'POS_SYNC_PAYLOAD_INCOMPLETE',
+        message:'Faltan datos obligatorios del POS: '
+          +audit.missing.join(', ')
+      };
+    }
+
+    return {
+      ok:true,
+      fullSync:audit.fullSync,
+      audit
+    };
   }catch(error){
     return {
       ok:false,
@@ -5726,7 +5913,14 @@ window.goBack=goBack;
 function renderSecurity(){const mp=modulePerms(); const off=data.offlineUntil||data.offlinePolicy||''; const age=Math.round(serverClockAgeMs()/1000); secBox.innerHTML='<p class="small">Dispositivo: <b>'+(deviceProfile.deviceCode||'—')+'</b> · HW: <b>'+(deviceProfile.hardwareId||'').slice(0,16)+'</b></p><p class="small">Fuente de hora: <b>SISTEMA / SERVIDOR</b></p><p class="small">Reloj del dispositivo: <b>IGNORADO</b></p><p class="small">Sincronía servidor: <b>'+(isClockSynced()?'OK ('+age+'s)':'BLOQUEADA')+'</b></p><p class="small">Offline hasta: <b>'+(off==='always'?'Siempre permitido':(off||'No permitido / conectado'))+'</b></p><p class="small">Permisos granulares (efectivos):</p><pre class="ticket">'+JSON.stringify(mp,null,2)+'</pre>'}
 let syncFailStreak=0;
 async function syncStatus(){const r=await api('/api/sync/status?_='+Date.now(),{},2500); if(r.forceLogout)return; if(r.timeSyncRequired){unlockAdminSystem();applyTimeSyncPolicy(r);lockTimeSync(r.message||'No se pudo obtener la hora oficial del sistema');return} if(r.ok&&r.data?.serverTime){unlockAdminSystem();applyTimeSyncPolicy(r);applyServerTime(r.data.serverTime)} else {lockAdminSystem((r&&r.message)||'Sistema administrador no iniciado.');return} if(r.ok&&window.status){const ok=r.data.authorized!==false; status.innerText=ok?(wsConnected?'online · vivo':'online'):'bloqueado'} updateClockBanner()}
-async function syncNow(silent,fromWs){if(!token)return silent?null:show('Sin sesión'); if(!fromWs&&!canMod('sincronizar')){if(!silent)return show('No tienes permiso para sincronizar'); if(!isNativeApk())return null} if(syncBusy){syncPending=true;return} syncBusy=true; try{refreshDeviceProfile(); const r=await api('/api/sync/admin-apk?_='+Date.now()); if(r.forceLogout)return; if(!r.ok){if(r.timeSyncRequired){syncFailStreak=0;unlockAdminSystem();applyTimeSyncPolicy(r);lockTimeSync(r.message||'No se pudo obtener la hora oficial del sistema');return silent?null:undefined} syncFailStreak++; lockAdminSystem(r.message||'Sistema administrador no iniciado o sin sincronización.'); if(isNativeApk()&&window.status&&syncFailStreak>=1)status.innerText='sin sistema'; if(!silent)show(r.message||'Error de sincronización — revise red y servidor'); return silent?null:undefined} syncFailStreak=0; unlockAdminSystem(); if(applyPosUiVersion(r.data?.posUiVersion))return; applySyncPayload(r.data); if(r.data?.dataRevision!==undefined)lastDataRevision=Math.max(Number(lastDataRevision||0),Number(r.data.dataRevision));if(r.data?.settingsRevision!==undefined)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),Number(r.data.settingsRevision)); data.role=data.role||data.user?.role; normalizeLoadedData(); refreshModulePermissions(); applySettings(); applyApkLayout(); applyModulePermissions(); ensureDateInputs(); renderLots(); renderTypes(); renderResultsBar(); renderPosResults(); draw(); clearDuplicateWarning(); renderTickets(); renderSummary(); renderDetail(); updateClosingMini(); syncStatus(); connectWs(); checkApkUpdateNotice(); if(!silent)show('Sincronizado · '+currentSystemClockLabel())}catch(e){syncFailStreak++; lockAdminSystem('Sistema administrador no iniciado o servidor apagado.'); if(!silent)show('Sync falló: '+(e.message||'sin conexión'))}finally{syncBusy=false; if(syncPending){syncPending=false; setTimeout(()=>syncNow(true,true),80)}}}
+async function syncNow(silent,fromWs){if(!token)return silent?null:show('Sin sesión'); if(!fromWs&&!canMod('sincronizar')){if(!silent)return show('No tienes permiso para sincronizar'); if(!isNativeApk())return null} if(syncBusy){syncPending=true;return} syncBusy=true; try{refreshDeviceProfile(); const r=await api('/api/sync/admin-apk?_='+Date.now()); if(r.forceLogout)return; if(!r.ok){if(r.timeSyncRequired){syncFailStreak=0;unlockAdminSystem();applyTimeSyncPolicy(r);lockTimeSync(r.message||'No se pudo obtener la hora oficial del sistema');return silent?null:undefined} syncFailStreak++; lockAdminSystem(r.message||'Sistema administrador no iniciado o sin sincronización.'); if(isNativeApk()&&window.status&&syncFailStreak>=1)status.innerText='sin sistema'; if(!silent)show(r.message||'Error de sincronización — revise red y servidor'); return silent?null:undefined} syncFailStreak=0; unlockAdminSystem(); if(applyPosUiVersion(r.data?.posUiVersion))return; applySyncPayload(r.data); if(r.data?.dataRevision!==undefined)lastDataRevision=Math.max(Number(lastDataRevision||0),Number(r.data.dataRevision));if(r.data?.settingsRevision!==undefined)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),Number(r.data.settingsRevision)); data.role=data.role||data.user?.role;
+    renderAuthorizedPosFunctions21017();
+    clearDuplicateWarning();
+    syncStatus();
+    connectWs();
+    checkApkUpdateNotice();
+    nativeFullSyncAudit21017();
+    if(!silent)show('Sincronizado · '+currentSystemClockLabel())}catch(e){syncFailStreak++; lockAdminSystem('Sistema administrador no iniciado o servidor apagado.'); if(!silent)show('Sync falló: '+(e.message||'sin conexión'))}finally{syncBusy=false; if(syncPending){syncPending=false; setTimeout(()=>syncNow(true,true),80)}}}
 function today(){const d=serverOffsetDate(correctedSystemNow());return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
 function monitorStatusClass(st){return String(st||'PENDIENTE').toUpperCase().replace(/[^A-Z]/g,'')}
 function monitorTicketTime(t){try{return t.createdAt?formatSystemDateTimeValue(t.createdAt,false):''}catch{return ''}}
@@ -6153,7 +6347,16 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(ligarInt
    Ahora #playsBox permite scroll vertical y gesto horizontal para eliminar. */
 setInterval(()=>{if(token&&!wsConnected&&!adminSyncState.locked&&!document.body.classList.contains('auth-open'))scheduleSync(true,true)},12000);
 setInterval(()=>{updateTopInfo();updateClosingMini();if(token&&!adminSyncState.locked&&!document.body.classList.contains('auth-open')){renderLots();renderResultsBar()}},1000);
-setInterval(()=>{if(token&&adminSyncState.ready&&document.visibilityState==='visible'&&!document.body.classList.contains('auth-open'))pollDataRevision()},5000);
+// LIZLOTTERY_2_1_017_SYNC_REVISION_2_SECONDS
+// Consulta ligera de revisión; solo descarga todos los datos cuando cambian.
+setInterval(()=>{
+  if(token
+      &&adminSyncState.ready
+      &&document.visibilityState==='visible'
+      &&!document.body.classList.contains('auth-open')){
+    pollDataRevision();
+  }
+},2000);
 if(isNativeApk()){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token&&!adminSyncState.locked&&!document.body.classList.contains('auth-open'))apkResumeRefresh()});
  window.addEventListener('focus',()=>{if(token&&!adminSyncState.locked&&!document.body.classList.contains('auth-open'))apkResumeRefresh()});
@@ -6183,7 +6386,17 @@ function vf161StartLegacyApkEnrollmentFallback(){
   else{topBar.classList.add('hidden');checkDeviceGate()}
 })()
 
-if(isNativeApk()){clearNativeBlockingLayers21016();setInterval(()=>{if(token||window._apkBootStarted){clearNativeBlockingLayers21016();if(nativePosReady21016())forceNativePosRecovery21016()}},750)}
+if(isNativeApk()){
+  // LIZLOTTERY_2_1_017_NO_RECOVERY_RENDER_LOOP
+  // Una limpieza inicial y una recuperación puntual; nunca un render cada 750 ms.
+  clearNativeBlockingLayers21016();
+  setTimeout(()=>{
+    if(token||window._apkBootStarted){
+      clearNativeBlockingLayers21016();
+      forceNativePosRecovery21016();
+    }
+  },1200);
+}
 
 
 
