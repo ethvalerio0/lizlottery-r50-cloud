@@ -4050,6 +4050,24 @@ function previewPlaysFromNum(raw){if(!raw||!selectedLotteries.length)return []; 
 function findDuplicatePlays(existing,newItems){const keys=new Set(existing.map(playDupKey)); const dups=[]; for(const it of newItems){const k=playDupKey(it); if(keys.has(k))dups.push(it); else keys.add(k)} return dups}
 function menuGo(id){overflowMenu.classList.remove('show');if(id==='monitoreo'&&!guardMod('monitoreo','No tienes permiso para ver monitoreo'))return;if(id==='resultados'&&!guardMod('resultados','No tienes permiso para ver resultados'))return;if(id==='reportes'&&!guardMod('reportes','No tienes permiso para ver reportes'))return;tab(id)}
 
+function vfShouldConfirmSession401(path){
+  const p=String(path||'').split('?')[0];
+  return p!=='/api/auth/me'&&p!=='/api/auth/login'&&!p.startsWith('/api/auth/device-');
+}
+async function vfConfirmSessionAfter401(headers){
+  const ctrl=new AbortController();
+  const tid=setTimeout(()=>ctrl.abort(),8000);
+  try{
+    const r=await fetch('/api/auth/me?_vf_session_confirm='+Date.now(),{headers,cache:'no-store',signal:ctrl.signal});
+    let j={}; try{j=await r.json()}catch{}
+    if(j.forceLogout)return {valid:false,forceLogout:true,data:j};
+    if(r.status===401)return {valid:false,forceLogout:false,data:j};
+    if(r.ok)return {valid:true,forceLogout:false,data:j};
+    return {valid:null,forceLogout:false,data:j};
+  }catch(e){
+    return {valid:null,forceLogout:false,data:{message:e?.message||'No se pudo confirmar la sesión'}};
+  }finally{clearTimeout(tid)}
+}
 async function api(path,opt={},timeoutMs=30000){
   const h={'Content-Type':'application/json',...deviceHeaders()};
   if(token)h.Authorization='Bearer '+token;
@@ -4066,6 +4084,15 @@ async function api(path,opt={},timeoutMs=30000){
     if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}
     if(r.status===401){
       const msg=j.message||'Sesión inválida o vencida';
+      if(vfShouldConfirmSession401(path)&&!j.forceLogout){
+        const check=await vfConfirmSessionAfter401(h);
+        if(check.valid!==false){
+          const keepMsg=check.valid===true?msg:(msg+' · No se cerró la sesión porque no pudo confirmarse que estuviera vencida');
+          show(keepMsg);
+          return {ok:false,...j,code:j.code||'FUNCTION_REQUEST_REJECTED',message:keepMsg,sessionInvalid:false,functionRequestError:true};
+        }
+        if(check.forceLogout&&check.data)j={...j,...check.data,forceLogout:true};
+      }
       try{vf172ClearPosToken()}catch(e){}
       token=''; window._apkBootStarted=false; disconnectWs();
       try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}
