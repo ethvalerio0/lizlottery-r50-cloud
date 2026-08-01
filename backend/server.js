@@ -4544,9 +4544,21 @@ const VF_SP_GEO1_POS_REPLACEMENTS=[
 function applySuperPaleSourcePatchSpGeo1(html){
   let out=String(html||'');
   for(const [from,to] of VF_SP_GEO1_POS_REPLACEMENTS){
-    const count=out.split(from).length-1;
-    if(count!==1)throw new Error(`SP_GEO1_POS_SOURCE_MISMATCH: ${count}`);
-    out=out.replace(from,to);
+    const fromCount=out.split(from).length-1;
+    const toCount=out.split(to).length-1;
+
+    if(fromCount===1){
+      out=out.replace(from,to);
+      continue;
+    }
+
+    if(fromCount===0&&toCount===1){
+      continue;
+    }
+
+    throw new Error(
+      `SP_GEO1_POS_SOURCE_MISMATCH: from=${fromCount} to=${toCount}`
+    );
   }
   return out;
 }
