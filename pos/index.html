@@ -4066,6 +4066,15 @@ async function api(path,opt={},timeoutMs=30000){
     if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}
     if(r.status===401){
       const msg=j.message||'Sesión inválida o vencida';
+      const menuActionActive=Number(window.__vf133MenuActionUntil||0)>Date.now();
+      if(menuActionActive&&!j.forceLogout){
+        try{
+          window.__vf133LastMenu401={path:String(path||''),code:String(j.code||''),message:msg,at:Date.now(),menu:String(window.__vf133MenuActionName||'')};
+          sessionStorage.setItem('vf_last_menu_401',JSON.stringify(window.__vf133LastMenu401));
+        }catch(e){}
+        show(msg+' · '+String(path||window.__vf133MenuActionName||'función del menú'));
+        return {ok:false,code:j.code||'MENU_REQUEST_UNAUTHORIZED',message:msg,sessionInvalid:false,menuRequestUnauthorized:true};
+      }
       try{vf172ClearPosToken()}catch(e){}
       token=''; window._apkBootStarted=false; disconnectWs();
       try{if(typeof preserveSaleDraft129==='function')preserveSaleDraft129()}catch(e){}
@@ -5852,6 +5861,10 @@ body.vf133MenuLocked{overflow:hidden!important;touch-action:none!important}
   function toast(m){try{if(typeof show==='function')show(m);}catch(x){}}
   window.vf133Run=function(kind,value,e){
     stop(e);var t=new Date().getTime();if(t<busyUntil)return false;busyUntil=t+220;
+    if(kind==='tab'||kind==='scanner'||kind==='printer'){
+      window.__vf133MenuActionUntil=t+20000;
+      window.__vf133MenuActionName=String(value||kind||'menu');
+    }
     setOpen(false);
     try{
       if(kind==='tab'){if(typeof tab==='function'){tab(value);return false;}throw new Error('Navegación no disponible');}
