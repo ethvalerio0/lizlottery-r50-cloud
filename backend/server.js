@@ -8370,27 +8370,240 @@ function syncResultsForDevice(db,{days=45,limit=1000}={}){
   const cutoff=cutoffDate.toISOString().slice(0,10);
   return all.filter(r=>String(r.date||'')>=cutoff).slice(0,Math.max(100,Math.min(5000,Number(limit)||1000)));
 }
+
+// LIZLOTTERY_2_1_018_AUTHORITATIVE_SYNC_PROTOCOL
+function stableSyncValueV218(value){
+  if(Array.isArray(value)) return value.map(stableSyncValueV218);
+  if(value&&typeof value==='object'){
+    const out={};
+    for(const key of Object.keys(value).sort()){
+      const current=value[key];
+      if(current!==undefined) out[key]=stableSyncValueV218(current);
+    }
+    return out;
+  }
+  return value;
+}
+function syncCapabilitiesV218(){
+  return {
+    schema:'LIZSYNC2',
+    revisionPolling:true,
+    websocket:true,
+    authoritativeSnapshot:true,
+    atomicApply:true,
+    digestValidation:true,
+    permissions:true,
+    branches:true,
+    lotteries:true,
+    schedules:true,
+    limits:true,
+    tickets:true,
+    results:true,
+    monitoring:true,
+    reports:true,
+    printing:true,
+    cancellation:true,
+    reprint:true,
+    payouts:true,
+    camera:true,
+    qr:true
+  };
+}
+function syncDigestPayloadV218(payload){
+  const value={
+    syncSchemaVersion:payload.syncSchemaVersion,
+    dataRevision:payload.dataRevision,
+    settingsRevision:payload.settingsRevision,
+    resultRevision:payload.resultRevision,
+    settings:payload.settings,
+    specialLimits:payload.specialLimits,
+    screenPermissions:payload.screenPermissions,
+    branches:payload.branches,
+    users:payload.users,
+    user:payload.user,
+    role:payload.role,
+    modulePermissions:payload.modulePermissions,
+    offlineUntil:payload.offlineUntil,
+    offlinePolicy:payload.offlinePolicy,
+    apkRelease:payload.apkRelease,
+    posUiVersion:payload.posUiVersion,
+    lotteries:payload.lotteries,
+    devices:payload.devices,
+    tickets:payload.tickets,
+    results:payload.results,
+    resultSync:payload.resultSync,
+    resultWindow:payload.resultWindow,
+    stats:payload.stats,
+    scopeCounts:payload.scopeCounts,
+    capabilities:payload.capabilities
+  };
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(stableSyncValueV218(value)))
+    .digest('hex')
+    .toUpperCase();
+}
+
 function buildSyncPayloadV189(db,auth,device,req,options={}){
   ensureResultLedgerV189(db);
-  const settings=device?effectiveSettingsForDevice(db,device):effectiveSettingsForAuth(db,auth);
-  const branchId=Number(device?.branchId||auth?.user?.branchId||(auth?.user?.branchIds||[])[0]||0);
-  const branches=branchId?(db.branches||[]).filter(b=>Number(b.id)===branchId):filterByBranchScope(auth,db.branches||[],'id');
-  const users=auth?(db.users||[]).filter(u=>filterByBranchScope(auth,[{branchId:u.branchId}]).length).map(safeUser):[];
-  const results=syncResultsForDevice(db,{days:options.resultDays||45,limit:options.resultLimit||1000});
-  const tickets=options.includeTickets===false?[]:syncTicketsForAuth(db,auth,device,options.ticketLimit||250);
-  const apkVersion=device?.apkVersion || req?.headers?.['x-apk-version'] || '';
-  return {
-    serverTime:now(),generatedAt:now(),fullSync:true,
-    systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),timeSync:timeSyncPayload(db,req||{headers:{}},{}),
-    dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,
-    settings,specialLimits:db.specialLimits||[],screenPermissions:settings.screenPermissions||db.settings.screenPermissions||{resumen:true,detalle:true},
-    branches,users,user:auth?safeUser(auth.user):null,role:auth?auth.role:null,modulePermissions:auth?effectiveDeviceModulePermissions(db,auth,device):null,
-    offlineUntil:auth?.session?.offlineUntil||null,offlinePolicy:settings.offlinePolicy||db.settings.offlinePolicy||'never',
-    apkRelease:currentApkRelease(db.settings),apkUpdate:buildApkUpdatePayload(db.settings,apkVersion),posUiVersion:posUiVersion(),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy(),
-    lotteries:syncLotteriesForAuth(db,auth),devices:device?[device]:[],tickets,results,resultSync:resultSyncStatus(db),
-    resultWindow:{days:Number(options.resultDays||45),count:results.length,lastResultSyncAt:db.settings?.lastResultSyncAt||null,nextResultSyncAt:resultSyncStatus(db).nextSyncAt,lastResultSyncError:db.settings?.lastResultSyncError||'',lastResultSourceUsed:db.settings?.lastResultSourceUsed||'',latestDrawDate:results[0]?.date||null,availableDates:[...new Set(results.map(r=>String(r.date||'')).filter(Boolean))].slice(0,120)},
-    stats:{tickets:tickets.length,totalTickets:(db.tickets||[]).length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0),paid:(db.payments||[]).filter(p=>!branchId||Number(p.branchId||0)===branchId).reduce((a,p)=>a+Number(p.amount||0),0),results:results.length}
+
+  const settings=device
+    ?effectiveSettingsForDevice(db,device)
+    :effectiveSettingsForAuth(db,auth);
+
+  const branchId=Number(
+    device?.branchId
+    ||auth?.user?.branchId
+    ||(auth?.user?.branchIds||[])[0]
+    ||0
+  );
+
+  const branches=branchId
+    ?(db.branches||[]).filter(b=>Number(b.id)===branchId)
+    :filterByBranchScope(auth,db.branches||[],'id');
+
+  let users=auth
+    ?(db.users||[])
+      .filter(u=>filterByBranchScope(
+        auth,
+        [{branchId:u.branchId}]
+      ).length)
+      .map(safeUser)
+    :[];
+
+  if(branchId){
+    users=users.filter(u=>
+      Number(u.id)===Number(auth?.user?.id||0)
+      ||Number(u.branchId)===branchId
+      ||(u.branchIds||[]).map(Number).includes(branchId)
+    );
+  }
+
+  const results=syncResultsForDevice(db,{
+    days:options.resultDays||120,
+    limit:options.resultLimit||5000
+  });
+
+  const tickets=options.includeTickets===false
+    ?[]
+    :syncTicketsForAuth(
+      db,
+      auth,
+      device,
+      options.ticketLimit||1000
+    );
+
+  const apkVersion=
+    device?.apkVersion
+    ||req?.headers?.['x-apk-version']
+    ||'';
+
+  const specialLimits=(scopedSpecialLimits(db,auth)||[])
+    .filter(row=>
+      !branchId
+      ||String(row.branchId||'')==='all'
+      ||Number(row.branchId)===branchId
+    );
+
+  const modulePermissions=auth
+    ?effectiveDeviceModulePermissions(db,auth,device)
+    :null;
+
+  const payload={
+    serverTime:now(),
+    generatedAt:now(),
+    fullSync:true,
+    snapshotComplete:true,
+    syncSchemaVersion:'LIZSYNC2',
+
+    systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),
+    systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),
+    timeSync:timeSyncPayload(db,req||{headers:{}},{}),
+
+    dataRevision:dataRevisionOf(db),
+    settingsRevision:settingsRevisionOf(db),
+    resultRevision:resultRevisionOf(db),
+    syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,
+
+    settings,
+    limits:settings?.limits||{},
+    specialLimits,
+    screenPermissions:
+      settings.screenPermissions
+      ||db.settings.screenPermissions
+      ||{resumen:true,detalle:true},
+
+    branches,
+    bancas:branches,
+    users,
+    user:auth?safeUser(auth.user):null,
+    role:auth?auth.role:null,
+    modulePermissions,
+    permissions:modulePermissions,
+
+    offlineUntil:auth?.session?.offlineUntil||null,
+    offlinePolicy:
+      settings.offlinePolicy
+      ||db.settings.offlinePolicy
+      ||'never',
+
+    apkRelease:currentApkRelease(db.settings),
+    apkUpdate:buildApkUpdatePayload(db.settings,apkVersion),
+    posUiVersion:posUiVersion(),
+    activationUi:apkActivationUiPolicy(),
+    ...apkActivationUiPolicy(),
+
+    lotteries:syncLotteriesForAuth(db,auth),
+    devices:device?[device]:[],
+    tickets,
+    results,
+    resultSync:resultSyncStatus(db),
+
+    resultWindow:{
+      days:Number(options.resultDays||120),
+      count:results.length,
+      lastResultSyncAt:db.settings?.lastResultSyncAt||null,
+      nextResultSyncAt:resultSyncStatus(db).nextSyncAt,
+      lastResultSyncError:db.settings?.lastResultSyncError||'',
+      lastResultSourceUsed:db.settings?.lastResultSourceUsed||'',
+      latestDrawDate:results[0]?.date||null,
+      availableDates:[
+        ...new Set(
+          results
+            .map(r=>String(r.date||''))
+            .filter(Boolean)
+        )
+      ].slice(0,365)
+    },
+
+    stats:{
+      tickets:tickets.length,
+      totalTickets:(db.tickets||[]).length,
+      sold:tickets.reduce((a,t)=>a+ticketSold(t),0),
+      paid:(db.payments||[])
+        .filter(p=>
+          !branchId
+          ||Number(p.branchId||0)===branchId
+        )
+        .reduce((a,p)=>a+Number(p.amount||0),0),
+      results:results.length
+    },
+
+    scopeCounts:{
+      branches:branches.length,
+      users:users.length,
+      lotteries:syncLotteriesForAuth(db,auth).length,
+      tickets:tickets.length,
+      results:results.length,
+      specialLimits:specialLimits.length,
+      devices:device?1:0
+    },
+
+    capabilities:syncCapabilitiesV218()
   };
+
+  payload.syncDigest=syncDigestPayloadV218(payload);
+  return payload;
 }
 function scopedCustomerList(db,auth,tickets=null){
   if(!auth||isSuperAdmin(auth)) return db.customers||[];
@@ -13295,7 +13508,59 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/sync/revision' && req.method==='GET'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,message:'Sin sesión'});
-    return send(res,200,{ok:true,data:{dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,posUiVersion:posUiVersion(),serverTime:now()}});
+
+    const resolved=resolveSyncDeviceV189(
+      db,
+      req,
+      url.searchParams.get('deviceCode')
+        ||url.searchParams.get('device')
+        ||''
+    );
+    const device=resolved.device;
+    const code=resolved.code;
+
+    const block=sessionBlockReason(
+      db,
+      auth,
+      code,
+      req.headers['x-hardware-id']||''
+    );
+    if(block){
+      return send(res,403,{
+        ok:false,
+        forceLogout:true,
+        ...block
+      });
+    }
+
+    const snapshot=buildSyncPayloadV189(
+      db,
+      auth,
+      device,
+      req,
+      {
+        resultDays:120,
+        resultLimit:5000,
+        ticketLimit:1000
+      }
+    );
+
+    return send(res,200,{
+      ok:true,
+      data:{
+        dataRevision:snapshot.dataRevision,
+        settingsRevision:snapshot.settingsRevision,
+        resultRevision:snapshot.resultRevision,
+        syncToken:snapshot.syncToken,
+        syncDigest:snapshot.syncDigest,
+        syncSchemaVersion:snapshot.syncSchemaVersion,
+        snapshotComplete:true,
+        scopeCounts:snapshot.scopeCounts,
+        capabilities:snapshot.capabilities,
+        posUiVersion:snapshot.posUiVersion,
+        serverTime:snapshot.serverTime
+      }
+    });
   }
 
   if(url.pathname==='/api/sync/admin-apk' && req.method==='GET'){
@@ -13307,7 +13572,12 @@ const coreRequestHandler=async(req,res)=>{
     if(db.settings.requireAuthorizedDevice && code && (!device || !device.authorized || device.blocked || device.linked===false)) return send(res,403,{ok:false,forceLogout:true,message:'APK/POS no autorizado o bloqueado'});
     if(device){device.lastSeenAt=now();device.ip=req.socket.remoteAddress||device.ip||'';}
     db.settings.lastSyncAt=now();writeDb(db,{bumpRevision:false});
-    const payload=buildSyncPayloadV189(db,auth,device,req,{resultDays:Number(url.searchParams.get('resultDays')||45),resultLimit:Number(url.searchParams.get('resultLimit')||1000),ticketLimit:Number(url.searchParams.get('ticketLimit')||250)});payload.legacyDeviceFallback=!!legacyFallback;
+    const payload=buildSyncPayloadV189(db,auth,device,req,{
+      resultDays:Number(url.searchParams.get('resultDays')||120),
+      resultLimit:Number(url.searchParams.get('resultLimit')||5000),
+      ticketLimit:Number(url.searchParams.get('ticketLimit')||1000)
+    });
+    payload.legacyDeviceFallback=!!legacyFallback;
     return send(res,200,{ok:true,data:payload});
   }
   if(url.pathname==='/api/settings/screen-permissions' && req.method==='PATCH'){

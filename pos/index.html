@@ -3984,20 +3984,53 @@ function applyPosUiVersion(ver){
 }
 function nativeFullSyncAudit21017(){
   const missing=[];
+  const counts=data?.scopeCounts||{};
+
   if(!token)missing.push('token');
   if(!data||typeof data!=='object')missing.push('data');
+  if(data?.syncSchemaVersion!=='LIZSYNC2')missing.push('syncSchemaVersion');
+  if(data?.snapshotComplete!==true)missing.push('snapshotComplete');
+  if(data?.fullSync!==true)missing.push('fullSync');
+  if(!String(data?.syncDigest||''))missing.push('syncDigest');
+  if(!data?.capabilities||typeof data.capabilities!=='object'){
+    missing.push('capabilities');
+  }
   if(!data?.user)missing.push('user');
   if(!data?.role)missing.push('role');
   if(!data?.settings||typeof data.settings!=='object')missing.push('settings');
   if(!data?.modulePermissions||typeof data.modulePermissions!=='object'){
     missing.push('modulePermissions');
   }
-  if(!Array.isArray(data?.branches))missing.push('branches');
-  if(!Array.isArray(data?.users))missing.push('users');
-  if(!Array.isArray(data?.lotteries))missing.push('lotteries');
-  if(!Array.isArray(data?.tickets))missing.push('tickets');
-  if(!Array.isArray(data?.results))missing.push('results');
-  if(!Array.isArray(data?.specialLimits))missing.push('specialLimits');
+
+  for(const key of [
+    'branches',
+    'users',
+    'lotteries',
+    'tickets',
+    'results',
+    'specialLimits',
+    'devices'
+  ]){
+    if(!Array.isArray(data?.[key]))missing.push(key);
+  }
+
+  const countChecks=[
+    ['branches','branches'],
+    ['users','users'],
+    ['lotteries','lotteries'],
+    ['tickets','tickets'],
+    ['results','results'],
+    ['specialLimits','specialLimits'],
+    ['devices','devices']
+  ];
+
+  for(const [field,countField] of countChecks){
+    if(Number.isFinite(Number(counts[countField]))
+        &&Array.isArray(data?.[field])
+        &&data[field].length!==Number(counts[countField])){
+      missing.push(field+'CountMismatch');
+    }
+  }
 
   const authorized={
     vender:canMod('vender'),
@@ -4020,17 +4053,28 @@ function nativeFullSyncAudit21017(){
 
   const audit={
     ok:missing.length===0,
-    missing,
-    fullSync:data?.fullSync===true,
+    missing:[...new Set(missing)],
+    fullSync:
+      data?.fullSync===true
+      &&data?.snapshotComplete===true
+      &&data?.syncSchemaVersion==='LIZSYNC2',
+    digest:String(data?.syncDigest||''),
+    syncToken:String(data?.syncToken||''),
     user:data?.user?.username||'',
     role:data?.role?.code||data?.role?.name||'',
     branches:Array.isArray(data?.branches)?data.branches.length:0,
+    users:Array.isArray(data?.users)?data.users.length:0,
     lotteries:Array.isArray(data?.lotteries)?data.lotteries.length:0,
     tickets:Array.isArray(data?.tickets)?data.tickets.length:0,
     results:Array.isArray(data?.results)?data.results.length:0,
+    specialLimits:Array.isArray(data?.specialLimits)
+      ?data.specialLimits.length
+      :0,
     authorized
   };
+
   window.__vf21017LastAudit=audit;
+  window.__vf21018SyncState.audit=audit;
   return audit;
 }
 
@@ -4060,10 +4104,10 @@ async function ensureNativeFullSync21017(){
   if(audit.ok&&audit.fullSync)return audit;
 
   const response=await api(
-    '/api/sync/admin-apk?resultDays=45&resultLimit=1000'
-      +'&ticketLimit=250&full=1&_='+Date.now(),
+    '/api/sync/admin-apk?resultDays=120&resultLimit=5000'
+      +'&ticketLimit=1000&full=1&_='+Date.now(),
     {},
-    45000
+    60000
   );
 
   if(response?.forceLogout){
@@ -4073,6 +4117,7 @@ async function ensureNativeFullSync21017(){
       message:response.message||'La sesión fue rechazada.'
     };
   }
+
   if(!response?.ok||!response?.data){
     return {
       ok:false,
@@ -4083,8 +4128,20 @@ async function ensureNativeFullSync21017(){
   }
 
   applyTimeSyncPolicy(response);
-  applyServerTime(response.data?.serverTime||response.serverTime);
-  applySyncPayload(response.data);
+  applyServerTime(
+    response.data?.serverTime
+    ||response.serverTime
+  );
+
+  const applied=applySyncPayload(response.data);
+  if(!applied){
+    return {
+      ok:false,
+      missing:['snapshot'],
+      message:'El servidor entregó una instantánea incompleta.'
+    };
+  }
+
   renderAuthorizedPosFunctions21017();
   audit=nativeFullSyncAudit21017();
   return audit;
@@ -4092,34 +4149,159 @@ async function ensureNativeFullSync21017(){
 
 function applySyncPayload(incoming){
   if(!incoming||typeof incoming!=='object')return false;
-  const incomingRev=Number(incoming.dataRevision||0), incomingSettingsRev=Number(incoming.settingsRevision||0);
-  if(lastDataRevision!==null&&incomingRev>0&&incomingRev<Number(lastDataRevision)){
-    console.warn('[V163 POS] payload viejo ignorado',incomingRev,lastDataRevision);return false;
+
+  const incomingRev=Number(incoming.dataRevision||0);
+  const incomingSettingsRev=Number(incoming.settingsRevision||0);
+  const isAuthoritative=
+    incoming.syncSchemaVersion==='LIZSYNC2'
+    &&incoming.snapshotComplete===true
+    &&incoming.fullSync===true;
+
+  if(isAuthoritative){
+    const mandatoryArrays=[
+      'branches',
+      'users',
+      'lotteries',
+      'tickets',
+      'results',
+      'specialLimits',
+      'devices'
+    ];
+
+    if(!incoming.user
+        ||!incoming.role
+        ||!incoming.settings
+        ||!incoming.modulePermissions
+        ||!String(incoming.syncDigest||'')
+        ||mandatoryArrays.some(key=>!Array.isArray(incoming[key]))){
+      window.__vf21018SyncState.lastError=
+        'SNAPSHOT_INCOMPLETO';
+      return false;
+    }
+
+    const next={
+      ...incoming,
+      settings:{...(incoming.settings||{})},
+      limits:{...(incoming.limits||incoming.settings?.limits||{})},
+      screenPermissions:{...(incoming.screenPermissions||{})},
+      modulePermissions:{...(incoming.modulePermissions||{})},
+      permissions:{...(incoming.permissions||incoming.modulePermissions||{})},
+      branches:[...(incoming.branches||[])],
+      bancas:[...(incoming.bancas||incoming.branches||[])],
+      users:[...(incoming.users||[])],
+      lotteries:[...(incoming.lotteries||[])],
+      tickets:[...(incoming.tickets||[])],
+      results:[...(incoming.results||[])],
+      specialLimits:[...(incoming.specialLimits||[])],
+      devices:[...(incoming.devices||[])],
+      stats:{...(incoming.stats||{})},
+      scopeCounts:{...(incoming.scopeCounts||{})},
+      capabilities:{...(incoming.capabilities||{})}
+    };
+
+    data=next;
+    lastDataRevision=incomingRev>0?incomingRev:lastDataRevision;
+    lastSettingsRevision=incomingSettingsRev>0
+      ?incomingSettingsRev
+      :lastSettingsRevision;
+    lastSyncDigest=String(incoming.syncDigest||'');
+    lastSyncToken=String(incoming.syncToken||'');
+    lastFullSnapshotAt=Date.now();
+    lastAuthoritativeSyncAt=lastFullSnapshotAt;
+    authoritativeSyncGeneration++;
+
+    window.__vf21018SyncState.digest=lastSyncDigest;
+    window.__vf21018SyncState.token=lastSyncToken;
+    window.__vf21018SyncState.lastFullSnapshotAt=lastFullSnapshotAt;
+    window.__vf21018SyncState.lastSuccessAt=lastFullSnapshotAt;
+    window.__vf21018SyncState.lastError='';
+    return true;
   }
+
+  // Compatibilidad web/legacy: los mensajes parciales continúan mezclándose.
+  if(lastDataRevision!==null
+      &&incomingRev>0
+      &&incomingRev<Number(lastDataRevision)){
+    console.warn(
+      '[2.1.018 POS] payload parcial viejo ignorado',
+      incomingRev,
+      lastDataRevision
+    );
+    return false;
+  }
+
   const prev=data||{};
-  const acceptSettings=!(lastSettingsRevision!==null&&incomingSettingsRev>0&&incomingSettingsRev<Number(lastSettingsRevision));
+  const acceptSettings=!(
+    lastSettingsRevision!==null
+    &&incomingSettingsRev>0
+    &&incomingSettingsRev<Number(lastSettingsRevision)
+  );
+
   data={
     ...prev,
     ...incoming,
-    settings:incoming.settings&&typeof incoming.settings==='object'&&acceptSettings?{...incoming.settings}:{...(prev.settings||{})},
-    branches:Array.isArray(incoming.branches)?incoming.branches:(prev.branches||[]),
-    users:Array.isArray(incoming.users)?incoming.users:(prev.users||[]),
-    lotteries:Array.isArray(incoming.lotteries)?incoming.lotteries:(prev.lotteries||[]),
-    tickets:Array.isArray(incoming.tickets)?incoming.tickets:(prev.tickets||[]),
-    results:Array.isArray(incoming.results)?incoming.results:(prev.results||[]),
-    specialLimits:Array.isArray(incoming.specialLimits)?incoming.specialLimits:(prev.specialLimits||[]),
+    settings:
+      incoming.settings
+      &&typeof incoming.settings==='object'
+      &&acceptSettings
+        ?{...incoming.settings}
+        :{...(prev.settings||{})},
+    branches:Array.isArray(incoming.branches)
+      ?incoming.branches
+      :(prev.branches||[]),
+    users:Array.isArray(incoming.users)
+      ?incoming.users
+      :(prev.users||[]),
+    lotteries:Array.isArray(incoming.lotteries)
+      ?incoming.lotteries
+      :(prev.lotteries||[]),
+    tickets:Array.isArray(incoming.tickets)
+      ?incoming.tickets
+      :(prev.tickets||[]),
+    results:Array.isArray(incoming.results)
+      ?incoming.results
+      :(prev.results||[]),
+    specialLimits:Array.isArray(incoming.specialLimits)
+      ?incoming.specialLimits
+      :(prev.specialLimits||[]),
+    devices:Array.isArray(incoming.devices)
+      ?incoming.devices
+      :(prev.devices||[]),
     stats:{...(prev.stats||{}),...(incoming.stats||{})},
-    screenPermissions:{...(prev.screenPermissions||{}),...(incoming.screenPermissions||{})},
-    modulePermissions:incoming.modulePermissions||prev.modulePermissions||{},
+    screenPermissions:{
+      ...(prev.screenPermissions||{}),
+      ...(incoming.screenPermissions||{})
+    },
+    modulePermissions:
+      incoming.modulePermissions
+      ||prev.modulePermissions
+      ||{},
     user:incoming.user||prev.user,
     role:incoming.role||prev.role,
-    offlineUntil:incoming.offlineUntil!==undefined?incoming.offlineUntil:prev.offlineUntil,
-    offlinePolicy:incoming.offlinePolicy!==undefined?incoming.offlinePolicy:prev.offlinePolicy,
+    offlineUntil:
+      incoming.offlineUntil!==undefined
+        ?incoming.offlineUntil
+        :prev.offlineUntil,
+    offlinePolicy:
+      incoming.offlinePolicy!==undefined
+        ?incoming.offlinePolicy
+        :prev.offlinePolicy,
     apkRelease:incoming.apkRelease||prev.apkRelease,
     apkUpdate:incoming.apkUpdate||prev.apkUpdate
   };
-  if(incomingRev>0)lastDataRevision=Math.max(Number(lastDataRevision||0),incomingRev);
-  if(incomingSettingsRev>0)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),incomingSettingsRev);
+
+  if(incomingRev>0){
+    lastDataRevision=Math.max(
+      Number(lastDataRevision||0),
+      incomingRev
+    );
+  }
+  if(incomingSettingsRev>0){
+    lastSettingsRevision=Math.max(
+      Number(lastSettingsRevision||0),
+      incomingSettingsRev
+    );
+  }
   return true;
 }
 function startApkPosIfReady(){
@@ -4144,14 +4326,61 @@ async function apkResumeRefresh(){
 }
 async function pollDataRevision(){
   if(!token||syncBusy||apkResumeBusy)return;
+
   try{
-    const r=await api('/api/sync/revision?_='+Date.now());
-    if(r.forceLogout||!r.ok)return;
-    if(applyPosUiVersion(r.data?.posUiVersion))return;
-    const rev=Number(r.data?.dataRevision||0), srev=Number(r.data?.settingsRevision||0);
-    if((lastDataRevision!==null&&rev>lastDataRevision)||(lastSettingsRevision!==null&&srev>lastSettingsRevision)){ await syncNow(true,true); return; }
-    if(rev>0)lastDataRevision=Math.max(Number(lastDataRevision||0),rev);if(srev>0)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),srev);
-  }catch{}
+    const response=await api(
+      '/api/sync/revision?_='+Date.now(),
+      {},
+      12000
+    );
+
+    if(response?.forceLogout||!response?.ok)return;
+    if(applyPosUiVersion(response.data?.posUiVersion))return;
+
+    const remote=response.data||{};
+    const remoteDigest=String(remote.syncDigest||'');
+    const remoteToken=String(remote.syncToken||'');
+    const remoteRev=Number(remote.dataRevision||0);
+    const remoteSettingsRev=Number(remote.settingsRevision||0);
+    const remoteResultRev=Number(remote.resultRevision||0);
+
+    const digestChanged=
+      !!remoteDigest
+      &&remoteDigest!==lastSyncDigest;
+    const tokenChanged=
+      !!remoteToken
+      &&remoteToken!==lastSyncToken;
+    const revisionChanged=
+      (lastDataRevision!==null
+        &&remoteRev>Number(lastDataRevision))
+      ||(lastSettingsRevision!==null
+        &&remoteSettingsRev>Number(lastSettingsRevision))
+      ||Number(data?.resultRevision||0)!==remoteResultRev;
+
+    // Respaldo autoritativo: incluso si una acción antigua no elevó
+    // revisiones, se renueva la instantánea completa cada 12 segundos.
+    const snapshotExpired=
+      !lastFullSnapshotAt
+      ||Date.now()-lastFullSnapshotAt>=12000;
+
+    if(digestChanged
+        ||tokenChanged
+        ||revisionChanged
+        ||snapshotExpired){
+      await syncNow(true,true);
+      return;
+    }
+
+    applyServerTime(remote.serverTime);
+    if(window.status){
+      status.innerText=wsConnected
+        ?'sincronizado · vivo'
+        :'sincronizado';
+    }
+  }catch(error){
+    window.__vf21018SyncState.lastError=
+      String(error?.message||'REVISION_FAILED');
+  }
 }
 async function menuRefreshApk(){
   overflowMenu.classList.remove('show');
@@ -4160,6 +4389,28 @@ async function menuRefreshApk(){
   await syncNow(false,true);
 }
 window.apkResumeRefresh=apkResumeRefresh;
+window.LizLotterySync218={
+  status:function(){
+    return {
+      schema:'LIZSYNC2',
+      digest:lastSyncDigest,
+      token:lastSyncToken,
+      dataRevision:lastDataRevision,
+      settingsRevision:lastSettingsRevision,
+      lastFullSnapshotAt,
+      lastAuthoritativeSyncAt,
+      generation:authoritativeSyncGeneration,
+      wsConnected,
+      busy:syncBusy,
+      pending:syncPending,
+      audit:nativeFullSyncAudit21017(),
+      runtime:{...window.__vf21018SyncState}
+    };
+  },
+  sync:function(){
+    return syncNow(false,true);
+  }
+};
 function onNativeQrScanned(code){if(!code)return; scanCode.value=code; tab('scanner'); loadTicketToScan(code); show('QR leído: '+code)}
 function onNativeQrCancelled(){try{closeScannerToVenta(true)}catch(e){tab('venta')} show('Escaneo cancelado')}
 function onNativeQrError(msg){show(msg||'No se pudo abrir la cámara'); if(window.scannerStatus)scannerStatus.innerText='Cámara no disponible. Usa entrada manual.'}
@@ -4189,6 +4440,21 @@ function loginPayload(extra={}){refreshDeviceProfile();const clientType=isNative
 function forceLogout(msg){disconnectWs(); token=''; vf172ClearPosToken(); window._apkBootStarted=false; topBar.classList.add('hidden'); main.classList.add('hidden'); if(isNativeApk()){saveDeviceProfile({activated:false,deviceCode:''}); try{if(window.ValerioFixAndroid&&ValerioFixAndroid.saveDeviceCode)ValerioFixAndroid.saveDeviceCode('')}catch(e){} checkDeviceGate()}else showLogin(); show(msg||'Sesión cerrada'); if(window.u)u.value=localStorage.getItem('vf_remember_user')||''; if(window.p)p.value=''}
 function wsEndpoint(){refreshDeviceProfile(); const proto=location.protocol==='https:'?'wss:':'ws:'; return proto+'//'+location.host+'/ws?token='+encodeURIComponent(token)+'&deviceCode='+encodeURIComponent(deviceProfile.deviceCode||'')+'&client=pos'}
 let syncBusy=false,syncPending=false,syncDebounceTimer=null,lastDataRevision=null,lastSettingsRevision=null;
+// LIZLOTTERY_2_1_018_AUTHORITATIVE_SYNC_CLIENT
+let lastSyncDigest='';
+let lastSyncToken='';
+let lastFullSnapshotAt=0;
+let lastAuthoritativeSyncAt=0;
+let authoritativeSyncGeneration=0;
+window.__vf21018SyncState={
+  schema:'LIZSYNC2',
+  digest:'',
+  token:'',
+  lastFullSnapshotAt:0,
+  lastSuccessAt:0,
+  lastError:'',
+  audit:null
+};
 /* LIZLOTTERY_R49_PALE_RAPIDO_AUTOMATICO */
 const MAX_LINK_NEW_DIGITS=16;
 const MAX_LINK_NEW_NUMS=8;
@@ -5913,14 +6179,147 @@ window.goBack=goBack;
 function renderSecurity(){const mp=modulePerms(); const off=data.offlineUntil||data.offlinePolicy||''; const age=Math.round(serverClockAgeMs()/1000); secBox.innerHTML='<p class="small">Dispositivo: <b>'+(deviceProfile.deviceCode||'—')+'</b> · HW: <b>'+(deviceProfile.hardwareId||'').slice(0,16)+'</b></p><p class="small">Fuente de hora: <b>SISTEMA / SERVIDOR</b></p><p class="small">Reloj del dispositivo: <b>IGNORADO</b></p><p class="small">Sincronía servidor: <b>'+(isClockSynced()?'OK ('+age+'s)':'BLOQUEADA')+'</b></p><p class="small">Offline hasta: <b>'+(off==='always'?'Siempre permitido':(off||'No permitido / conectado'))+'</b></p><p class="small">Permisos granulares (efectivos):</p><pre class="ticket">'+JSON.stringify(mp,null,2)+'</pre>'}
 let syncFailStreak=0;
 async function syncStatus(){const r=await api('/api/sync/status?_='+Date.now(),{},2500); if(r.forceLogout)return; if(r.timeSyncRequired){unlockAdminSystem();applyTimeSyncPolicy(r);lockTimeSync(r.message||'No se pudo obtener la hora oficial del sistema');return} if(r.ok&&r.data?.serverTime){unlockAdminSystem();applyTimeSyncPolicy(r);applyServerTime(r.data.serverTime)} else {lockAdminSystem((r&&r.message)||'Sistema administrador no iniciado.');return} if(r.ok&&window.status){const ok=r.data.authorized!==false; status.innerText=ok?(wsConnected?'online · vivo':'online'):'bloqueado'} updateClockBanner()}
-async function syncNow(silent,fromWs){if(!token)return silent?null:show('Sin sesión'); if(!fromWs&&!canMod('sincronizar')){if(!silent)return show('No tienes permiso para sincronizar'); if(!isNativeApk())return null} if(syncBusy){syncPending=true;return} syncBusy=true; try{refreshDeviceProfile(); const r=await api('/api/sync/admin-apk?_='+Date.now()); if(r.forceLogout)return; if(!r.ok){if(r.timeSyncRequired){syncFailStreak=0;unlockAdminSystem();applyTimeSyncPolicy(r);lockTimeSync(r.message||'No se pudo obtener la hora oficial del sistema');return silent?null:undefined} syncFailStreak++; lockAdminSystem(r.message||'Sistema administrador no iniciado o sin sincronización.'); if(isNativeApk()&&window.status&&syncFailStreak>=1)status.innerText='sin sistema'; if(!silent)show(r.message||'Error de sincronización — revise red y servidor'); return silent?null:undefined} syncFailStreak=0; unlockAdminSystem(); if(applyPosUiVersion(r.data?.posUiVersion))return; applySyncPayload(r.data); if(r.data?.dataRevision!==undefined)lastDataRevision=Math.max(Number(lastDataRevision||0),Number(r.data.dataRevision));if(r.data?.settingsRevision!==undefined)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),Number(r.data.settingsRevision)); data.role=data.role||data.user?.role;
+async function syncNow(silent,fromWs){
+  if(!token)return silent?null:show('Sin sesión');
+
+  if(!fromWs&&!canMod('sincronizar')){
+    if(!silent)return show('No tienes permiso para sincronizar');
+    if(!isNativeApk())return null;
+  }
+
+  if(syncBusy){
+    syncPending=true;
+    return null;
+  }
+
+  syncBusy=true;
+  try{
+    refreshDeviceProfile();
+
+    const response=await api(
+      '/api/sync/admin-apk?resultDays=120&resultLimit=5000'
+        +'&ticketLimit=1000&full=1&_='+Date.now(),
+      {},
+      60000
+    );
+
+    if(response?.forceLogout)return null;
+
+    if(!response?.ok||!response?.data){
+      if(response?.timeSyncRequired){
+        syncFailStreak=0;
+        unlockAdminSystem();
+        applyTimeSyncPolicy(response);
+        lockTimeSync(
+          response.message
+          ||'No se pudo obtener la hora oficial del sistema'
+        );
+        return null;
+      }
+
+      syncFailStreak++;
+      window.__vf21018SyncState.lastError=
+        response?.message||'SYNC_FAILED';
+      lockAdminSystem(
+        response?.message
+        ||'Sistema administrador no iniciado o sin sincronización.'
+      );
+
+      if(isNativeApk()&&window.status&&syncFailStreak>=1){
+        status.innerText='sin sistema';
+      }
+      if(!silent){
+        show(
+          response?.message
+          ||'Error de sincronización — revise red y servidor'
+        );
+      }
+      return null;
+    }
+
+    syncFailStreak=0;
+    unlockAdminSystem();
+    applyTimeSyncPolicy(response);
+    applyServerTime(
+      response.data?.serverTime
+      ||response.serverTime
+    );
+
+    if(applyPosUiVersion(response.data?.posUiVersion)){
+      return null;
+    }
+
+    const applied=applySyncPayload(response.data);
+    if(!applied){
+      window.__vf21018SyncState.lastError=
+        'SNAPSHOT_REJECTED';
+      if(!silent){
+        show('El servidor entregó datos incompletos. Reintentando...');
+      }
+      syncPending=true;
+      return null;
+    }
+
+    data.role=data.role||data.user?.role;
     renderAuthorizedPosFunctions21017();
     clearDuplicateWarning();
-    syncStatus();
     connectWs();
     checkApkUpdateNotice();
-    nativeFullSyncAudit21017();
-    if(!silent)show('Sincronizado · '+currentSystemClockLabel())}catch(e){syncFailStreak++; lockAdminSystem('Sistema administrador no iniciado o servidor apagado.'); if(!silent)show('Sync falló: '+(e.message||'sin conexión'))}finally{syncBusy=false; if(syncPending){syncPending=false; setTimeout(()=>syncNow(true,true),80)}}}
+
+    const audit=nativeFullSyncAudit21017();
+    if(!audit.ok){
+      window.__vf21018SyncState.lastError=
+        'AUDIT:'+audit.missing.join(',');
+      syncPending=true;
+      if(!silent){
+        show(
+          'Sincronización incompleta: '
+          +audit.missing.join(', ')
+        );
+      }
+      return audit;
+    }
+
+    lastAuthoritativeSyncAt=Date.now();
+    window.__vf21018SyncState.lastSuccessAt=
+      lastAuthoritativeSyncAt;
+    window.__vf21018SyncState.lastError='';
+
+    if(window.status){
+      status.innerText=wsConnected
+        ?'sincronizado · vivo'
+        :'sincronizado';
+    }
+
+    if(!silent){
+      show(
+        'Sincronizado al 100% · '
+        +currentSystemClockLabel()
+      );
+    }
+    return audit;
+  }catch(error){
+    syncFailStreak++;
+    window.__vf21018SyncState.lastError=
+      String(error?.message||'SYNC_EXCEPTION');
+    lockAdminSystem(
+      'Sistema administrador no iniciado o servidor apagado.'
+    );
+    if(!silent){
+      show(
+        'Sync falló: '
+        +(error?.message||'sin conexión')
+      );
+    }
+    return null;
+  }finally{
+    syncBusy=false;
+    if(syncPending){
+      syncPending=false;
+      setTimeout(()=>syncNow(true,true),150);
+    }
+  }
+}
 function today(){const d=serverOffsetDate(correctedSystemNow());return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
 function monitorStatusClass(st){return String(st||'PENDIENTE').toUpperCase().replace(/[^A-Z]/g,'')}
 function monitorTicketTime(t){try{return t.createdAt?formatSystemDateTimeValue(t.createdAt,false):''}catch{return ''}}
@@ -6360,7 +6759,17 @@ setInterval(()=>{
 if(isNativeApk()){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token&&!adminSyncState.locked&&!document.body.classList.contains('auth-open'))apkResumeRefresh()});
  window.addEventListener('focus',()=>{if(token&&!adminSyncState.locked&&!document.body.classList.contains('auth-open'))apkResumeRefresh()});
- setInterval(()=>{if(token&&adminSyncState.ready&&document.visibilityState==='visible'&&!document.body.classList.contains('auth-open')&&!syncBusy&&!apkResumeBusy)syncNow(true,true)},30000);
+ setInterval(()=>{
+   if(token
+       &&adminSyncState.ready
+       &&document.visibilityState==='visible'
+       &&!document.body.classList.contains('auth-open')
+       &&!syncBusy
+       &&!apkResumeBusy
+       &&Date.now()-lastFullSnapshotAt>=12000){
+     syncNow(true,true);
+   }
+ },2000);
 }
 updateTopInfo();updateClosingMini();
 window.addEventListener('error',e=>show('Error POS: '+e.message)); refreshDeviceProfile(); applyApkLayout(); startAdminSystemWatch();
