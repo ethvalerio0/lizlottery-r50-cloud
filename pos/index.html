@@ -2802,7 +2802,6 @@ html.sunmi-v2-pro #loginBox #p {
     <div class="auth-field"><div class="auth-input-wrap"><input id="p" class="inp" type="password" placeholder="Contraseña" autocomplete="current-password"><button type="button" class="auth-eye" onclick="togglePass('p',this)" aria-label="Mostrar contraseña">👁</button></div></div>
     <div class="auth-row"><label><input type="checkbox" id="rememberMe"> Recordarme</label><button type="button" class="auth-link" onclick="show('Contacte al administrador para restablecer su contraseña')">¿Olvidaste tu contraseña?</button></div>
     <button type="button" id="loginBtn" class="auth-submit" onclick="doLogin()">INICIAR SESIÓN</button>
-    <div id="loginError21007" role="alert" style="display:none;margin-top:10px;padding:9px 10px;border-radius:10px;background:#7f1d1d;color:#fee2e2;text-align:center;font-size:12px;font-weight:800;line-height:1.35"></div>
     <div class="auth-secure">🛡 ACCESO SEGURO</div>
     <p class="auth-device" id="deviceInfoLine">Dispositivo: --</p>
   </div>
@@ -4272,21 +4271,9 @@ function startAdminSystemWatch(){
     if(ok&&token&&!wsConnected&&!document.body.classList.contains('auth-open'))connectWs();
   },2000);
 }
-function setNativeLoginError21007(message){
-  const el=document.getElementById('loginError21007');
-  const msg=String(message||'').trim();
-  if(!el)return;
-  el.textContent=msg;
-  el.style.display=msg?'block':'none';
-}
-function waitLogin21007(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function doLogin(){
   const btn=document.getElementById('loginBtn');
-  setNativeLoginError21007('');
-  if(!await requireAdminSystemStarted(true)){
-    setNativeLoginError21007('No se pudo confirmar la conexión con el sistema administrador.');
-    return;
-  }
+  if(!await requireAdminSystemStarted(true))return;
   refreshDeviceProfile();
   if(isNativeApk()){
     const native=readNativeDevice();
@@ -4308,32 +4295,10 @@ async function doLogin(){
   }
   if(btn){btn.disabled=true;btn.dataset.prev=btn.textContent;btn.textContent='Entrando...'}
   const loginRequest=isNativeApk()?lizNativeRequest:api;
-  const loginBody=JSON.stringify(loginPayload({username:u.value,password:p.value}));
-  const retryCodes21007=new Set([
-    'LOCATION_WAITING',
-    'LOCATION_STALE',
-    'LOCATION_ACCURACY_TOO_LOW',
-    'SERVER_TIME_UNAVAILABLE'
-  ]);
-  let r=null;
-  for(let attempt=0;attempt<6;attempt++){
-    r=await loginRequest('/api/auth/login',{method:'POST',body:loginBody},18000);
-    if(r&&r.ok)break;
-    const code=String(r?.code||'').toUpperCase();
-    if(!isNativeApk()||!retryCodes21007.has(code)||attempt===5)break;
-    const waitingMessage=code==='SERVER_TIME_UNAVAILABLE'
-      ?'Sincronizando la hora oficial del sistema...'
-      :'Obteniendo una ubicación válida del dispositivo...';
-    setNativeLoginError21007(waitingMessage);
-    show(waitingMessage);
-    await waitLogin21007(1300+(attempt*350));
-  }
-  if(!r||!r.ok){
+  const r=await loginRequest('/api/auth/login',{method:'POST',body:JSON.stringify(loginPayload({username:u.value,password:p.value}))},18000);
+  if(!r.ok){
     if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}
-    const message=String(r?.message||'No se pudo iniciar sesión.');
-    setNativeLoginError21007(message);
-    show(message);
-    return;
+    return show(r.message||'No pude entrar');
   }
   if(r.device?.code){saveDeviceProfile({activated:true,deviceCode:r.device.code});persistDeviceCodeToNative(r.device.code,true)}
   const rm=document.getElementById('rememberMe');
@@ -4344,7 +4309,7 @@ async function doLogin(){
   if(!token){if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}return}
   topBar.classList.remove('hidden');main.classList.remove('hidden');
   document.body.classList.remove('vf-auth-boot-pending');document.body.classList.add('screen-venta');
-  finishBootLayout();setNativeLoginError21007('');show('Conectado');if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}
+  finishBootLayout();show('Conectado');if(btn){btn.disabled=false;btn.textContent=btn.dataset.prev||'Entrar'}
 }
 let bootLotTimerStarted=false;
 async function boot(){if(!await requireAdminSystemStarted(true))return; let r=await api('/api/sync/admin-apk?_='+Date.now()); if(r.forceLogout){if(r.message)show(r.message); return} if(r.ok){applyTimeSyncPolicy(r);applyServerTime(r.data?.serverTime||r.serverTime); if(applyPosUiVersion(r.data?.posUiVersion))return; applySyncPayload(r.data); if(r.data?.dataRevision!==undefined)lastDataRevision=Math.max(Number(lastDataRevision||0),Number(r.data.dataRevision));if(r.data?.settingsRevision!==undefined)lastSettingsRevision=Math.max(Number(lastSettingsRevision||0),Number(r.data.settingsRevision)); if(!data.user&&token){const sess=await api('/api/auth/me'); if(sess.forceLogout)return; if(sess.ok&&sess.user){data.user=sess.user; data.role=sess.role}}}else{const b=await api('/api/bootstrap'); if(b.ok||b.settings){applySyncPayload({...b,modulePermissions:(b.user&&b.user.modulePermissions)||data.modulePermissions||{}})}else data=b} data.role=data.role||data.user?.role; normalizeLoadedData(); refreshModulePermissions(); applySettings(); applyApkLayout(); applyModulePermissions(); ensureDateInputs(); renderLots(); renderTypes(); renderResultsBar(); draw(); fillFilterDefaults(); finishBootLayout(); syncStatus(); connectWs(); updateClockBanner(); ensureVentaScreen(); if(!bootLotTimerStarted){bootLotTimerStarted=true; setInterval(()=>{syncStatus();updateClockBanner()},60000)} setTimeout(()=>{renderPosResults(); renderTickets(); renderSummary(); renderDetail(); checkApkUpdateNotice()},0)}
