@@ -3816,6 +3816,7 @@ async function apkEnterPos(tok,userObj){
 
   const task=(async()=>{
     try{
+      clearNativeBlockingLayers21016();
       window._apkBootStarted=true;
       token=cleanToken;
       vf172WritePosToken(token);
@@ -3861,6 +3862,7 @@ async function apkEnterPos(tok,userObj){
       }
 
       unlockAdminSystem();
+      clearNativeBlockingLayers21016();
       setAuthMode('none');
       document.documentElement.classList.remove('vf205-login-active');
       document.body.classList.remove(
@@ -3883,15 +3885,11 @@ async function apkEnterPos(tok,userObj){
           }
         }catch(e){}
       };
-      if(typeof requestAnimationFrame==='function'){
-        requestAnimationFrame(
-          ()=>requestAnimationFrame(notifyNativeReady)
-        );
-      }else{
-        setTimeout(notifyNativeReady,50);
-      }
+      if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(()=>{clearNativeBlockingLayers21016();notifyNativeReady()}));
+      else setTimeout(()=>{clearNativeBlockingLayers21016();notifyNativeReady()},50);
       return true;
     }catch(error){
+      clearNativeBlockingLayers21016();
       const message='No se pudo abrir el sistema: '
         +String(error?.message||'error de carga');
       window._apkBootStarted=false;
@@ -4345,22 +4343,32 @@ async function api(path,opt={},timeoutMs=30000){
 
 /* v101: la APK/POS no inicia ni permite funciones si el sistema administrador no responde. */
 const adminSyncState={ready:false,locked:false,lastOk:0,checking:false,timer:null,lastMessage:''};
+
+// LIZLOTTERY_2_1_016_NATIVE_NO_BLOCKING_LAYER
+function clearNativeBlockingLayers21016(){
+  if(!isNativeApk())return false;
+  document.documentElement.classList.remove('vf205-login-active');
+  document.body.classList.remove('auth-open','vf-auth-boot-pending','admin-system-locked','time-sync-locked');
+  const hide=id=>{const el=document.getElementById(id);if(!el)return;el.classList.remove('show');el.classList.add('hidden');el.setAttribute('aria-hidden','true');el.style.setProperty('display','none','important');el.style.setProperty('visibility','hidden','important');el.style.setProperty('opacity','0','important');el.style.setProperty('pointer-events','none','important')};
+  hide('adminSystemBlocker');hide('timeSyncBlocker');hide('apkLoadScreen');hide('authScreen');return true;
+}
+function nativePosReady21016(){return !!(isNativeApk()&&token&&window._apkBootStarted&&main&&!main.classList.contains('hidden')&&!document.body.classList.contains('auth-open'))}
+function forceNativePosRecovery21016(){
+  if(!isNativeApk())return false;clearNativeBlockingLayers21016();
+  if(token&&data?.user&&adminSyncState.ready&&main){setAuthMode('none');topBar.classList.remove('hidden');main.classList.remove('hidden');document.body.classList.add('screen-venta');finishBootLayout();ensureVentaScreen()}
+  if(!nativePosReady21016())return false;
+  try{window.ValerioFixAndroid?.notifyPageReady?.()}catch(e){}return true;
+}
+window.LizLotteryNativeAccess21016={clear:clearNativeBlockingLayers21016,forceRecover:forceNativePosRecovery21016,status:()=>({token:!!token,boot:!!window._apkBootStarted,mainVisible:!!(main&&!main.classList.contains('hidden')),adminReady:!!adminSyncState.ready,adminLocked:!!adminSyncState.locked,blocker:!!document.querySelector('#adminSystemBlocker.show,#timeSyncBlocker.show')})};
 function adminBlockerEl(){return document.getElementById('adminSystemBlocker')}
 function setAdminBlockMessage(msg){const el=document.getElementById('adminBlockMsg'); if(el)el.textContent=msg||'La aplicación está esperando conexión con el sistema administrador.'}
 function lockAdminSystem(msg){
-  adminSyncState.ready=false; adminSyncState.locked=true; adminSyncState.lastMessage=msg||'Sistema administrador no iniciado.';
-  document.body.classList.add('admin-system-locked');
-  setAdminBlockMessage(adminSyncState.lastMessage);
-  const b=adminBlockerEl(); if(b)b.classList.add('show');
-  try{overflowMenu?.classList.remove('show')}catch(e){}
-  disconnectWs();
-  updateTopInfo();
+  adminSyncState.ready=false;adminSyncState.locked=true;adminSyncState.lastMessage=msg||'Sistema administrador no iniciado.';setAdminBlockMessage(adminSyncState.lastMessage);
+  if(isNativeApk()){clearNativeBlockingLayers21016();try{overflowMenu?.classList.remove('show')}catch(e){}disconnectWs();updateTopInfo();if(main&&!main.classList.contains('hidden'))show(adminSyncState.lastMessage);return}
+  document.body.classList.add('admin-system-locked');const b=adminBlockerEl();if(b)b.classList.add('show');try{overflowMenu?.classList.remove('show')}catch(e){}disconnectWs();updateTopInfo();
 }
 function unlockAdminSystem(){
-  adminSyncState.ready=true; adminSyncState.locked=false; adminSyncState.lastOk=Date.now(); adminSyncState.lastMessage='';
-  document.body.classList.remove('admin-system-locked');
-  const b=adminBlockerEl(); if(b)b.classList.remove('show');
-  updateTopInfo();
+  adminSyncState.ready=true;adminSyncState.locked=false;adminSyncState.lastOk=Date.now();adminSyncState.lastMessage='';document.body.classList.remove('admin-system-locked');const b=adminBlockerEl();if(b)b.classList.remove('show');if(isNativeApk())clearNativeBlockingLayers21016();updateTopInfo();
 }
 async function pingAdminSystem(timeoutMs=2500){
   const r=await api('/api/sync/status?_='+Date.now(),{},timeoutMs);
@@ -4420,7 +4428,8 @@ function startAdminSystemWatch(){
       return;
     }
     if(!token&&!window._apkBootStarted&&!adminSyncState.locked)return;
-    const ok=await requireAdminSystemStarted(true);
+    const ok=await requireAdminSystemStarted(!isNativeApk());
+    if(!ok&&isNativeApk()){clearNativeBlockingLayers21016();return}
     if(ok
         &&token
         &&!wsConnected
@@ -6164,19 +6173,17 @@ function vf161StartLegacyApkEnrollmentFallback(){
   vf161LegacyEnrollTimer=setInterval(run,10000);
 }
 (async function initWithAdminRequired(){
-  const ok=await requireAdminSystemStarted(true); if(!ok)return;
   if(isNativeApk()){
-    const _apkTok=vf172ReadPosToken();
-    if(_apkTok&&!window._apkBootStarted) verifyApkSessionAndEnter(_apkTok);
-    else vf161StartLegacyApkEnrollmentFallback();
-  } else if(token){
-    closeAuthScreen();topBar.classList.add('hidden');main.classList.add('hidden');
-    await boot();
-    if(token){topBar.classList.remove('hidden');main.classList.remove('hidden');document.body.classList.remove('vf-auth-boot-pending');document.body.classList.add('screen-venta')}
-  } else {
-    topBar.classList.add('hidden'); checkDeviceGate();
+    clearNativeBlockingLayers21016();
+    const _apkTok=vf172ReadPosToken();if(_apkTok)token=_apkTok;
+    return;
   }
+  const ok=await requireAdminSystemStarted(true);if(!ok)return;
+  if(token){closeAuthScreen();topBar.classList.add('hidden');main.classList.add('hidden');const result=await boot();if(token&&result?.ok){topBar.classList.remove('hidden');main.classList.remove('hidden');document.body.classList.remove('vf-auth-boot-pending');document.body.classList.add('screen-venta')}}
+  else{topBar.classList.add('hidden');checkDeviceGate()}
 })()
+
+if(isNativeApk()){clearNativeBlockingLayers21016();setInterval(()=>{if(token||window._apkBootStarted){clearNativeBlockingLayers21016();if(nativePosReady21016())forceNativePosRecovery21016()}},750)}
 
 
 
