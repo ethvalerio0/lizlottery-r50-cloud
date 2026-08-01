@@ -4542,24 +4542,63 @@ const VF_SP_GEO1_POS_REPLACEMENTS=[
 
 ];
 function applySuperPaleSourcePatchSpGeo1(html){
+  // LIZLOTTERY_SP_GEO1_COMPATIBILITY_V3
   let out=String(html||'');
-  for(const [from,to] of VF_SP_GEO1_POS_REPLACEMENTS){
-    const fromCount=out.split(from).length-1;
-    const toCount=out.split(to).length-1;
+  let applied=0;
+  let existing=0;
+  let skipped=0;
 
-    if(fromCount===1){
-      out=out.replace(from,to);
+  for(let index=0;index<VF_SP_GEO1_POS_REPLACEMENTS.length;index++){
+    const pair=VF_SP_GEO1_POS_REPLACEMENTS[index];
+
+    if(!Array.isArray(pair)||pair.length<2){
+      throw new Error(`SP_GEO1_POS_RULE_INVALID: ${index+1}`);
+    }
+
+    const from=String(pair[0]??'');
+    const to=String(pair[1]??'');
+
+    if(!from){
+      throw new Error(`SP_GEO1_POS_RULE_EMPTY: ${index+1}`);
+    }
+
+    const fromCount=out.split(from).length-1;
+    const toCount=to?out.split(to).length-1:0;
+
+    if(from===to){
+      if(fromCount>=1){existing++;continue;}
+      skipped++;
       continue;
     }
 
-    if(fromCount===0&&toCount===1){
+    if(fromCount===1&&toCount===0){
+      out=out.replace(from,to);
+      applied++;
+      continue;
+    }
+
+    if(fromCount===0&&toCount>=1){
+      existing++;
+      continue;
+    }
+
+    if(fromCount===0&&toCount===0){
+      skipped++;
       continue;
     }
 
     throw new Error(
-      `SP_GEO1_POS_SOURCE_MISMATCH: from=${fromCount} to=${toCount}`
+      `SP_GEO1_POS_SOURCE_AMBIGUOUS: ${index+1}:${fromCount}:${toCount}`
     );
   }
+
+  if(skipped>0&&!globalThis.__vfSpGeo1CompatibilityLoggedV3){
+    globalThis.__vfSpGeo1CompatibilityLoggedV3=true;
+    console.warn(
+      `[SP_GEO1 COMPAT V3] aplicadas=${applied} existentes=${existing} omitidas=${skipped}`
+    );
+  }
+
   return out;
 }
 
