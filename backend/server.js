@@ -7827,7 +7827,8 @@ function serveFile(req, res, file){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_CALENDAR_BACK_H38+'\n'+html.slice(close):html+POS_CALENDAR_BACK_H38;
       }
-      if(!html.includes('vf205-exact-login-runtime')){
+      // LIZLOTTERY_2_1_011_APK_NATIVE_LOGIN_ONLY
+      if(!lizAndroid&&!html.includes('vf205-exact-login-runtime')){
         const close=html.toLowerCase().lastIndexOf('</body>');
         html=close>=0?html.slice(0,close)+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+html.slice(close):html+POS_H15_EXACT_LOGIN_RUNTIME;
       }
@@ -7895,7 +7896,7 @@ function serveFile(req, res, file){
         .replace(/<style\s+id=["']vf241-ticket-split-modern-hf19-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'')
         .replace(/<script\s+id=["']vf237-network-stable-hf15["'][^>]*>[\s\S]*?<\/script>\s*/gi,'')
         .replace(/<style\s+id=["']vf237-network-stable-hf15-css["'][^>]*>[\s\S]*?<\/style>\s*/gi,'');
-          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+POS_H15_EXACT_LOGIN_RUNTIME+'\n'+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
+          const safeRuntime=POS_THEME_CLEAN_RUNTIME_H28+'\n'+POS_THEME_HARMONY_RUNTIME_H30+'\n'+POS_NETWORK_STABLE_RUNTIME_HF15+'\n'+POS_CLEAR_CONFIRM_OFFLINE_RESPONSIVE_RUNTIME_H36+'\n'+(lizAndroid?'':POS_H15_EXACT_LOGIN_RUNTIME+'\n')+POS_CALENDAR_BACK_H38+'\n'+POS_UNIQUE_PLAYS_RUNTIME_HF8+'\n'+POS_PRINT_FLOATING_MANUAL_RUNTIME_HF6+'\n'+POS_TICKET_SPLIT_RUNTIME_HF19+'\n'+POS_GENERIC_ORPHAN_DARK_LAYER_GUARD_HF21+'\n'+POS_STALE_NETWORK_OVERLAY_GUARD_HF20+'\n'+POS_INVISIBLE_OFFLINE_RUNTIME_HF10;
           const close=raw.toLowerCase().lastIndexOf('</body>');
           raw=close>=0?raw.slice(0,close)+safeRuntime+'\n'+raw.slice(close):raw+'\n'+safeRuntime;
           payload=Buffer.from(raw,'utf8');
