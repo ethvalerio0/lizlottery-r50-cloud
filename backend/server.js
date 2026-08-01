@@ -9592,6 +9592,7 @@ function geoPolicy(settings={}){
     blockMock:true
   };
 }
+// LIZLOTTERY_2_1_012_SIGNED_GEO_PAYLOAD_COMPAT
 function normalizedGeoLocation(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
   const latitude=Number(raw.latitude??raw.lat);
@@ -9607,6 +9608,7 @@ function normalizedGeoLocation(raw){
     nativeAttested:raw.nativeAttested===true,
     proofVersion:String(raw.proofVersion||''),
     deviceSignature:String(raw.deviceSignature||'').trim(),
+    signedPayload:String(raw.signedPayload||'').trim().slice(0,512),
     hardwareId:normalizeHardwareId(raw.hardwareId||''),
     source:String(raw.source||'android-native').slice(0,40)
   };
@@ -9623,15 +9625,62 @@ function geoProofPayload(location,hardwareId){
     location?.mock===true?'1':'0'
   ].join('|');
 }
-function verifyGeoSignature(device,location,hardwareId){
-  const publicKey=normalizeDevicePublicKey(device?.devicePublicKey||'');
+function geoSignedPayloadMatchesLocation(payload,location,hardwareId){
+  const text=String(payload||'').trim();
+  if(!text||text.length>512)return false;
+  const parts=text.split('|');
+  if(parts.length!==8)return false;
+  const expectedHardware=normalizeHardwareId(hardwareId||location?.hardwareId||'');
+  if(parts[0]!=='LIZLOC1')return false;
+  if(normalizeHardwareId(parts[1])!==expectedHardware)return false;
+
+  const latitude=Number(parts[2]);
+  const longitude=Number(parts[3]);
+  const accuracy=Number(parts[4]);
+  const capturedAt=Number(parts[5]);
+  const provider=String(parts[6]||'').trim().toLowerCase();
+  const mock=parts[7]==='1';
+
+  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)
+      ||!Number.isFinite(accuracy)||!Number.isFinite(capturedAt))return false;
+
+  // El cliente firma seis y dos decimales respectivamente. Se compara
+  // exactamente con esas mismas representaciones para impedir sustituciones.
+  if(parts[2]!==Number(location?.latitude).toFixed(6))return false;
+  if(parts[3]!==Number(location?.longitude).toFixed(6))return false;
+  if(Math.abs(accuracy-Number(location?.accuracy))>0.0051)return false;
+  if(Math.trunc(capturedAt)!==Math.trunc(Number(location?.capturedAtEpochMs||0)))return false;
+  if(provider!==String(location?.provider||'').trim().toLowerCase())return false;
+  if(mock!==(location?.mock===true))return false;
+  return true;
+}
+function verifyGeoSignature(device,location,hardwareId,verifiedPublicKey=''){
+  const publicKey=normalizeDevicePublicKey(
+    verifiedPublicKey||device?.devicePublicKey||''
+  );
   if(!publicKey||!location?.deviceSignature||location.proofVersion!=='LIZLOC1')return false;
   try{
-    const key=crypto.createPublicKey({key:Buffer.from(publicKey,'base64'),format:'der',type:'spki'});
-    return crypto.verify('sha256',Buffer.from(geoProofPayload(location,hardwareId),'utf8'),key,Buffer.from(location.deviceSignature,'base64'));
+    const key=crypto.createPublicKey({
+      key:Buffer.from(publicKey,'base64'),
+      format:'der',
+      type:'spki'
+    });
+    const signature=Buffer.from(location.deviceSignature,'base64');
+    const candidates=[geoProofPayload(location,hardwareId)];
+    if(geoSignedPayloadMatchesLocation(location.signedPayload,location,hardwareId)){
+      candidates.push(String(location.signedPayload).trim());
+    }
+    return [...new Set(candidates)].some(payload=>
+      crypto.verify(
+        'sha256',
+        Buffer.from(payload,'utf8'),
+        key,
+        signature
+      )
+    );
   }catch{return false}
 }
-function validateNativeGeo(db,body,device,purpose,hardwareId){
+function validateNativeGeo(db,body,device,purpose,hardwareId,verifiedPublicKey=''){
   const policy=geoPolicy(db.settings||{});
   const required=String(purpose||'').toUpperCase()==='LOGIN'?policy.loginRequired:policy.salesRequired;
   if(!required)return {ok:true,location:null,policy};
@@ -9651,7 +9700,7 @@ function validateNativeGeo(db,body,device,purpose,hardwareId){
   if(policy.blockMock&&location.mock)return fail('MOCK_LOCATION_BLOCKED','Ubicación simulada detectada. Desactive aplicaciones de ubicación falsa para continuar.');
   const expectedHardware=normalizeHardwareId(hardwareId||device?.androidId||device?.imei||'');
   if(location.hardwareId&&expectedHardware&&location.hardwareId!==expectedHardware)return fail('LOCATION_DEVICE_MISMATCH','La ubicación pertenece a otra instalación.');
-  if(!verifyGeoSignature(device,location,expectedHardware))return fail('LOCATION_SIGNATURE_INVALID','No se pudo comprobar la autenticidad de la ubicación.');
+  if(!verifyGeoSignature(device,location,expectedHardware,verifiedPublicKey))return fail('LOCATION_SIGNATURE_INVALID','No se pudo comprobar la autenticidad de la ubicación.');
   return {ok:true,location:{latitude:location.latitude,longitude:location.longitude,accuracy:Number(location.accuracy.toFixed(2)),capturedAtEpochMs:Math.trunc(location.capturedAtEpochMs),capturedAt:new Date(location.capturedAtEpochMs).toISOString(),provider:location.provider,mock:false,source:'android-native-signed',validatedAt:now()},policy};
 }
 function recordGeoAudit(db,{purpose,user,device,branchId,location,ticketCode=''}) {
@@ -11513,7 +11562,14 @@ const coreRequestHandler=async(req,res)=>{
 
     let acceptedLoginLocation=null;
     if(isNativeApkClient){
-      const geoGate=validateNativeGeo(db,body,device,'LOGIN',apkCtx.hardwareId||hardwareFromRequest(req,body));
+      const geoGate=validateNativeGeo(
+        db,
+        body,
+        device,
+        'LOGIN',
+        apkCtx.hardwareId||hardwareFromRequest(req,body),
+        proofCheck?.publicKey||device?.devicePublicKey||''
+      );
       if(!geoGate.ok)return send(res,geoGate.status,geoGate.body);
       acceptedLoginLocation=geoGate.location;
       recordGeoAudit(db,{purpose:'LOGIN',user,device,branchId:user.branchId,location:acceptedLoginLocation});
