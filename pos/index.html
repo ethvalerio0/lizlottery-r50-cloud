@@ -4064,6 +4064,32 @@ async function api(path,opt={},timeoutMs=30000){
     else if(j.serverTime||j.data?.serverTime)applyServerTime(j.serverTime||j.data.serverTime);
     applyTimeSyncPolicy(j);
     if(['SERVER_TIME_REQUIRED','CLOCK_SYNC_REQUIRED'].includes(j.code)){updateClockBanner();if(!j.message)j.message='No se pudo obtener la hora oficial del sistema';if(isNativeApk())lockTimeSync(j.message);}
+    /* LIZLOTTERY_2_1_005_DEVICE_PROOF_401_NO_LOGOUT
+       Los errores criptograficos del equipo bloquean la funcion solicitada,
+       pero no invalidan automaticamente el token ni destruyen el WebView. */
+    const vfDeviceProof401Codes=new Set([
+      'DEVICE_PROOF_REQUIRED',
+      'DEVICE_PROOF_EXPIRED',
+      'DEVICE_PROOF_KEY_MISMATCH',
+      'DEVICE_PROOF_INCOMPLETE',
+      'DEVICE_PROOF_INVALID',
+      'DEVICE_PROOF_REPLAYED',
+      'SERVER_TIME_REQUIRED',
+      'CLOCK_SYNC_REQUIRED'
+    ]);
+    if(r.status===401&&vfDeviceProof401Codes.has(String(j.code||''))){
+      const msg=j.message||'No se pudo validar la identidad criptografica del equipo';
+      try{updateClockBanner()}catch(e){}
+      show(msg);
+      return {
+        ok:false,
+        ...j,
+        code:j.code||'DEVICE_PROOF_INVALID',
+        message:msg,
+        deviceProofError:true,
+        sessionInvalid:false
+      };
+    }
     if(r.status===401){
       const msg=j.message||'Sesión inválida o vencida';
       try{vf172ClearPosToken()}catch(e){}
