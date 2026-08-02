@@ -8298,6 +8298,48 @@ function subAdminLimitState(db,auth){
     devices:build(normalizeSubAdminDeviceLimit(owner.deviceLimit,-1),devices.filter(deviceConsumesSubAdminSlot).length)
   };
 }
+function workspaceIsolationAuditSnapshot(db){
+  const subadmins=(db.users||[]).filter(user=>isSubAdminRole(db,user.roleId));
+  const rows=subadmins.map(subadmin=>{
+    const auth={user:subadmin,role:roleById(db,subadmin.roleId),session:null};
+    const branches=subAdminOwnedBranches(db,subadmin);
+    const branchIds=new Set(branches.map(branch=>Number(branch.id)).filter(Boolean));
+    const vendors=(db.users||[]).filter(user=>Number(user.managedByUserId)===Number(subadmin.id)&&Number(user.roleId)===2);
+    const vendorIds=new Set(vendors.map(user=>Number(user.id)));
+    const devices=(db.devices||[]).filter(device=>deviceWorkspaceOwnerId(db,device)===Number(subadmin.id)||branchIds.has(Number(device.branchId)));
+    const quota=subAdminVendorDeviceQuotaState(db,auth);
+    const deviceLimit=subAdminDeviceLimitState(db,auth);
+    const issues=[];
+    for(const vendor of vendors){
+      if(!branchIds.has(Number(vendor.branchId))) issues.push({code:'VENDOR_BRANCH_OUTSIDE_WORKSPACE',userId:vendor.id,username:vendor.username,branchId:vendor.branchId});
+    }
+    for(const device of devices){
+      const ownerId=deviceWorkspaceOwnerId(db,device);
+      if(ownerId!==Number(subadmin.id)) issues.push({code:'DEVICE_OWNER_MISMATCH',deviceId:device.id,deviceCode:device.code,ownerUserId:ownerId||null});
+      if(device.branchId&&!branchIds.has(Number(device.branchId))) issues.push({code:'DEVICE_BRANCH_OUTSIDE_WORKSPACE',deviceId:device.id,deviceCode:device.code,branchId:device.branchId});
+      if(device.userId&&!vendorIds.has(Number(device.userId))) issues.push({code:'DEVICE_VENDOR_OUTSIDE_WORKSPACE',deviceId:device.id,deviceCode:device.code,userId:device.userId});
+    }
+    for(const duplicate of (quota?.duplicateUserAssignments||[])) issues.push({code:'ONE_DEVICE_ONE_USER_VIOLATION',...duplicate});
+    if(quota?.overLimit) issues.push({code:'USER_DEVICE_QUOTA_EXCEEDED',used:quota.used,limit:quota.limit});
+    if(deviceLimit?.overLimit) issues.push({code:'DEVICE_LIMIT_EXCEEDED',used:deviceLimit.used,limit:deviceLimit.limit});
+    return {
+      subadmin:{id:subadmin.id,username:subadmin.username,name:subadmin.name||subadmin.username},
+      repairPermission:subAdminHasService(auth,'devices_repair')&&hasPerm(auth,'devices:repair'),
+      counts:{branches:branches.length,vendors:vendors.length,devices:devices.length,registeredDevices:quota?.registeredDevices||0},
+      limits:{devices:deviceLimit,userDeviceQuota:quota},
+      issues
+    };
+  });
+  const issueCount=rows.reduce((total,row)=>total+row.issues.length,0);
+  const repairEnabled=rows.filter(row=>row.repairPermission).length;
+  return {
+    ok:issueCount===0,
+    policy:{oneDeviceOneUser:true,repairPermissionDefault:false,repairOwnWorkspaceOnly:true,serverSideScopeEnforced:true},
+    summary:{subadmins:rows.length,issues:issueCount,repairPermissionEnabled:repairEnabled,repairPermissionDisabled:Math.max(0,rows.length-repairEnabled)},
+    rows,
+    generatedAt:now()
+  };
+}
 function enforceSubAdminUserDeviceQuota(db,auth,res){
   if(!auth||!isSubAdmin(auth)) return true;
   const quota=subAdminVendorDeviceQuotaState(db,auth);
@@ -8991,6 +9033,51 @@ function filterByBranchScope(auth,list,key='branchId'){
   const ids=new Set(scopedBranchIds(auth)||[]);
   const ownerId=isSubAdmin(auth)?Number(auth.user.id):Number(auth.user.managedByUserId||0);
   return (list||[]).filter(x=>ids.has(Number(x[key]))||(ownerId&&Number(x.managedByUserId)===ownerId));
+}
+
+// LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1
+function deviceWorkspaceOwnerId(db,device){
+  if(!device) return 0;
+  const direct=Number(device.activationOwnerUserId||device.managedByUserId||0);
+  if(direct) return direct;
+  const derived=Number(workspaceOwnerIdForRecord(db,device)||0);
+  if(derived) return derived;
+  return Number(h43ActivationOwnerId(db,device)||0);
+}
+function deviceInAdminScope(auth,db,device){
+  if(!auth||!device) return false;
+  if(isSuperAdmin(auth)) return true;
+  if(isSubAdmin(auth)){
+    const ownerId=deviceWorkspaceOwnerId(db,device);
+    if(ownerId) return ownerId===Number(auth.user.id);
+    return h43ActivationInScope(auth,db,device);
+  }
+  return branchInScope(auth,db,device.branchId);
+}
+function assertDeviceScope(auth,db,device,res,action='gestionar'){
+  if(deviceInAdminScope(auth,db,device)) return true;
+  send(res,403,{ok:false,code:'DEVICE_OUT_OF_ADMIN_SCOPE',message:`No puede ${action} un dispositivo fuera de su espacio administrativo.`});
+  return false;
+}
+function scopedDevicesForAuth(db,auth,list=null){
+  const rows=Array.isArray(list)?list:(db.devices||[]);
+  if(!auth||isSuperAdmin(auth)) return rows;
+  return rows.filter(device=>deviceInAdminScope(auth,db,device));
+}
+function purgeStaleEnrollmentsForAuth(db,auth,{write=true,notify=true}={}){
+  if(isSuperAdmin(auth)) return purgeStaleEnrollments(db,{write,notify});
+  const removed=[];
+  db.devices=(db.devices||[]).filter(device=>{
+    if(!isStaleEnrollment(device)||!deviceInAdminScope(auth,db,device)) return true;
+    removed.push(device);
+    return false;
+  });
+  if(removed.length){
+    removed.forEach(device=>auditAuth(db,'SUBADMIN_DEVICE_STALE_PURGE',`${device.code} HW ${device.androidId||'—'}`,auth,{deviceCode:device.code,deviceId:device.id,branchId:device.branchId}));
+    if(write) writeDb(db);
+    if(notify) wsNotifyAdmins('devices:purge',{codes:removed.map(device=>device.code),count:removed.length,scopeOwnerId:auth.user.id});
+  }
+  return {removed:removed.length,codes:removed.map(device=>device.code),scoped:true,ownerUserId:Number(auth.user.id)};
 }
 
 function filterPaymentsByScope(auth,list){
@@ -11772,8 +11859,13 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/admin/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
-  // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{activationScale:'V345_SCALABLE',activationPollingSeconds:45,createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'COMPACT_EDITOR_MODERN_BOTTOM_SHEET_PREVIEW_HF17',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'STABLE_VISIBLE_SURFACE_NO_BLACK_FLICKER_HF15',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF17'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  // Salud pública mínima: conectividad y reloj. Los diagnósticos internos requieren sesión Master.
+  if(url.pathname==='/api/health'){
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    res.setHeader('Pragma','no-cache');
+    const serverTime=now();
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted});
+  }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -12131,6 +12223,22 @@ const coreRequestHandler=async(req,res)=>{
       passwordPolicy:{minimumLength:12,requiresLetters:true,requiresNumbers:true,blocksCommonPasswords:true,blocksUsername:true}
     }});
   }
+  if(url.pathname==='/api/master/security/workspace-audit' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede consultar el aislamiento de espacios'});
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    return send(res,200,{ok:true,data:workspaceIsolationAuditSnapshot(db)});
+  }
+  if(url.pathname==='/api/master/diagnostics/health' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede consultar el diagnóstico técnico'});
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    const diagnostic=diagnosticSnapshot(db,req);
+    const isolation=workspaceIsolationAuditSnapshot(db);
+    return send(res,200,{ok:true,data:{status:diagnostic.status,version:BUILD_VERSION,buildId:BUILD_ID,database:diagnostic.database,backups:diagnostic.backups,counts:diagnostic.data,metrics:{window:diagnostic.metrics?.window||{},memory:diagnostic.metrics?.memory||{},alertCounts:diagnostic.metrics?.alertCounts||{}},concurrency:diagnostic.concurrency,security:{workspaceIsolationOk:isolation.ok,workspaceIssues:isolation.summary.issues,repairPermissionDefault:false,oneDeviceOneUser:true},generatedAt:now()}});
+  }
   if(url.pathname==='/api/master/security/revoke-other-sessions' && req.method==='POST'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -12279,6 +12387,10 @@ const coreRequestHandler=async(req,res)=>{
   }
 
   if(url.pathname==='/api/permissions/granular' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)&&!isSubAdmin(auth)) return send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden consultar permisos granulares'});
+    res.setHeader('Cache-Control','no-store, max-age=0');
     return send(res,200,{ok:true,data:GRANULAR_PERMISSION_DEFS});
   }
   if(url.pathname==='/api/permissions/admin-services' && req.method==='GET'){
@@ -12517,7 +12629,7 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/devices' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
-    const list=filterByBranchScope(auth,db.devices||[]).filter(d=>isSuperAdmin(auth)||!isSubAdmin(auth)||h43ActivationInScope(auth,db,d)||Number(d.managedByUserId||0)===Number(auth.user.id));
+    const list=scopedDevicesForAuth(db,auth);
     return send(res,200,{ok:true,data:list.map(d=>h43ActivationPublic(db,d))});
   }
   if(url.pathname==='/api/device-activation-requests' && req.method==='GET'){
@@ -12561,7 +12673,7 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/devices/manage-state' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'devices:read'); if(!auth) return;
-    const stored=filterByBranchScope(auth,db.devices||[]);
+    const stored=scopedDevicesForAuth(db,auth);
     const liveMap=new Map(devicesLiveStatus(db).map(x=>[String(x.id),x]));
     const sessionNow=Date.now();
     const devices=stored.map(x=>{
@@ -12607,18 +12719,19 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'devices:read'); if(!auth) return;
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(devicePatch[1]));
     if(!item) return send(res,404,{ok:false,code:'DEVICE_NOT_FOUND',message:'Dispositivo no encontrado'});
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,item,res,'consultar')) return;
     const live=(devicesLiveStatus(db)||[]).find(x=>Number(x.id)===Number(item.id));
     return send(res,200,{ok:true,data:{...item,...(live||{})},serverTime:now(),source:'SERVER_AUTHORITATIVE'});
   }
   if(devicePatch && req.method==='PATCH'){
-    const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return; const item=db.devices.find(x=>x.id===Number(devicePatch[1])); if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'}); if(!assertBranchScope(auth,db,item.branchId,res)) return; const b=await readBody(req);
+    const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return; const item=db.devices.find(x=>x.id===Number(devicePatch[1])); if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'}); if(!assertDeviceScope(auth,db,item,res,'modificar')) return; const b=await readBody(req);
     if(b.branchId!==undefined && !assertBranchScope(auth,db,Number(b.branchId),res)) return;
     if(b.userId!==undefined&&b.userId){
       const vendor=db.users.find(u=>Number(u.id)===Number(b.userId));
       if(!vendor) return send(res,400,{ok:false,message:'Vendedor no encontrado. Cree el usuario en USUARIOS.'});
       if(Number(vendor.roleId)!==2) return send(res,400,{ok:false,message:'Solo puede asignar usuarios con rol vendedor.'});
       if(vendor.active===false||vendor.blocked) return send(res,400,{ok:false,message:'Ese vendedor está inactivo o bloqueado.'});
+      if(!userInScope(auth,db,vendor)) return send(res,403,{ok:false,code:'VENDOR_OUT_OF_SCOPE',message:'Vendedor fuera de su alcance'});
       if(!enforceSubAdminOneDevicePerUser(db,auth,res,vendor.id,{excludeDeviceIds:[item.id]})) return;
     }
     const previousDevice={code:String(item.code||''),userId:Number(item.userId||0),branchId:Number(item.branchId||0),authorized:item.authorized,blocked:item.blocked,linked:item.linked};
@@ -12648,7 +12761,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(deviceAssignRoute[1]));
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,item,res,'asignar')) return;
     if(h43ActivationStatus(item)==='PENDING_ACTIVATION'&&!h43AssertActivationScope(auth,db,item,res))return;
     const b=await readBody(req);
     const userId=Number(b.userId||0);
@@ -12697,7 +12810,7 @@ const coreRequestHandler=async(req,res)=>{
     }
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(deviceRepairApkRoute[1]));
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,item,res,'reparar')) return;
     if(!master){
       const owner=subAdminOwnerById(db,item.managedByUserId)||subAdminOwnerForDevice(db,item);
       if(!owner||Number(owner.id)!==Number(auth.user.id)) return send(res,403,{ok:false,code:'DEVICE_OUT_OF_SUBADMIN_SCOPE',message:'Solo puede reparar dispositivos registrados dentro de su propio espacio.'});
@@ -12746,7 +12859,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
     const item=(db.devices||[]).find(x=>Number(x.id)===Number(deviceRevokeSessionsRoute[1]));
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,item,res,'cerrar sesiones de')) return;
     const removed=revokeSessions(db,{deviceCode:item.code});
     wsEmitForceLogout({deviceCode:item.code,code:'DEVICE_SESSIONS_REVOKED',message:'Las sesiones de este dispositivo fueron cerradas por el administrador.'});
     auditAuth(db,'DEVICE_SESSIONS_REVOKE',`${item.code} · ${removed} sesiones`,auth,{deviceCode:item.code,deviceId:item.id,branchId:item.branchId,userId:item.userId||null});
@@ -12758,9 +12871,10 @@ const coreRequestHandler=async(req,res)=>{
   if(devicePermPatch && req.method==='PATCH'){
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
     const item=db.devices.find(x=>x.id===Number(devicePermPatch[1])); if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
+    if(!assertDeviceScope(auth,db,item,res,'cambiar permisos de')) return;
     const b=await readBody(req);
     item.modulePermissions=b.modulePermissions?normalizeModulePermissions(b.modulePermissions):null;
-    audit(db,'DEVICE_PERMISSIONS',item.code,auth.user.username); writeDb(db);
+    auditAuth(db,'DEVICE_PERMISSIONS',item.code,auth,{deviceCode:item.code,deviceId:item.id,branchId:item.branchId,userId:item.userId||null}); writeDb(db);
     const devUser=(db.users||[]).find(u=>Number(u.id)===Number(item.userId));
     if(devUser){
       const eff=effectiveDeviceModulePermissions(db,{user:devUser,role:roleById(db,devUser.roleId),session:null},item);
@@ -12775,11 +12889,11 @@ const coreRequestHandler=async(req,res)=>{
   if(deviceReplace && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
     const oldDevice=db.devices.find(x=>x.id===Number(deviceReplace[1])); if(!oldDevice) return send(res,404,{ok:false,message:'Dispositivo anterior no encontrado'});
-    if(!assertBranchScope(auth,db,oldDevice.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,oldDevice,res,'reemplazar')) return;
     const b=await readBody(req);
     let newDevice=null;
     let createdNewDevice=false;
-    if(b.newDeviceId) newDevice=db.devices.find(x=>x.id===Number(b.newDeviceId));
+    if(b.newDeviceId){ newDevice=db.devices.find(x=>x.id===Number(b.newDeviceId)); if(newDevice&&!assertDeviceScope(auth,db,newDevice,res,'usar como reemplazo')) return; }
     else if(b.code || b.androidId || b.hardwareId){
       const hw=normalizeHardwareId(b.hardwareId||b.androidId);
       if(hw) newDevice=findDeviceByHardware(db,hw);
@@ -12787,12 +12901,13 @@ const coreRequestHandler=async(req,res)=>{
       if(!newDevice){
         const code=b.code||generateDeviceCode(db, b.type||oldDevice.type, b.model||oldDevice.model);
         if(db.devices.some(d=>String(d.code).toLowerCase()===String(code).toLowerCase())) return send(res,409,{ok:false,message:'Código de dispositivo ya existe'});
-        newDevice={id:uid(),name:b.name||oldDevice.name,code,branchId:oldDevice.branchId,userId:oldDevice.userId,type:b.type||oldDevice.type,model:b.model||'',androidVersion:b.androidVersion||'',androidId:hw,imei:b.imei||'',ip:'',apkVersion:b.apkVersion||'',authorized:true,blocked:false,linked:true,activatedAt:now(),lastSeenAt:null,createdAt:now()};
+        newDevice={id:uid(),name:b.name||oldDevice.name,code,branchId:oldDevice.branchId,userId:oldDevice.userId,managedByUserId:oldDevice.managedByUserId??(isSubAdmin(auth)?Number(auth.user.id):null),activationOwnerUserId:oldDevice.activationOwnerUserId??(isSubAdmin(auth)?Number(auth.user.id):null),type:b.type||oldDevice.type,model:b.model||'',androidVersion:b.androidVersion||'',androidId:hw,imei:b.imei||'',ip:'',apkVersion:b.apkVersion||'',authorized:true,blocked:false,linked:true,activatedAt:now(),lastSeenAt:null,createdAt:now()};
         db.devices.push(newDevice);
         createdNewDevice=true;
       }
     }
     if(!newDevice) return send(res,400,{ok:false,message:'Indica newDeviceId, code o hardwareId del equipo nuevo'});
+    if(!assertDeviceScope(auth,db,newDevice,res,'usar como reemplazo')){if(createdNewDevice)db.devices=db.devices.filter(device=>Number(device.id)!==Number(newDevice.id));return;}
     if(Number(newDevice.id)===Number(oldDevice.id)) return send(res,400,{ok:false,message:'El dispositivo nuevo debe ser diferente'});
     const replacementPreview={...newDevice,userId:oldDevice.userId,branchId:oldDevice.branchId,authorized:true,blocked:false,linked:true};
     if(!enforceSubAdminDeviceLimit(db,auth,res,replacementPreview,{excludeDeviceIds:[oldDevice.id,newDevice.id]})){
@@ -12814,6 +12929,7 @@ const coreRequestHandler=async(req,res)=>{
   if(deviceUnlink && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
     const item=db.devices.find(x=>x.id===Number(deviceUnlink[1])); if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
+    if(!assertDeviceScope(auth,db,item,res,'desvincular')) return;
     const code=item.code;
     revokeSessions(db,{deviceCode:code});
     item.linked=false; item.authorized=false; item.androidId=''; item.imei=''; item.userId=null;
@@ -12824,13 +12940,14 @@ const coreRequestHandler=async(req,res)=>{
   }
   if(url.pathname==='/api/devices/live' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'devices:read');if(!auth)return;
-    const allowedIds=new Set(filterByBranchScope(auth,db.devices||[]).map(d=>Number(d.id)));
+    const allowedIds=new Set(scopedDevicesForAuth(db,auth).map(d=>Number(d.id)));
     return send(res,200,{ok:true,data:devicesLiveStatus(db).filter(d=>allowedIds.has(Number(d.id))),ws:wsStatsForAuth(db,auth),pendingLiveMs:DEVICE_PENDING_LIVE_MS,staleEnrollMs:DEVICE_STALE_ENROLL_MS});
   }
   if(url.pathname==='/api/devices/purge-stale' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'devices:update'); if(!auth) return;
-    const result=purgeStaleEnrollments(db,{write:true,notify:true});
-    audit(db,'DEVICE_PURGE_MANUAL',`${result.removed} equipos`,auth.user.username);
+    const result=purgeStaleEnrollmentsForAuth(db,auth,{write:false,notify:true});
+    auditAuth(db,'DEVICE_PURGE_MANUAL',`${result.removed} equipos`,auth,{meta:{scoped:!isSuperAdmin(auth)}});
+    writeDb(db);
     return send(res,200,{ok:true,message:`Se eliminaron ${result.removed} equipo(s) sin conexión`,data:result});
   }
   if(devicePatch && req.method==='DELETE'){
@@ -12838,7 +12955,7 @@ const coreRequestHandler=async(req,res)=>{
     const id=Number(devicePatch[1]);
     const item=db.devices.find(x=>x.id===id);
     if(!item) return send(res,404,{ok:false,message:'Dispositivo no encontrado'});
-    if(!assertBranchScope(auth,db,item.branchId,res)) return;
+    if(!assertDeviceScope(auth,db,item,res,'eliminar')) return;
     const code=String(item.code||'');
     const body=await readBody(req);
     const confirmation=String(body.confirmation||'').trim().toUpperCase();
@@ -12918,6 +13035,11 @@ const coreRequestHandler=async(req,res)=>{
     const code=String(req.headers['x-device-code']||'').trim();
     const device=findDeviceByCode(db,code);
     if(!device) return send(res,404,{ok:false,message:'Dispositivo no registrado'});
+    if(!isSuperAdmin(auth)){
+      const sessionCode=String(auth.session?.deviceCode||'').trim();
+      if(!sessionCode||sessionCode.toLowerCase()!==code.toLowerCase()) return send(res,403,{ok:false,code:'DEVICE_SESSION_SCOPE_MISMATCH',message:'La sesión activa no pertenece a este dispositivo'});
+      if(Number(auth.user?.roleId)===2&&Number(device.userId)!==Number(auth.user.id)) return send(res,403,{ok:false,code:'DEVICE_USER_SCOPE_MISMATCH',message:'Este dispositivo no está asignado al usuario autenticado'});
+    }
     device.lastSeenAt=now();
     device.ip=requestIp(req)||device.ip||'';
     ['model','androidVersion','apkVersion'].forEach(key=>{if(b[key])device[key]=String(b[key]).slice(0,120)});

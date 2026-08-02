@@ -1116,7 +1116,7 @@ function vf157AfterContentRender(scrollSnapshot){
     if(state.tab==='equipos'){restoreEquiposUiState();bindEquiposFocusGuard();updateEquiposPendingBanner()}
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
     if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
-    if(state.tab==='seguridad')setTimeout(vfSecLoadStatus,40);
+    if(state.tab==='seguridad')setTimeout(()=>{vfSecLoadStatus();vf245LoadWorkspaceAudit()},40);
     if(state.tab==='ajustes'&&isSuperAdmin())setTimeout(vf230LoadSettingsCards,50);
     if(state.tab==='ventasgeneral')setTimeout(()=>vf230LoadSalesPro(false),40);
     restoreAdminScroll(scrollSnapshot);
@@ -1703,6 +1703,7 @@ function masterSecurityHtml(){
       <article class="card vf-sec-status-card"><small>Último cambio</small><b>${vfSecEsc(vfSecDate(changed))}</b></article>
       <article class="card vf-sec-status-card"><small>Protección de acceso</small><b>5 intentos / 15 min</b></article>
     </div>
+    <div id="vf245WorkspaceAudit" class="card vf245-workspace-audit" aria-live="polite"><b>Comprobando aislamiento de subadministradores…</b><span>La verificación se realiza directamente en el servidor.</span></div>
     <div class="vf-master-security-grid">
       <article class="card vf-sec-main-card">
         <div class="vf-sec-card-title"><span>🔑</span><div><h2>Cambiar contraseña Master</h2><p class="small">La nueva contraseña cerrará automáticamente las demás sesiones administrativas.</p></div></div>
@@ -1738,6 +1739,18 @@ async function vfSecLoadStatus(){
     <article class="card vf-sec-status-card"><small>Protección de acceso</small><b>${Number(d.loginProtection?.maximumFailures||5)} intentos / ${Number(d.loginProtection?.windowMinutes||15)} min</b></article>`;
   const detail=document.getElementById('vfSecSessionDetail');
   if(detail)detail.innerHTML=`<div><small>Sesión actual</small><b>${vfSecEsc(String(d.currentSession?.clientType||'web').toUpperCase())}</b></div><div><small>Última actividad</small><b>${vfSecEsc(vfSecDate(d.currentSession?.lastSeenAt))}</b></div><div><small>Vencimiento</small><b>${vfSecEsc(vfSecDate(d.currentSession?.expiresAt))}</b></div>`;
+}
+async function vf245LoadWorkspaceAudit(){
+  if(state.tab!=='seguridad'||!isSuperAdmin())return;
+  const host=document.getElementById('vf245WorkspaceAudit');if(!host)return;
+  try{
+    const r=await api('/api/master/security/workspace-audit?_='+Date.now(),{timeoutMs:20000});
+    if(!r?.ok)throw new Error(r?.message||'No se pudo consultar el aislamiento');
+    const d=r.data||{},summary=d.summary||{},rows=Array.isArray(d.rows)?d.rows:[];
+    const table=rows.length?`<div class="vf245-audit-table"><div class="vf245-audit-row vf245-audit-head"><span>Subadministrador</span><span>Usuarios</span><span>Dispositivos</span><span>Reparación</span><span>Estado</span></div>${rows.map(row=>{const issues=Array.isArray(row.issues)?row.issues:[];return `<div class="vf245-audit-row"><span><b>${vfSecEsc(row.subadmin?.name||row.subadmin?.username||'—')}</b><small>${vfSecEsc(row.subadmin?.username||'')}</small></span><span>${Number(row.counts?.vendors||0)} / ${Number(row.limits?.userDeviceQuota?.limit||0)}</span><span>${Number(row.counts?.devices||0)} / ${row.limits?.devices?.unlimited?'∞':Number(row.limits?.devices?.limit||0)}</span><span>${row.repairPermission?'Permitida':'Desactivada'}</span><span class="${issues.length?'warn':'ok'}">${issues.length?`${issues.length} revisión(es)`:'Correcto'}</span></div>`}).join('')}</div>`:'<p class="small">No hay subadministradores registrados.</p>';
+    host.className='card vf245-workspace-audit '+(d.ok?'ok':'warn');
+    host.innerHTML=`<div class="vf245-audit-title"><div><small>FASE 4 · AISLAMIENTO PROFUNDO</small><h2>${d.ok?'Espacios correctamente aislados':'Revisión de aislamiento necesaria'}</h2></div><b>${Number(summary.issues||0)} incidencia(s)</b></div><div class="vf245-audit-summary"><span>${Number(summary.subadmins||0)} subadministrador(es)</span><span>${Number(summary.repairPermissionEnabled||0)} con reparación habilitada</span><span>Regla 1 dispositivo = 1 usuario</span></div>${table}`;
+  }catch(error){host.className='card vf245-workspace-audit warn';host.innerHTML=`<b>No se pudo verificar el aislamiento</b><span>${vfSecEsc(error?.message||error)}</span>`}
 }
 function vfSecShowMessage(message,ok=false){const box=document.getElementById('vfSecMessage');if(!box)return;box.textContent=String(message||'');box.className='vf-sec-message '+(ok?'ok':'error')}
 async function vfSecChangeMasterPassword(){
@@ -1950,6 +1963,7 @@ function vf177GoLiveCard(){return `<article class="card vf230-settings-card"><di
 function vf175ReleaseCard(){const r=state.data?.settings?.apkRelease||{};return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📦</span><div><h2>Versión APK publicada</h2><p class="small">Información de distribución configurada.</p></div></div><div class="vf230-settings-status"><b>${vf152Esc(r.version||'Sin versión publicada')}</b><small>${r.mandatory?'Actualización obligatoria':'Actualización opcional'}${r.publishedAt?' · '+vf152Esc(fmtDt(r.publishedAt)):''}</small></div><button class="btn ghost" onclick="go('syncapk')">Abrir publicación APK</button></article>`}
 function vf172RuntimeCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🖥️</span><div><h2>Servidor y almacenamiento</h2><p class="small">Entorno, HTTPS y base de datos activa.</p></div></div><div id="vf230RuntimeStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar servidor</button></article>`}
 function vf174ObservabilityCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📡</span><div><h2>Observabilidad</h2><p class="small">Solicitudes, latencia, memoria y alertas.</p></div></div><div id="vf230ObservabilityStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar métricas</button></article>`}
+function vf245ProtectedHealthCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🛡️</span><div><h2>Diagnóstico protegido</h2><p class="small">Estado técnico visible solamente para el Administrador Master.</p></div></div><div id="vf245ProtectedHealthStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar diagnóstico</button></article>`}
 function vf230SettingsStatus(id,html,error=''){
   const el=document.getElementById(id);if(!el)return;
   el.innerHTML=error?`<b style="color:#fca5a5">No disponible</b><small>${vf152Esc(error)}</small>`:html;
@@ -1959,7 +1973,8 @@ async function vf230LoadSettingsCards(){
   const tasks=[
     api('/api/go-live/readiness?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230GoLiveStatus',`<b>${vf152Esc(x.status||'—')} · ${Number(x.score||0)}%</b><small>${Number(x.criticalFailed||0)} requisito(s) crítico(s) pendiente(s)</small>`)}).catch(e=>vf230SettingsStatus('vf230GoLiveStatus','',e.message)),
     api('/api/runtime?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf172Runtime=x;vf230SettingsStatus('vf230RuntimeStatus',`<b>${vf152Esc(x.buildVersion||'—')} · ${x.secure?'HTTPS':'HTTP'}</b><small>${vf152Esc(x.environment||'—')} · almacenamiento ${vf152Esc(x.storage?.primary||'—')}</small>`)}).catch(e=>vf230SettingsStatus('vf230RuntimeStatus','',e.message)),
-    api('/api/observability/metrics?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230ObservabilityStatus',`<b>${Number(x.window?.requests||0)} solicitudes · p95 ${Number(x.window?.p95Ms||0)} ms</b><small>Errores ${Number(x.window?.errorRatePct||0)}% · memoria ${Number(x.memory?.rssMb||0)} MB · alertas ${Number(x.alertCounts?.active||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf230ObservabilityStatus','',e.message))
+    api('/api/observability/metrics?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230ObservabilityStatus',`<b>${Number(x.window?.requests||0)} solicitudes · p95 ${Number(x.window?.p95Ms||0)} ms</b><small>Errores ${Number(x.window?.errorRatePct||0)}% · memoria ${Number(x.memory?.rssMb||0)} MB · alertas ${Number(x.alertCounts?.active||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf230ObservabilityStatus','',e.message)),
+    api('/api/master/diagnostics/health?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{},dbState=x.database?.status||x.database?.mode||x.database?.provider||'activo';vf230SettingsStatus('vf245ProtectedHealthStatus',`<b>${vf152Esc(String(x.status||'—').toUpperCase())} · ${vf152Esc(x.version||'—')}</b><small>Base ${vf152Esc(dbState)} · aislamiento ${x.security?.workspaceIsolationOk?'correcto':'revisar'} · incidencias ${Number(x.security?.workspaceIssues||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf245ProtectedHealthStatus','',e.message))
   ];
   await Promise.allSettled(tasks);
 }
@@ -2338,7 +2353,7 @@ if(state.tab==='ajustes')return layout(`<h1>Ajustes del sistema</h1>
 ${vf177GoLiveCard()+
 vf175ReleaseCard()+
 vf172RuntimeCard()}
-${vf174ObservabilityCard()}
+${vf174ObservabilityCard()+vf245ProtectedHealthCard()}
 <div class="card vf155-company-card"><h2>Empresa y marca</h2>
   <div class="vf155-company-grid">
     <label class="small"><span>Nombre empresa</span><input id="setCompany" class="inp" value="${d.settings.companyName||'LOTERIAS DOMINICANAS'}"></label>
@@ -4658,3 +4673,5 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 // ====================== FIN VF SADMIN PC AJUSTE MANUAL V6 ======================
 
 // LIZLOTTERY_H43_HF2_SUBADMIN_DEVICE_APPROVAL_UI
+
+// LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1_END
