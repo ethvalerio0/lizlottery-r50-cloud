@@ -1076,3 +1076,21 @@ body:has(.vf347-login-shell){
 @media(max-width:1000px){.vf-sec-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.vf-sec-heading{padding:16px}.vf-sec-shield{flex-basis:52px;height:52px;border-radius:15px;font-size:24px}.vf-sec-status-grid{grid-template-columns:1fr}.vf-sec-status-card{min-height:88px!important}.vf-sec-main-card,.vf-sec-side-card{padding:15px!important}.vf-sec-field input{height:46px}.vf-sec-session-detail>div{display:grid}}
 /* LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1_END */
+
+/* LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1 */
+.vf230-sales-shell{display:grid;gap:14px}
+.vf230-sales-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px;border:1px solid color-mix(in srgb,var(--vf-admin-accent) 42%,var(--vf-ui-line));border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--vf-admin-accent) 14%,var(--vf-ui-surface-1)),var(--vf-ui-surface-1))}
+.vf230-sales-hero h1{margin:3px 0 5px}.vf230-sales-hero p{margin:0}.vf230-sales-hero-actions,.vf230-filter-actions,.vf230-sale-actions{display:flex;gap:8px;flex-wrap:wrap}
+.vf230-scope-note{padding:10px 12px;border:1px solid #0ea5e9;border-radius:12px;background:rgba(14,165,233,.09);color:#bae6fd;font-size:12px;font-weight:700}
+.vf230-sale-form,.vf230-sales-filter{display:grid;gap:12px}
+.vf230-sale-fields,.vf230-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px}
+.vf230-sale-fields label,.vf230-filter-grid label{display:grid;gap:5px;font-size:12px;font-weight:800}.vf230-sale-customer{grid-column:span 2}
+.vf230-plays-head,.vf230-ticket-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.vf230-plays-head h2,.vf230-ticket-head h2{margin:3px 0}.vf230-plays-head>b{font-size:22px;color:#4ade80}
+.vf230-periods{display:flex;gap:7px;flex-wrap:wrap}.vf230-periods button{border:1px solid var(--vf-ui-line);border-radius:999px;padding:7px 12px;background:var(--vf-ui-surface-3);color:var(--vf-admin-text);font-weight:800;cursor:pointer}
+.vf230-kpis{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px}.vf230-kpis article{padding:14px;border:1px solid var(--vf-ui-line);border-radius:14px;background:var(--vf-ui-surface-1)}.vf230-kpis small{display:block}.vf230-kpis b{display:block;margin-top:5px;font-size:19px}
+.vf230-breakdown-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.vf230-sales-breakdown{padding:0;overflow:hidden}.vf230-sales-breakdown summary{display:flex;justify-content:space-between;gap:10px;padding:13px 14px;cursor:pointer;font-weight:900}.vf230-sales-breakdown summary span{color:var(--vf-admin-accent)}
+.vf230-table-scroll{overflow:auto;max-width:100%}.vf230-ticket-card{padding:14px}.vf230-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.vf230-settings-card{display:grid;gap:11px;align-content:start}.vf230-settings-title{display:flex;align-items:flex-start;gap:10px}.vf230-settings-title>span{font-size:25px}.vf230-settings-title h2{margin:0}.vf230-settings-title p{margin:3px 0 0}.vf230-settings-status{display:grid;gap:4px;padding:11px;border:1px solid var(--vf-ui-line);border-radius:12px;background:var(--vf-ui-surface-3)}.vf230-settings-status small{display:block}
+@media(max-width:1100px){.vf230-sale-fields,.vf230-filter-grid{grid-template-columns:repeat(2,minmax(150px,1fr))}.vf230-kpis{grid-template-columns:repeat(2,minmax(130px,1fr))}.vf230-breakdown-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.vf230-sales-hero{align-items:flex-start;flex-direction:column}.vf230-sale-fields,.vf230-filter-grid{grid-template-columns:1fr}.vf230-sale-customer{grid-column:auto}.vf230-kpis{grid-template-columns:1fr}.vf230-pagination{flex-wrap:wrap}.vf230-filter-actions .btn,.vf230-sale-actions .btn{flex:1 1 150px}}
+/* LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1_END */

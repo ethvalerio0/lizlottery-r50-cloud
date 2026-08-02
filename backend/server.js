@@ -1,3 +1,4 @@
+// LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
 // LIZLOTTERY_SUBADMIN_TERRITORY_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_V2
@@ -14394,17 +14395,62 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:{tickets,results,summary,lotteries:activeLotteries(db),branches,users,byBranch,byUser,dates,branchIds:[...scopedBranchIds],localOnly,filtersLocked:localOnly,device:localOnly?h43Local.device:null}});
   }
 
+  const adminSalesTicket=url.pathname.match(/^\/api\/apk\/sales-ticket\/([^\/]+)$/);
+  if(adminSalesTicket && req.method==='GET'){
+    const auth=requirePermModule(req,res,db,'reports:read','reportes','No tienes permiso para consultar ventas'); if(!auth) return;
+    const code=decodeURIComponent(adminSalesTicket[1]);
+    const ticket=(db.tickets||[]).find(t=>String(t.id)===code||String(t.code)===code);
+    if(!ticket)return send(res,404,{ok:false,message:'Ticket no encontrado'});
+    if(!filterByBranchScope(auth,[ticket]).length)return send(res,403,{ok:false,message:'Ticket fuera de tu alcance'});
+    const data={
+      id:ticket.id,code:ticket.code,branchId:ticket.branchId,userId:ticket.userId,
+      customerName:ticket.customerName||'',customerPhone:ticket.customerPhone||'',
+      plays:Array.isArray(ticket.plays)?ticket.plays:[],total:ticketSold(ticket),
+      status:ticket.status,prize:ticketPrize(ticket),paidAmount:ticketPaidOnTicket(ticket),
+      createdAt:ticket.createdAt,updatedAt:ticket.updatedAt,thermal:ticketThermal(ticket,db),
+      pendingPrize:Math.max(0,ticketPrize(ticket)-ticketPaidOnTicket(ticket))
+    };
+    return send(res,200,{ok:true,data});
+  }
+
   if(url.pathname==='/api/apk/sales-breakdown' && req.method==='GET'){
     const auth=requirePermModule(req,res,db,'reports:read','reportes','No tienes permiso para ver ventas por banca/usuario'); if(!auth) return;
     let dates=parseDatesFromQuery(url,'dates','date');
     if(!dates.length) dates=[systemDateKey(now(),db)];
+    dates=[...new Set(dates)].slice(0,366);
     const branchId=url.searchParams.get('branchId')||'all';
     const userId=url.searchParams.get('userId')||'all';
+    const statusFilter=String(url.searchParams.get('status')||'all').toLowerCase();
+    const query=String(url.searchParams.get('q')||'').trim().toLowerCase().slice(0,120);
+    const exportMode=url.searchParams.get('export')==='1';
+    const requestedPage=Math.max(1,Number(url.searchParams.get('page')||1));
+    const requestedSize=Math.max(1,Number(url.searchParams.get('pageSize')||20));
+    const pageSize=exportMode?Math.min(5000,requestedSize):Math.min(100,Math.max(10,requestedSize));
+    const branches=filterByBranchScope(auth,db.branches||[]);
+    const users=(db.users||[]).filter(u=>filterByBranchScope(auth,[{branchId:u.branchId}]).length).map(safeUser);
+    const branchName=id=>branches.find(b=>String(b.id)===String(id))?.name||('Banca '+id);
+    const userName=id=>users.find(u=>String(u.id)===String(id))?.username||users.find(u=>String(u.id)===String(id))?.name||('Usuario '+id);
     let tickets=filterByBranchScope(auth,[...(db.tickets||[])]).filter(t=>ticketOnDates(t,dates,db));
     if(branchId!=='all') tickets=tickets.filter(t=>String(t.branchId)===String(branchId));
     if(userId!=='all') tickets=tickets.filter(t=>String(t.userId)===String(userId));
-    const branches=filterByBranchScope(auth,db.branches||[]);
-    const users=(db.users||[]).filter(u=>filterByBranchScope(auth,[{branchId:u.branchId}]).length).map(safeUser);
+    const statusMatches=(ticket)=>{
+      const st=String(ticket.status||'').toUpperCase();
+      if(statusFilter==='pending')return st==='PENDIENTE';
+      if(statusFilter==='winner')return st==='GANADOR'||st==='SACADO';
+      if(statusFilter==='paid')return st==='PAGADO';
+      if(statusFilter==='loser')return st==='PERDEDOR';
+      if(statusFilter==='canceled')return st==='ANULADO'||st==='CANCELADO';
+      if(statusFilter==='fraud')return st==='FRAUDE';
+      return true;
+    };
+    tickets=tickets.filter(statusMatches);
+    if(query){
+      tickets=tickets.filter(t=>[
+        t.code,t.customerName,t.customerPhone,t.status,
+        branchName(t.branchId),userName(t.userId)
+      ].some(v=>String(v||'').toLowerCase().includes(query)));
+    }
+    tickets.sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
     const group=(key,lookup)=>{
       const m=new Map();
       for(const t of tickets){
@@ -14416,11 +14462,42 @@ const coreRequestHandler=async(req,res)=>{
       }
       return [...m.values()].map(x=>({...x,neto:x.vendido-x.pagado})).sort((a,b)=>b.vendido-a.vendido);
     };
-    const byBranch=group('branchId',id=>branches.find(b=>String(b.id)===String(id))?.name||('Banca '+id));
-    const byUser=group('userId',id=>users.find(u=>String(u.id)===String(id))?.username||users.find(u=>String(u.id)===String(id))?.name||('Usuario '+id));
-    const summary={tickets:tickets.length,vendido:tickets.reduce((a,t)=>a+ticketSold(t),0),premios:tickets.reduce((a,t)=>a+ticketPrize(t),0),pagado:tickets.reduce((a,t)=>a+ticketPaidOnTicket(t),0)};
+    const byBranch=group('branchId',branchName);
+    const byUser=group('userId',userName);
+    const summary={
+      tickets:tickets.length,
+      vendido:tickets.reduce((a,t)=>a+ticketSold(t),0),
+      premios:tickets.reduce((a,t)=>a+ticketPrize(t),0),
+      pagado:tickets.reduce((a,t)=>a+ticketPaidOnTicket(t),0),
+      pendientes:tickets.filter(t=>String(t.status||'').toUpperCase()==='PENDIENTE').length,
+      ganadores:tickets.filter(t=>['GANADOR','SACADO'].includes(String(t.status||'').toUpperCase())).length,
+      pagados:tickets.filter(t=>String(t.status||'').toUpperCase()==='PAGADO').length,
+      perdedores:tickets.filter(t=>String(t.status||'').toUpperCase()==='PERDEDOR').length,
+      anulados:tickets.filter(t=>['ANULADO','CANCELADO'].includes(String(t.status||'').toUpperCase())).length
+    };
     summary.neto=summary.vendido-summary.pagado;
-    return send(res,200,{ok:true,data:{dates,summary,byBranch,byUser,branches,users}});
+    const total=tickets.length;
+    const pages=Math.max(1,Math.ceil(total/pageSize));
+    const page=exportMode?1:Math.min(requestedPage,pages);
+    const offset=(page-1)*pageSize;
+    const selected=tickets.slice(offset,offset+pageSize);
+    const ticketRows=selected.map(t=>({
+      id:t.id,code:t.code,createdAt:t.createdAt,status:t.status,
+      branchId:t.branchId,branchName:branchName(t.branchId),
+      userId:t.userId,userName:userName(t.userId),
+      customerName:t.customerName||'',playCount:Array.isArray(t.plays)?t.plays.length:0,
+      total:ticketSold(t),prize:ticketPrize(t),paidAmount:ticketPaidOnTicket(t)
+    }));
+    const pagination={
+      page,pageSize,pages,total,
+      from:total?offset+1:0,to:Math.min(total,offset+selected.length),
+      exportMode,truncated:exportMode&&total>pageSize
+    };
+    return send(res,200,{ok:true,data:{
+      dates,filters:{branchId,userId,status:statusFilter,q:query},
+      summary,byBranch,byUser,branches,users,ticketRows,pagination,
+      scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth)||[]}
+    }});
   }
 
   if(url.pathname==='/api/apk/report' && req.method==='GET'){

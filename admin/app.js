@@ -1,3 +1,4 @@
+// LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 // LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1
 // LIZLOTTERY_H43_SP_GEO1_HF15_TICKET_WORKSPACE_STABLE_NETWORK_ADMIN
 // LIZLOTTERY_R50_H43_CREATED_BY_ACTIVACIONES_MONITOREO_LOCAL
@@ -1046,11 +1047,13 @@ function bindAdminMenu(){
   if(!nav||nav.dataset.menuBound==='1') return;
   nav.dataset.menuBound='1';
   nav.addEventListener('click',ev=>{
-    const btn=ev.target.closest('button[data-admin-tab]');
+    const btn=ev.target?.closest?.('button[data-admin-tab],button[data-vf-tab]');
     if(!btn) return;
+    const target=String(btn.dataset.adminTab||btn.dataset.vfTab||'').trim();
+    if(!target)return;
     ev.preventDefault();
     ev.stopPropagation();
-    go(btn.dataset.adminTab);
+    void go(target);
   });
 }
 function captureAdminScroll(){
@@ -1071,7 +1074,8 @@ const VF159_NAV_ICONS={
 };
 function vf159NavContent(t,label){const icon=VF159_NAV_ICONS[t]||'•';return `<span class="vf159-nav-icon" aria-hidden="true">${icon}</span><span class="vf159-nav-label">${vf152Esc(label)}</span>`}
 function vf157NavButtonHtml(t,lbl,cls){
-  const tabAttr=`data-vf-tab="${vf152Esc(t)}"`;
+  const safeTab=vf152Esc(t);
+  const tabAttr=`data-vf-tab="${safeTab}" data-admin-tab="${safeTab}"`;
   if(t==='dashboard')return `<button id="vf156DashboardMenuButton" type="button" class="${cls}" ${tabAttr} aria-label="Abrir Dashboard Analítico V156">${vf159NavContent(t,'DASHBOARD ANALÍTICO')}</button>`;
   if(t==='dispositivos')return `<button id="vf151DevicesMenuButton" type="button" class="${cls}" ${tabAttr} aria-label="Abrir gestión de dispositivos">${vf159NavContent(t,lbl)}</button>`;
   if(t==='monitoreo')return `<button id="vf152MonitoringMenuButton" type="button" class="${cls}" ${tabAttr} aria-label="Abrir monitoreo profesional">${vf159NavContent(t,'MONITOREO PRO')}</button>`;
@@ -1113,6 +1117,8 @@ function vf157AfterContentRender(scrollSnapshot){
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
     if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
     if(state.tab==='seguridad')setTimeout(vfSecLoadStatus,40);
+    if(state.tab==='ajustes'&&isSuperAdmin())setTimeout(vf230LoadSettingsCards,50);
+    if(state.tab==='ventasgeneral')setTimeout(()=>vf230LoadSalesPro(false),40);
     restoreAdminScroll(scrollSnapshot);
     const interaction=state._vf217Interaction;state._vf217Interaction=null;vf217RestoreInteraction(interaction);
   },0);
@@ -1172,14 +1178,14 @@ function layout(content){
   const nav=ADMIN_NAV_TABS.filter(t=>isSuperAdmin()?true:(!superOnly.has(t)&&hasAdminTab(t)));
   const roleLabel=state.role?.name||'';
   const scopeHint=isSubAdmin()?' · Espacio independiente':(isSuperAdmin()?' · Master':'');
-  const navLabels={subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activar equipos',lotuser:'Loterías por usuario',ventasgeneral:'Ventas por banca',ticketdiseno:'Diseño del ticket',syncapk:'Sincronización APK'};
+  const navLabels={subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activar equipos',lotuser:'Loterías por usuario',ventas:'Registrar venta',ventasgeneral:'Ventas Pro',ticketdiseno:'Diseño del ticket',syncapk:'Sincronización APK'};
   const signature=vf157ShellSignature(nav,roleLabel,scopeHint)+'|'+String(state.data?.adminDesign?.id||state.user?.adminDesignId||'')+'|V184';
   const app=document.getElementById('app');let wrap=app?.querySelector('.wrap'),side=wrap?.querySelector('.side'),main=wrap?.querySelector('.main');const stableShell=!!(wrap&&side&&main&&wrap.dataset.vf157ShellSignature===signature);
   const smoothRender=!!state._vf217SmoothRender;state._vf217SmoothRender=false;
   const pageHtml=`<div class="${smoothRender?'vf217-page-stable':'vf184-page-enter'}">${content}</div>`;
   if(!stableShell){
     const groups=vf184NavGroupHtml(nav,navLabels);
-    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span id="vf217SyncPill" class="vf184-live-pill" aria-live="polite"><i></i> Sistema conectado</span><button id="vf217RefreshButton" class="vf184-icon-btn" onclick="refresh()" title="Actualizar sin interrumpir la pantalla">↻</button><button class="vf184-user-chip" onclick="go('ajustes')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
+    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span id="vf217SyncPill" class="vf184-live-pill" aria-live="polite"><i></i> Sistema conectado</span><button id="vf217RefreshButton" class="vf184-icon-btn" onclick="refresh()" title="Actualizar sin interrumpir la pantalla">↻</button><button class="vf184-user-chip" onclick="go('${isSuperAdmin()?'ajustes':'dashboard'}')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
     wrap=document.querySelector('#app .wrap');side=wrap?.querySelector('.side');main=wrap?.querySelector('.main');if(wrap)wrap.dataset.vf157ShellSignature=signature;vf184RestoreSidebar();bindAdminMenu();
   }else{
     main.className=`main tab-${state.tab}`;if(main.innerHTML!==pageHtml)main.innerHTML=pageHtml;const title=document.getElementById('vf184ModuleTitle');if(title)title.textContent=vf184TabTitle(state.tab);vf157UpdateNavActive();
@@ -1764,6 +1770,221 @@ async function vfSecRevokeOtherSessions(){
 }
 // ==================== FIN FASE 1 · SEGURIDAD MASTER ====================
 
+
+// ==================== FASES 2 Y 3 · MENÚ + VENTAS PRO ====================
+function vf230Money(value){return 'RD$ '+Number(value||0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function vf230DateShift(dateKey,days){
+  const base=new Date(String(dateKey||adminToday())+'T12:00:00Z');
+  if(Number.isNaN(base.getTime()))return adminToday();
+  base.setUTCDate(base.getUTCDate()+Number(days||0));
+  return base.toISOString().slice(0,10);
+}
+function vf230CurrentDay(){try{return typeof vf153ServerToday==='function'?vf153ServerToday():adminToday()}catch{return adminToday()}}
+function vf230SalesFilterState(){
+  const today=vf230CurrentDay();
+  const current=state.vf230SalesFilters&&typeof state.vf230SalesFilters==='object'?state.vf230SalesFilters:{};
+  state.vf230SalesFilters={
+    from:String(current.from||today),
+    to:String(current.to||today),
+    branchId:String(current.branchId||'all'),
+    userId:String(current.userId||'all'),
+    status:String(current.status||'all'),
+    q:String(current.q||''),
+    page:Math.max(1,Number(current.page||1)),
+    pageSize:[10,20,50,100].includes(Number(current.pageSize))?Number(current.pageSize):20
+  };
+  return state.vf230SalesFilters;
+}
+function vf230RoleScopeText(){
+  return isSubAdmin()
+    ?'Solo se consultan bancas, vendedores y tickets pertenecientes a su espacio independiente.'
+    :'El Administrador Master puede consultar todas las bancas y usuarios autorizados.';
+}
+function vf230SaleTypeOptions(d){
+  const p=d.settings?.salesPermissions||{};
+  const types=[
+    ['auto','Automático',true],
+    ['directo','Directo',p.showDirecto!==false],
+    ['pale','Palé',p.showPale!==false],
+    ['superpale','Súper Palé',p.showSuperpale!==false],
+    ['tripleta','Tripleta',p.showTripleta!==false],
+    ['pega4','Pega 4',p.showPega4!==false]
+  ];
+  return types.filter(x=>x[2]).map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
+}
+function vf230SaleHtml(d){
+  const lotteries=(d.lotteries||[]).filter(l=>l.active!==false);
+  return `<section class="vf230-sales-shell">
+    <div class="vf230-sales-hero"><div><span class="vf184-eyebrow">VENTA ADMINISTRATIVA</span><h1>💵 Registrar venta</h1><p>Registre una venta manual con validación del servidor y dentro del alcance de su usuario.</p></div><button class="btn ghost" onclick="go('ventasgeneral')">📈 Abrir Ventas Pro</button></div>
+    <div class="vf230-scope-note">${vf230RoleScopeText()}</div>
+    <div class="card vf230-sale-form">
+      <div class="vf230-sale-fields">
+        <label>Lotería<select id="lottery" class="inp">${lotteries.map(l=>`<option value="${l.id}">${vf152Esc(l.name)}</option>`).join('')}</select></label>
+        <label>Tipo<select id="ptype" class="inp">${vf230SaleTypeOptions(d)}</select></label>
+        <label>Número<input id="num" class="inp" inputmode="numeric" autocomplete="off" placeholder="Ej.: 25, 2530 o 253075"></label>
+        <label>Monto<input id="amount" class="inp" inputmode="decimal" type="number" min="0.01" step="0.01" placeholder="RD$"></label>
+        <label class="vf230-sale-customer">Cliente opcional<input id="customer" class="inp" placeholder="Nombre del cliente"></label>
+      </div>
+      <div class="vf230-sale-actions"><button class="btn" onclick="addPlay()">➕ Agregar jugada</button><button id="vf230SaveTicketButton" class="btn" onclick="saveTicket()">💾 Guardar ticket</button><button class="btn danger" onclick="plays=[];playsView()">Limpiar</button></div>
+    </div>
+    <div id="plays" class="card vf230-plays-host">${vf230PlaysHtml()}</div>
+  </section>`;
+}
+function vf230PlaysHtml(){
+  const rows=Array.isArray(plays)?plays:[];
+  const total=rows.reduce((a,p)=>a+Number(p.amount||0),0);
+  return `<div class="vf230-plays-head"><div><span class="vf184-eyebrow">JUGADAS DEL TICKET</span><h2>${rows.length} jugada(s)</h2></div><b>${vf230Money(total)}</b></div>
+  <div class="vf230-table-scroll"><table class="table"><tr><th>#</th><th>Lotería</th><th>Tipo</th><th>Número</th><th>Monto</th><th></th></tr>${rows.map((p,i)=>`<tr><td>${i+1}</td><td>${vf152Esc(p.lottery||p.lotteryId)}</td><td>${vf152Esc(p.type||'auto')}</td><td><b>${vf152Esc(p.number||'')}</b></td><td>${vf230Money(p.amount)}</td><td><button class="btn smallbtn danger" onclick="removePlay(${i})">Quitar</button></td></tr>`).join('')||'<tr><td colspan="6">Sin jugadas. Complete los campos y pulse Agregar jugada.</td></tr>'}</table></div>`;
+}
+function removePlay(index){plays.splice(Number(index),1);playsView()}
+function vf230UuidV4(){
+  if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+  const bytes=new Uint8Array(16);
+  if(!globalThis.crypto?.getRandomValues)throw new Error('El navegador no dispone de un generador seguro para la venta');
+  globalThis.crypto.getRandomValues(bytes);bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const hex=[...bytes].map(x=>x.toString(16).padStart(2,'0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+function vf230SaleIntentKey(customerName,rows){
+  return JSON.stringify({customerName:String(customerName||'').trim(),plays:(rows||[]).map(p=>({lotteryId:Number(p.lotteryId||0),number:String(p.number||''),amount:Number(p.amount||0),type:String(p.type||'auto')}))});
+}
+function vf230SalesProHtml(d){
+  const f=vf230SalesFilterState();
+  const branches=d.branches||[],users=d.users||[];
+  if(f.branchId!=='all'&&!branches.some(b=>String(b.id)===f.branchId))f.branchId='all';
+  if(f.userId!=='all'&&!users.some(u=>String(u.id)===f.userId))f.userId='all';
+  return `<section class="vf230-sales-shell">
+    <div class="vf230-sales-hero"><div><span class="vf184-eyebrow">VENTAS MASTER / SUBADMINISTRADOR</span><h1>📈 Ventas Pro</h1><p>Resumen, filtros, tickets y exportación dentro del alcance autorizado.</p></div><div class="vf230-sales-hero-actions"><button class="btn ghost" onclick="go('ventas')">💵 Registrar venta</button><button class="btn" onclick="vf230LoadSalesPro(true)">🔄 Actualizar</button></div></div>
+    <div class="vf230-scope-note">${vf230RoleScopeText()}</div>
+    <div class="card vf230-sales-filter">
+      <div class="vf230-periods"><button onclick="vf230SetSalesPeriod('today')">Hoy</button><button onclick="vf230SetSalesPeriod('yesterday')">Ayer</button><button onclick="vf230SetSalesPeriod('7d')">7 días</button><button onclick="vf230SetSalesPeriod('30d')">30 días</button></div>
+      <div class="vf230-filter-grid">
+        <label>Desde<input id="vf230SalesFrom" class="inp" type="date" value="${vf152Esc(f.from)}"></label>
+        <label>Hasta<input id="vf230SalesTo" class="inp" type="date" value="${vf152Esc(f.to)}"></label>
+        <label>Banca<select id="vf230SalesBranch" class="inp"><option value="all">Todas las bancas</option>${branches.map(b=>`<option value="${b.id}" ${String(b.id)===f.branchId?'selected':''}>${vf152Esc(b.name||b.code||b.id)}</option>`).join('')}</select></label>
+        <label>Usuario<select id="vf230SalesUser" class="inp"><option value="all">Todos los usuarios</option>${users.map(u=>`<option value="${u.id}" ${String(u.id)===f.userId?'selected':''}>${vf152Esc(u.username||u.name||u.id)}</option>`).join('')}</select></label>
+        <label>Estado<select id="vf230SalesStatus" class="inp"><option value="all" ${f.status==='all'?'selected':''}>Todos</option><option value="pending" ${f.status==='pending'?'selected':''}>Pendientes</option><option value="winner" ${f.status==='winner'?'selected':''}>Ganadores</option><option value="paid" ${f.status==='paid'?'selected':''}>Pagados</option><option value="loser" ${f.status==='loser'?'selected':''}>Perdedores</option><option value="canceled" ${f.status==='canceled'?'selected':''}>Anulados</option><option value="fraud" ${f.status==='fraud'?'selected':''}>Fraude</option></select></label>
+        <label>Buscar<input id="vf230SalesQuery" class="inp" value="${vf152Esc(f.q)}" placeholder="Ticket, cliente, banca o usuario" onkeydown="if(event.key==='Enter'){event.preventDefault();vf230LoadSalesPro(true)}"></label>
+        <label>Filas<select id="vf230SalesPageSize" class="inp">${[10,20,50,100].map(n=>`<option value="${n}" ${n===f.pageSize?'selected':''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <div class="vf230-filter-actions"><button class="btn" onclick="vf230LoadSalesPro(true)">🔎 Buscar ventas</button><button class="btn ghost" onclick="vf230ExportSalesCsv()">⬇ Exportar CSV</button><button class="btn ghost" onclick="go('tickets')">🎟 Centro de tickets</button></div>
+    </div>
+    <div id="vf230SalesResults" class="vf230-sales-results"><div class="card">Cargando ventas del servidor…</div></div>
+  </section>`;
+}
+function vf230ReadSalesFilters(){
+  const f=vf230SalesFilterState();
+  f.from=String(document.getElementById('vf230SalesFrom')?.value||f.from);
+  f.to=String(document.getElementById('vf230SalesTo')?.value||f.to);
+  f.branchId=String(document.getElementById('vf230SalesBranch')?.value||'all');
+  f.userId=String(document.getElementById('vf230SalesUser')?.value||'all');
+  f.status=String(document.getElementById('vf230SalesStatus')?.value||'all');
+  f.q=String(document.getElementById('vf230SalesQuery')?.value||'').trim();
+  f.pageSize=Number(document.getElementById('vf230SalesPageSize')?.value||20);
+  return f;
+}
+function vf230SetSalesPeriod(mode){
+  const today=vf230CurrentDay();
+  const map={today:[today,today],yesterday:[vf230DateShift(today,-1),vf230DateShift(today,-1)],'7d':[vf230DateShift(today,-6),today],'30d':[vf230DateShift(today,-29),today]};
+  const pair=map[mode]||map.today;
+  const from=document.getElementById('vf230SalesFrom'),to=document.getElementById('vf230SalesTo');
+  if(from)from.value=pair[0];if(to)to.value=pair[1];
+  void vf230LoadSalesPro(true);
+}
+async function vf230OpenSalesTicket(code){
+  code=String(code||'').trim();if(!code)return;
+  const r=await api('/api/apk/sales-ticket/'+encodeURIComponent(code));
+  if(!r.ok)return alert(r.message||'No se pudo abrir el ticket');
+  const host=vf156EnsureBodyHost('vf156TicketPreviewHost');
+  host.innerHTML=vf156TicketPreviewHtml(r.data,'tickets');
+  vf156SetModalOpen(true);
+}
+function vf230StatusText(value){
+  const s=String(value||'').toUpperCase();
+  return ({PENDIENTE:'Pendiente',GANADOR:'Ganador',SACADO:'Ganador',PAGADO:'Pagado',PERDEDOR:'Perdedor',ANULADO:'Anulado',CANCELADO:'Anulado',FRAUDE:'Fraude'})[s]||s||'—';
+}
+function vf230SummaryTable(title,rows){
+  return `<details class="vf230-sales-breakdown" open><summary>${title} <span>${(rows||[]).length}</span></summary><div class="vf230-table-scroll"><table class="table"><tr><th>Nombre</th><th>Tickets</th><th>Vendido</th><th>Premios</th><th>Pagado</th><th>Neto</th><th>Pend.</th><th>Gan.</th><th>Perd.</th><th>Anul.</th></tr>${(rows||[]).map(x=>`<tr><td><b>${vf152Esc(x.name||x.id)}</b></td><td>${Number(x.tickets||0)}</td><td>${vf230Money(x.vendido)}</td><td>${vf230Money(x.premios)}</td><td>${vf230Money(x.pagado)}</td><td>${vf230Money(x.neto)}</td><td>${Number(x.pendientes||0)}</td><td>${Number(x.ganadores||0)}</td><td>${Number(x.perdedores||0)}</td><td>${Number(x.anulados||0)}</td></tr>`).join('')||'<tr><td colspan="10">Sin ventas para este filtro.</td></tr>'}</table></div></details>`;
+}
+function vf230SalesResultsHtml(d){
+  const s=d.summary||{},p=d.pagination||{},rows=d.ticketRows||[];
+  return `<div class="vf230-kpis"><article><small>Tickets</small><b>${Number(s.tickets||0)}</b></article><article><small>Vendido</small><b>${vf230Money(s.vendido)}</b></article><article><small>Premios</small><b>${vf230Money(s.premios)}</b></article><article><small>Pagado</small><b>${vf230Money(s.pagado)}</b></article><article><small>Neto</small><b>${vf230Money(s.neto)}</b></article></div>
+  <div class="vf230-breakdown-grid">${vf230SummaryTable('🏪 Por banca',d.byBranch)}${vf230SummaryTable('👤 Por usuario',d.byUser)}</div>
+  <div class="card vf230-ticket-card"><div class="vf230-ticket-head"><div><span class="vf184-eyebrow">TICKETS FILTRADOS</span><h2>${Number(p.total||0)} resultado(s)</h2></div><span>Página ${Number(p.page||1)} de ${Number(p.pages||1)}</span></div>
+  <div class="vf230-table-scroll"><table class="table"><tr><th>Código</th><th>Fecha</th><th>Banca</th><th>Usuario</th><th>Cliente</th><th>Estado</th><th>Venta</th><th>Premio</th><th>Pagado</th><th>Acción</th></tr>${rows.map(t=>`<tr><td><b>${vf152Esc(t.code)}</b><br><small>${Number(t.playCount||0)} jugada(s)</small></td><td>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</td><td>${vf152Esc(t.branchName||t.branchId||'—')}</td><td>${vf152Esc(t.userName||t.userId||'—')}</td><td>${vf152Esc(t.customerName||'—')}</td><td>${vf152MonitorStatusBadge(t.status)}</td><td>${vf230Money(t.total)}</td><td>${vf230Money(t.prize)}</td><td>${vf230Money(t.paidAmount)}</td><td><button class="btn smallbtn" onclick="vf230OpenSalesTicket('${vf152Esc(t.code)}')">Ver</button></td></tr>`).join('')||'<tr><td colspan="10">Sin tickets para este filtro.</td></tr>'}</table></div>
+  <div class="vf230-pagination"><button class="btn ghost" ${Number(p.page||1)<=1?'disabled':''} onclick="vf230SalesPage(-1)">← Anterior</button><span>${Number(p.from||0)}–${Number(p.to||0)} de ${Number(p.total||0)}</span><button class="btn ghost" ${Number(p.page||1)>=Number(p.pages||1)?'disabled':''} onclick="vf230SalesPage(1)">Siguiente →</button></div></div>`;
+}
+async function vf230LoadSalesPro(resetPage=false){
+  const host=document.getElementById('vf230SalesResults');if(!host)return;
+  const f=vf230ReadSalesFilters();if(resetPage)f.page=1;
+  const dates=adminDateRange(f.from,f.to);
+  if(!dates.length)return alert('Seleccione un rango de fechas válido');
+  if(dates.length>366)return alert('El rango máximo permitido es de 366 días');
+  host.innerHTML='<div class="card">Consultando ventas en el servidor…</div>';
+  const qs=new URLSearchParams({dates:dates.join(','),branchId:f.branchId,userId:f.userId,status:f.status,q:f.q,page:String(f.page),pageSize:String(f.pageSize),_:String(Date.now())});
+  const r=await api('/api/apk/sales-breakdown?'+qs);
+  if(!r.ok){host.innerHTML=`<div class="card dangerbox"><b>No se pudieron cargar las ventas</b><p>${vf152Esc(r.message||'Error del servidor')}</p><button class="btn" onclick="vf230LoadSalesPro(false)">Reintentar</button></div>`;return}
+  state.vf230SalesLast=r.data||{};
+  state.vf230SalesFilters={...f,page:Number(r.data?.pagination?.page||f.page)};
+  host.innerHTML=vf230SalesResultsHtml(state.vf230SalesLast);
+}
+function vf230SalesPage(delta){
+  const f=vf230SalesFilterState();f.page=Math.max(1,Number(f.page||1)+Number(delta||0));void vf230LoadSalesPro(false);
+}
+function vf230CsvCell(value){return '"'+String(value??'').replace(/"/g,'""')+'"'}
+async function vf230ExportSalesCsv(){
+  const f=vf230ReadSalesFilters(),dates=adminDateRange(f.from,f.to);
+  if(!dates.length)return alert('Seleccione un rango de fechas válido');
+  if(dates.length>366)return alert('El rango máximo permitido es de 366 días');
+  const qs=new URLSearchParams({dates:dates.join(','),branchId:f.branchId,userId:f.userId,status:f.status,q:f.q,page:'1',pageSize:'5000',export:'1',_:String(Date.now())});
+  const r=await api('/api/apk/sales-breakdown?'+qs);if(!r.ok)return alert(r.message||'No se pudo exportar');
+  const rows=r.data?.ticketRows||[];
+  const header=['Código','Fecha','Banca','Usuario','Cliente','Estado','Jugadas','Vendido','Premio','Pagado'];
+  const body=rows.map(t=>[t.code,t.createdAt,t.branchName,t.userName,t.customerName,vf230StatusText(t.status),t.playCount,Number(t.total||0).toFixed(2),Number(t.prize||0).toFixed(2),Number(t.paidAmount||0).toFixed(2)]);
+  const csv='\uFEFF'+[header,...body].map(row=>row.map(vf230CsvCell).join(';')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`ventas_${f.from}_${f.to}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  if(r.data?.pagination?.truncated)alert('La exportación alcanzó el máximo de 5,000 tickets. Reduzca el rango para exportar el resto.');
+}
+function vf177GoLiveCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🚀</span><div><h2>Preparación Go‑Live</h2><p class="small">Estado de requisitos críticos del servidor.</p></div></div><div id="vf230GoLiveStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar estado</button></article>`}
+function vf175ReleaseCard(){const r=state.data?.settings?.apkRelease||{};return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📦</span><div><h2>Versión APK publicada</h2><p class="small">Información de distribución configurada.</p></div></div><div class="vf230-settings-status"><b>${vf152Esc(r.version||'Sin versión publicada')}</b><small>${r.mandatory?'Actualización obligatoria':'Actualización opcional'}${r.publishedAt?' · '+vf152Esc(fmtDt(r.publishedAt)):''}</small></div><button class="btn ghost" onclick="go('syncapk')">Abrir publicación APK</button></article>`}
+function vf172RuntimeCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🖥️</span><div><h2>Servidor y almacenamiento</h2><p class="small">Entorno, HTTPS y base de datos activa.</p></div></div><div id="vf230RuntimeStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar servidor</button></article>`}
+function vf174ObservabilityCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📡</span><div><h2>Observabilidad</h2><p class="small">Solicitudes, latencia, memoria y alertas.</p></div></div><div id="vf230ObservabilityStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar métricas</button></article>`}
+function vf230SettingsStatus(id,html,error=''){
+  const el=document.getElementById(id);if(!el)return;
+  el.innerHTML=error?`<b style="color:#fca5a5">No disponible</b><small>${vf152Esc(error)}</small>`:html;
+}
+async function vf230LoadSettingsCards(){
+  if(state.tab!=='ajustes'||!isSuperAdmin())return;
+  const tasks=[
+    api('/api/go-live/readiness?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230GoLiveStatus',`<b>${vf152Esc(x.status||'—')} · ${Number(x.score||0)}%</b><small>${Number(x.criticalFailed||0)} requisito(s) crítico(s) pendiente(s)</small>`)}).catch(e=>vf230SettingsStatus('vf230GoLiveStatus','',e.message)),
+    api('/api/runtime?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf172Runtime=x;vf230SettingsStatus('vf230RuntimeStatus',`<b>${vf152Esc(x.buildVersion||'—')} · ${x.secure?'HTTPS':'HTTP'}</b><small>${vf152Esc(x.environment||'—')} · almacenamiento ${vf152Esc(x.storage?.primary||'—')}</small>`)}).catch(e=>vf230SettingsStatus('vf230RuntimeStatus','',e.message)),
+    api('/api/observability/metrics?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230ObservabilityStatus',`<b>${Number(x.window?.requests||0)} solicitudes · p95 ${Number(x.window?.p95Ms||0)} ms</b><small>Errores ${Number(x.window?.errorRatePct||0)}% · memoria ${Number(x.memory?.rssMb||0)} MB · alertas ${Number(x.alertCounts?.active||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf230ObservabilityStatus','',e.message))
+  ];
+  await Promise.allSettled(tasks);
+}
+async function createSpecialLimit(){
+  const button=document.activeElement?.tagName==='BUTTON'?document.activeElement:null;
+  const maxAmount=Number(document.getElementById('limAmount')?.value||0);
+  if(!Number.isFinite(maxAmount)||maxAmount<=0)return alert('Indique un monto máximo mayor que cero');
+  const payload={
+    name:String(document.getElementById('limName')?.value||'Límite especial').trim()||'Límite especial',
+    lotteryId:document.getElementById('limLottery')?.value||'all',
+    branchId:document.getElementById('limBranch')?.value||'all',
+    type:document.getElementById('limType')?.value||'all',
+    number:String(document.getElementById('limNumber')?.value||'').replace(/\D/g,''),
+    maxAmount,
+    active:true
+  };
+  if(button){button.disabled=true;button.textContent='Guardando…'}
+  try{
+    const r=await api('/api/special-limits',{method:'POST',body:JSON.stringify(payload)});
+    if(!r.ok)return alert(r.message||'No se pudo crear el límite');
+    alert('✅ Límite especial creado y verificado en el servidor');
+    await refresh();
+  }finally{if(button){button.disabled=false;button.textContent='Guardar límite'}}
+}
+
 function render(){if(!state.user)return loginView(); if(state.tab==='equipos') captureEquiposUiState(); const d=state.data||{}; d.tickets=vf151Array(d.tickets); d.stats=(d.stats&&typeof d.stats==='object'&&!Array.isArray(d.stats))?d.stats:{}; d.branches=vf151Array(d.branches); d.lotteries=vf151Array(d.lotteries); d.devices=vf151Array(d.devices); d.users=vf151Array(d.users); d.results=vf151Array(d.results); d.customers=vf151Array(d.customers); d.audit=vf151Array(d.audit); d.payments=vf151Array(d.payments); d.cashMovements=vf151Array(d.cashMovements); d.cashSessions=vf151Array(d.cashSessions); d.resultSources=vf151Array(d.resultSources); d.printers=vf151Array(d.printers); d.printQueue=vf151Array(d.printQueue); d.settings=(d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings))?d.settings:{};
 if(state.tab==='dashboard')return layout(vf156DashboardHtml(d));
 if(state.tab==='subadmins')return layout(subAdminTerritoryHtml());
@@ -1972,9 +2193,8 @@ ${d.lotteries.map(l=>`<div class="card vf155-lottery-card" style="margin:8px 0">
 </div>
 ${tableActions(d.lotteries,['id','name','group','openTime','closeTime','isOpen','active'],'lottery')}`);
 if(state.tab==='horarios')return layout(`<h1>Horarios manuales</h1><div class="card vf202-schedule-all"><label>Apertura general<input id="allOpen" class="inp vf202-time-input" type="time" step="60" value="08:00"></label><label>Cierre general<input id="allClose" class="inp vf202-time-input" type="time" step="60" value="20:00"></label><button class="btn" onclick="applySchedules()">Aplicar a todas</button></div><div class="grid vf202-schedule-grid">${d.lotteries.map(l=>`<div class="card vf202-schedule-card ${l.isOpen?'vf202-open':'vf202-closed'}"><div class="vf202-schedule-head"><h3>${l.name}</h3><span class="vf202-schedule-state">${l.isOpen?'ABIERTA':'CERRADA'}</span></div><div class="vf202-schedule-times"><label>Apertura<input class="inp vf202-time-input" id="op${l.id}" type="time" step="60" value="${String(l.openTime||'08:00').slice(0,5)}"></label><label>Cierre<input class="inp vf202-time-input" id="cl${l.id}" type="time" step="60" value="${String(l.closeTime||'20:00').slice(0,5)}"></label></div><button class="btn vf202-save-schedule" onclick="updateLottery(${l.id})">Guardar horario</button></div>`).join('')}</div>`);
-if(state.tab==='ventas')return layout(`<h1>Ventas</h1><div class="card"><div class="row"><select id="lottery" class="inp">${d.lotteries.filter(l=>l.active).map(l=>`<option value="${l.id}">${l.name}</option>`).join('')}</select><input id="customer" class="inp" placeholder="Cliente opcional"><input id="num" class="inp" placeholder="Número"><input id="amount" class="inp" placeholder="Monto" type="number"><select id="ptype" class="inp"><option value="auto">Auto</option><option value="directo">Directo</option><option value="pale">Palé</option><option value="superpale">Súper Palé</option><option value="tripleta">Tripleta</option></select><button class="btn" onclick="addPlay()">Agregar</button><button class="btn" onclick="saveTicket()">Guardar Ticket</button><button class="btn danger" onclick="plays=[];playsView()">Limpiar</button></div><div id="plays" class="card small">Sin jugadas</div></div>`);
-if(state.tab==='ventasgeneral')return layout(`<h1>Ventas por banca / usuario</h1>
-<div class="card sales-admin-filter"><p class="small">Consulta qué vendió cada banca o usuario de forma independiente por día o rango de fechas.</p><div class="row"><div><label class="small">Desde</label><input id="asgFrom" class="inp" type="date" value="${adminToday()}"></div><div><label class="small">Hasta</label><input id="asgTo" class="inp" type="date" value="${adminToday()}"></div><div><label class="small">Banca</label><select id="asgBranch" class="inp"><option value="all">Todas las bancas</option>${d.branches.map(b=>`<option value="${b.id}">${branchNameEsc(b.name||b.code||b.id)}</option>`).join('')}</select></div><div><label class="small">Usuario</label><select id="asgUser" class="inp"><option value="all">Todos los usuarios</option>${d.users.map(u=>`<option value="${u.id}">${branchNameEsc(u.username||u.name||u.id)}</option>`).join('')}</select></div><button class="btn" onclick="loadAdminSalesBreakdown()">Buscar ventas</button></div></div><div id="adminSalesGeneralBox" class="card">Pulse Buscar ventas.</div>`);
+if(state.tab==='ventas')return layout(vf230SaleHtml(d));
+if(state.tab==='ventasgeneral')return layout(vf230SalesProHtml(d));
 if(state.tab==='tickets')return layout(vf156TicketsProHtml(d));
 
 
@@ -2582,8 +2802,47 @@ async function applySchedules(){
   await refresh();
 }
 async function toggle(type,id){if(type==='branch') await api('/api/branches/'+id,{method:'PATCH',body:JSON.stringify({active:false})}); if(type==='device') await api('/api/devices/'+id,{method:'PATCH',body:JSON.stringify({blocked:true})}); if(type==='lottery') await api('/api/lotteries/'+id,{method:'PATCH',body:JSON.stringify({active:false})}); refresh()}
-let plays=[];function addPlay(){const l=state.data.lotteries.find(x=>x.id==lottery.value);plays.push({lotteryId:l.id,lottery:l.name,number:num.value,amount:Number(amount.value||0),type:ptype.value==='auto'?undefined:ptype.value});playsView()}function playsView(){document.getElementById('plays').innerHTML=plays.map((p,i)=>`${i+1}. ${p.lottery} - ${p.type||'auto'} - ${p.number} - RD$ ${p.amount}`).join('<br>')||'Sin jugadas'}
-async function saveTicket(){const r=await api('/api/tickets',{method:'POST',body:JSON.stringify({plays, customerName:customer?.value||''})}); if(!r.ok)return alert(r.message); alert('Ticket guardado '+r.data.code); plays=[]; refresh()}
+let plays=[];
+function addPlay(){
+  const lotteryId=Number(document.getElementById('lottery')?.value||0);
+  const l=(state.data?.lotteries||[]).find(x=>Number(x.id)===lotteryId&&x.active!==false);
+  const number=String(document.getElementById('num')?.value||'').replace(/[^0-9-]/g,'').trim();
+  const amountValue=Number(document.getElementById('amount')?.value||0);
+  const type=String(document.getElementById('ptype')?.value||'auto');
+  if(!l)return alert('Seleccione una lotería activa');
+  if(!number.replace(/\D/g,''))return alert('Digite un número válido');
+  if(!Number.isFinite(amountValue)||amountValue<=0)return alert('Digite un monto mayor que cero');
+  plays.push({lotteryId:l.id,lottery:l.name,number,amount:amountValue,type:type==='auto'?undefined:type});
+  const numInput=document.getElementById('num'),amountInput=document.getElementById('amount');
+  if(numInput)numInput.value='';if(amountInput)amountInput.value='';
+  playsView();numInput?.focus();
+}
+function playsView(){const host=document.getElementById('plays');if(host)host.innerHTML=vf230PlaysHtml()}
+async function saveTicket(){
+  if(!Array.isArray(plays)||!plays.length)return alert('Agregue por lo menos una jugada');
+  const button=document.getElementById('vf230SaveTicketButton');
+  if(button){button.disabled=true;button.textContent='Guardando…'}
+  try{
+    const customerName=String(document.getElementById('customer')?.value||'').trim();
+    const intentKey=vf230SaleIntentKey(customerName,plays);
+    if(!state.vf230PendingSale||state.vf230PendingSale.intentKey!==intentKey){
+      state.vf230PendingSale={intentKey,clientTxId:vf230UuidV4()};
+    }
+    const clientTxId=state.vf230PendingSale.clientTxId;
+    const r=await api('/api/tickets',{method:'POST',headers:{'Idempotency-Key':clientTxId,'X-Client-Tx-Id':clientTxId},body:JSON.stringify({plays,customerName,client_tx_id:clientTxId})});
+    if(!r.ok){
+      if(!['NETWORK_ERROR','REQUEST_TIMEOUT'].includes(String(r.code||'')))state.vf230PendingSale=null;
+      return alert(r.message||'No se pudo guardar el ticket');
+    }
+    const code=r.data?.code||'';
+    state.vf230PendingSale=null;
+    plays=[];playsView();
+    alert('✅ Ticket guardado en el servidor'+(code?' · '+code:''));
+    await refresh();
+  }catch(error){
+    alert(error?.message||'No se pudo completar la venta');
+  }finally{if(button){button.disabled=false;button.textContent='💾 Guardar ticket'}}
+}
 async function saveCustomer(){const r=await api('/api/customers',{method:'POST',body:JSON.stringify({customerName:cname.value,customerPhone:cphone.value})}); if(!r.ok)return alert(r.message); refresh()}
 async function setOffline(enabled){const r=await api('/api/settings/offline',{method:'PATCH',body:JSON.stringify({enabled})}); if(!r.ok)return alert(r.message); refresh()}
 
@@ -3234,8 +3493,8 @@ window.vf183PreviewNewSource=vf183PreviewNewSource;window.vf183PreviewExistingSo
 // ==================== FIN LIZLOTTERY V5 · V183 ====================
 
 // ==================== LIZLOTTERY V5 · V184 URL EN VIVO + INTERFAZ TOTAL ====================
-function vf184TabTitle(tab){const names={dashboard:'Resumen general',subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activación de equipos',control:'Control remoto',usuarios:'Usuarios',lotuser:'Loterías por usuario',superpale:'Súper Palé',roles:'Roles y permisos',bancas:'Bancas',dispositivos:'Dispositivos',loterias:'Loterías',horarios:'Horarios',ventas:'Ventas',ventasgeneral:'Ventas por banca',tickets:'Centro de tickets',validar:'Validar ticket',clientes:'Clientes',resultados:'Resultados y premios',fuentes:'Fuentes en vivo',premios:'Premios',monitoreo:'Monitoreo',caja:'Caja',cierre:'Cierre diario',reportes:'Reportes',auditoria:'Auditoría',impresion:'Impresión',ticketdiseno:'Diseño del ticket',compatibilidad:'Compatibilidad',syncapk:'Sincronización APK',limites:'Límites',diseno:'Diseño del sistema',ajustes:'Ajustes'};return names[tab]||String(tab||'Panel')}
-function vf184NavGroupHtml(nav,labels){const allowed=new Set(nav);const groups=[['Inicio',['dashboard']],['Administración',['subadmins','seguridad','equipos','control','usuarios','roles','bancas','dispositivos','clientes']],['Operación',['ventas','ventasgeneral','tickets','validar','premios','caja','cierre']],['Loterías y resultados',['loterias','horarios','lotuser','superpale','resultados','fuentes','limites']],['Análisis',['monitoreo','reportes','auditoria']],['Configuración',['impresion','ticketdiseno','compatibilidad','syncapk','diseno','ajustes']]];return groups.map(([title,tabs])=>{const buttons=tabs.filter(t=>allowed.has(t)).map(t=>{const lbl=labels[t]||vf184TabTitle(t);const cls=[state.tab===t?'on':'',t==='equipos'?'nav-highlight':''].filter(Boolean).join(' ');return vf157NavButtonHtml(t,lbl,cls)}).join('');return buttons?`<section class="vf184-nav-section"><span>${title}</span>${buttons}</section>`:''}).join('')}
+function vf184TabTitle(tab){const names={dashboard:'Resumen general',subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activación de equipos',control:'Control remoto',usuarios:'Usuarios',lotuser:'Loterías por usuario',superpale:'Súper Palé',roles:'Roles y permisos',bancas:'Bancas',dispositivos:'Dispositivos',loterias:'Loterías',horarios:'Horarios',ventas:'Registrar venta',ventasgeneral:'Ventas Pro',tickets:'Centro de tickets',validar:'Validar ticket',clientes:'Clientes',resultados:'Resultados y premios',fuentes:'Fuentes en vivo',premios:'Premios',monitoreo:'Monitoreo',caja:'Caja',cierre:'Cierre diario',reportes:'Reportes',auditoria:'Auditoría',impresion:'Impresión',ticketdiseno:'Diseño del ticket',compatibilidad:'Compatibilidad',syncapk:'Sincronización APK',limites:'Límites',diseno:'Diseño del sistema',ajustes:'Ajustes'};return names[tab]||String(tab||'Panel')}
+function vf184NavGroupHtml(nav,labels){const allowed=new Set(nav);const groups=[['Inicio',['dashboard']],['Administración',['subadmins','seguridad','equipos','control','usuarios','roles','bancas','dispositivos','clientes']],['Ventas y operación',['ventasgeneral','ventas','tickets','validar','premios','caja','cierre']],['Loterías y resultados',['loterias','horarios','lotuser','superpale','resultados','fuentes','limites']],['Análisis',['monitoreo','reportes','auditoria']],['Configuración',['impresion','ticketdiseno','compatibilidad','syncapk','diseno','ajustes']]];return groups.map(([title,tabs])=>{const buttons=tabs.filter(t=>allowed.has(t)).map(t=>{const lbl=labels[t]||vf184TabTitle(t);const cls=[state.tab===t?'on':'',t==='equipos'?'nav-highlight':''].filter(Boolean).join(' ');return vf157NavButtonHtml(t,lbl,cls)}).join('');return buttons?`<section class="vf184-nav-section"><span>${title}</span>${buttons}</section>`:''}).join('')}
 function vf184ToggleSidebar(){document.body.classList.toggle('vf184-sidebar-collapsed');try{localStorage.setItem('vf184_sidebar_collapsed',document.body.classList.contains('vf184-sidebar-collapsed')?'1':'0')}catch{}}
 function vf184RestoreSidebar(){try{document.body.classList.toggle('vf184-sidebar-collapsed',localStorage.getItem('vf184_sidebar_collapsed')==='1')}catch{}}
 function vf184EnsureCompleteUiStyle(){if(document.getElementById('vf184-complete-ui'))return;const style=document.createElement('style');style.id='vf184-complete-ui';style.textContent=`
