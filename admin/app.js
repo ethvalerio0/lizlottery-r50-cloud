@@ -1165,6 +1165,7 @@ function applyRoleInterfaceTheme(){
 }
 function subAdminSessionBannerHtml(){return isSubAdmin()?`<div class="vf-subadmin-session-banner"><span>◈ Panel Subadministrador</span><span>Solo sus bancas y movimientos autorizados</span></div>`:''}
 function layout(content){
+  document.body.classList.remove("liz-v2-auth-mode");
   vf184EnsureCompleteUiStyle();applyRoleInterfaceTheme();
   content=subAdminSessionBannerHtml()+content;
   const existingSide=document.querySelector('.side');
@@ -1537,132 +1538,147 @@ function vf347OpenLoginWhatsApp(){
   if(!opened)location.href=url;
 }
 
+// LIZLOTTERY_WEB_UI_LIMPIA_V2
+function lizV2TogglePassword(){
+  const input=document.getElementById("p");
+  if(!input)return;
+  const show=input.type==="password";
+  input.type=show?"text":"password";
+  const button=document.querySelector(".liz-v2-password-toggle");
+  if(button)button.setAttribute("aria-label",show?"Ocultar contraseña":"Mostrar contraseña");
+}
+
 function loginView(){
-  document.body.classList.remove('vf-role-subadmin','vf-role-master');
-  document.body.classList.toggle('vf-sadmin-mobile',VF_SADMIN_MODE);
+  try{localStorage.removeItem("liz_admin_web_theme_v1")}catch{}
+  document.body.classList.add("liz-v2-auth-mode");
+  el(`<main class="liz-v2-login-page" data-liz-ui="clean-v2">
+  <section class="liz-v2-story" aria-label="Presentación del sistema">
+    <div class="liz-v2-story-orb liz-v2-story-orb-a" aria-hidden="true"></div>
+    <div class="liz-v2-story-orb liz-v2-story-orb-b" aria-hidden="true"></div>
 
-  const isSub=VF_SADMIN_MODE;
-  const remembered=isSub&&vf215SadminRememberEnabled();
-  const savedUser=isSub?vf152Esc(vf215SadminSavedUsername()):'';
-  const accessTitle=isSub?'Acceso Subadministrador':'Administrador Master';
-  const accessNote=isSub
-    ?'Ingresa a tu espacio independiente con los permisos asignados por el Administrador Master.'
-    :'Gestiona ventas, dispositivos, usuarios, resultados y configuracion desde un solo lugar.';
-  const buttonText=isSub?'Acceder a mi espacio':'Acceder al sistema';
-  const rememberHtml=isSub?`
-    <label class="vf347-remember-row">
-      <input id="vf215SadminRemember" type="checkbox" ${remembered?'checked':''}>
-      <span class="vf347-check-ui" aria-hidden="true"></span>
-      <span>Recordar usuario en este equipo</span>
-    </label>`:'';
-  const clearSavedHtml=isSub?`
-    <button type="button" class="vf347-clear-session" onclick="clearAdminSession()">
-      Limpiar usuario recordado
-    </button>`:'';
+    <div class="liz-v2-story-content">
+      <div class="liz-v2-story-kicker">LIZ · ADMINISTRACIÓN WEB</div>
+      <h2>Impulsa tu negocio con <span>tecnología confiable</span></h2>
+      <div class="liz-v2-accent-line" aria-hidden="true"></div>
+      <p class="liz-v2-story-lead">
+        Una plataforma moderna y segura para gestionar tus operaciones de loterías
+        de manera clara, rápida y organizada.
+      </p>
 
-  return el(`
-    <main class="vf347-login-shell" data-access="${isSub?'subadmin':'master'}">
-      <section class="vf347-login-visual" aria-label="LIZ Sistema de Loterias">
-        <div class="vf347-visual-shade"></div>
-        <div class="vf347-visual-content">
-          <div class="vf347-brand-row">
-            <img src="/admin/assets/liz-login-system-icon.png" alt="LIZ" class="vf347-brand-icon">
-            <div>
-              <strong>LIZ</strong>
-              <span>SISTEMA DE LOTERIAS</span>
-            </div>
-          </div>
+      <div class="liz-v2-feature-list">
+        <article class="liz-v2-feature">
+          <span class="liz-v2-feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 4.8 6v5.2c0 4.6 3 8.4 7.2 9.8 4.2-1.4 7.2-5.2 7.2-9.8V6L12 3Z"/><path d="m8.8 12 2.1 2.1 4.5-4.7"/></svg>
+          </span>
+          <span><strong>Seguridad avanzada</strong><small>Protección de accesos, sesiones y operaciones.</small></span>
+        </article>
 
-          <div class="vf347-visual-copy">
-            <p>IMPULSA TUS VENTAS</p>
-            <h1>Multiplica tus<br>oportunidades.</h1>
-            <span>Una plataforma moderna, segura y preparada para administrar tu negocio de loterias.</span>
-          </div>
+        <article class="liz-v2-feature">
+          <span class="liz-v2-feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-7"/><path d="M19 19V3"/><path d="M2 21h20"/></svg>
+          </span>
+          <span><strong>Información en tiempo real</strong><small>Monitoreo, resultados y reportes actualizados.</small></span>
+        </article>
 
-          <div class="vf347-benefits">
-            <div><i>01</i><span><b>Control total</b>Ventas, usuarios y equipos.</span></div>
-            <div><i>02</i><span><b>Datos en tiempo real</b>Decisiones claras y rapidas.</span></div>
-            <div><i>03</i><span><b>Seguridad</b>Acceso protegido por funciones y roles.</span></div>
-          </div>
+        <article class="liz-v2-feature">
+          <span class="liz-v2-feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><path d="M4 13H2v5h4v-5H4Z"/><path d="M20 13h2v5h-4v-5h2Z"/><path d="M18 19c-1.3 1.3-3.2 2-5.5 2"/></svg>
+          </span>
+          <span><strong>Soporte técnico</strong><small>Acompañamiento cuando realmente lo necesitas.</small></span>
+        </article>
+      </div>
+    </div>
+
+    <div class="liz-v2-lottery-scene" aria-hidden="true">
+      <div class="liz-v2-mini-ball liz-v2-mini-ball-03">03</div>
+      <div class="liz-v2-mini-ball liz-v2-mini-ball-15">15</div>
+      <div class="liz-v2-stage">
+        <div class="liz-v2-main-ball">17</div>
+      </div>
+      <div class="liz-v2-wave liz-v2-wave-one"></div>
+      <div class="liz-v2-wave liz-v2-wave-two"></div>
+      <div class="liz-v2-wave liz-v2-wave-three"></div>
+    </div>
+  </section>
+
+  <section class="liz-v2-auth-panel" aria-label="Acceso administrativo">
+    <div class="liz-v2-auth-card">
+      <header class="liz-v2-brand">
+        <span class="liz-v2-brand-symbol" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </span>
+        <span class="liz-v2-brand-copy">
+          <strong>LIZ</strong>
+          <small>Sistema de Loterías Dominicanas</small>
+        </span>
+      </header>
+
+      <div class="liz-v2-auth-heading">
+        <span class="liz-v2-auth-kicker">ADMINISTRADOR MASTER</span>
+        <h1>Bienvenido de nuevo</h1>
+        <p>Inicia sesión para continuar gestionando tu negocio.</p>
+      </div>
+
+      <div class="liz-v2-field">
+        <label for="u">Usuario</label>
+        <div class="liz-v2-control">
+          <span class="liz-v2-control-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          </span>
+          <input id="u" type="text" placeholder="Ingresa tu usuario" autocomplete="username" spellcheck="false">
         </div>
-      </section>
+      </div>
 
-      <section class="vf347-login-panel">
-        <div class="vf347-security-chip">
-          <span class="vf347-lock">&#128274;</span>
-          <span><b>PLATAFORMA SEGURA</b><small>Tus datos estan protegidos</small></span>
-        </div>
-
-        <div class="vf347-login-card">
-          <div class="vf347-mobile-brand">
-            <img src="/admin/assets/liz-login-system-icon.png" alt="LIZ">
-            <span><b>LIZ</b>SISTEMA DE LOTERIAS</span>
-          </div>
-
-          <div class="vf347-access-badge">${accessTitle}</div>
-          <h2>Iniciar sesion</h2>
-          <p class="vf347-subtitle">${accessNote}</p>
-          <div class="vf347-gold-line"></div>
-
-          <form class="vf347-login-form" autocomplete="on" onsubmit="event.preventDefault();login()">
-            <label for="u">Usuario</label>
-            <div class="vf347-field">
-              <span class="vf347-field-icon">&#128100;</span>
-              <input
-                id="u"
-                name="username"
-                value="${savedUser}"
-                placeholder="Ingresa tu usuario"
-                autocomplete="username"
-                autocapitalize="none"
-                spellcheck="false"
-                required>
-            </div>
-
-            <label for="p">Contrasena</label>
-            <div class="vf347-field">
-              <span class="vf347-field-icon">&#128273;</span>
-              <input
-                id="p"
-                name="password"
-                placeholder="Ingresa tu contrasena"
-                type="password"
-                autocomplete="current-password"
-                required>
-              <button
-                id="vf347PasswordToggle"
-                type="button"
-                class="vf347-password-toggle"
-                onclick="vf347ToggleLoginPassword()"
-                aria-pressed="false">
-                MOSTRAR
-              </button>
-            </div>
-
-            ${rememberHtml}
-
-            <button class="vf347-login-button" type="submit">
-              <span>${buttonText}</span>
-              <b>&rarr;</b>
-            </button>
-          </form>
-
-          ${clearSavedHtml}
-
-          <button type="button" class="vf347-support-card" onclick="vf347OpenLoginWhatsApp()">
-            <span class="vf347-whatsapp">WA</span>
-            <span><b>Soporte tecnico</b><small>829-270-5829</small></span>
-            <strong>ABRIR</strong>
+      <div class="liz-v2-field">
+        <label for="p">Contraseña</label>
+        <div class="liz-v2-control">
+          <span class="liz-v2-control-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          </span>
+          <input id="p" type="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+          <button type="button" class="liz-v2-password-toggle" onclick="lizV2TogglePassword()" aria-label="Mostrar u ocultar contraseña">
+            <svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
           </button>
-
-          <div class="vf347-login-footer">
-            <span>&#128274;</span>
-            <p><b>Acceso seguro y verificado</b><small>Solo usuarios autorizados pueden ingresar.</small></p>
-          </div>
         </div>
-      </section>
-    </main>
-  `);
+      </div>
+
+      <button type="button" class="liz-v2-submit" onclick="login()">
+        <span class="liz-v2-submit-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        </span>
+        Acceder al sistema
+        <span class="liz-v2-submit-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <div class="liz-v2-divider"><span>o</span></div>
+
+      <div class="liz-v2-help-grid">
+        <a class="liz-v2-help-item" href="https://wa.me/18292705829" target="_blank" rel="noopener noreferrer">
+          <span class="liz-v2-help-icon liz-v2-whatsapp" aria-hidden="true">WA</span>
+          <span><strong>Soporte por WhatsApp</strong><small>829-270-5829</small></span>
+        </a>
+
+        <button type="button" class="liz-v2-help-item" onclick="clearAdminSession()">
+          <span class="liz-v2-help-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="3"/><path d="m10.5 13 7-7 2 2-1.5 1.5 1.5 1.5-2 2-1.5-1.5-3.5 3.5"/></svg>
+          </span>
+          <span><strong>Restablecer acceso</strong><small>Limpiar una sesión bloqueada</small></span>
+        </button>
+      </div>
+
+      <footer class="liz-v2-secure-note">
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg>
+        </span>
+        <span><strong>Plataforma segura y confiable</strong><small>Solo usuarios autorizados pueden ingresar.</small></span>
+      </footer>
+    </div>
+  </section>
+</main>`);
+  setTimeout(()=>{
+    const user=document.getElementById("u");
+    if(user&&!user.value)user.focus();
+  },0);
 }
 
 // ==================== FASE 1 · SEGURIDAD MASTER ====================
@@ -4705,623 +4721,3 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 // LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1_END
 
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
-/* LIZLOTTERY_WEB_ELEGANTE_SELECCIONABLE_V1 */
-(function(){
-  'use strict';
-  if(window.__LIZLOTTERY_WEB_ELEGANTE_V1__) return;
-  window.__LIZLOTTERY_WEB_ELEGANTE_V1__=true;
-
-  const KEY='liz_admin_web_theme_v1';
-  const THEME='elegante';
-  const CLASS_NAME='liz-web-elegante-v1';
-  const STYLE_ID='liz-web-elegante-v1-style';
-  const BUTTON_ID='liz-web-theme-button-v1';
-  const PANEL_ID='liz-web-theme-panel-v1';
-
-  const css=`
-  body.${CLASS_NAME}{
-    --liz-bg:#f5f8fd;
-    --liz-surface:rgba(255,255,255,.94);
-    --liz-surface-solid:#ffffff;
-    --liz-line:#e3ebf5;
-    --liz-line-strong:#d5e0ef;
-    --liz-text:#102346;
-    --liz-muted:#71809a;
-    --liz-primary:#1559d6;
-    --liz-primary-2:#13b9c8;
-    --liz-primary-soft:#edf5ff;
-    --liz-success:#0ea67a;
-    --liz-warning:#f59e0b;
-    --liz-danger:#ef476f;
-    --liz-purple:#7857d8;
-    --liz-shadow:0 18px 48px rgba(29,62,111,.10);
-    --liz-shadow-soft:0 8px 26px rgba(29,62,111,.075);
-    min-height:100vh!important;
-    margin:0!important;
-    color:var(--liz-text)!important;
-    background:
-      radial-gradient(circle at 7% 17%,rgba(72,132,238,.10),transparent 25%),
-      radial-gradient(circle at 92% 10%,rgba(19,185,200,.09),transparent 28%),
-      linear-gradient(145deg,#fbfdff 0%,#f4f8fd 52%,#f7fbff 100%)!important;
-    font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif!important;
-    letter-spacing:-.01em;
-  }
-  body.${CLASS_NAME}::before,
-  body.${CLASS_NAME}::after{
-    content:"";
-    position:fixed;
-    z-index:-1;
-    width:420px;
-    height:420px;
-    border-radius:50%;
-    border:1px solid rgba(92,141,219,.10);
-    pointer-events:none;
-  }
-  body.${CLASS_NAME}::before{left:-230px;bottom:-150px;box-shadow:0 0 0 55px rgba(113,157,226,.035),0 0 0 115px rgba(113,157,226,.022)}
-  body.${CLASS_NAME}::after{right:-250px;top:80px;box-shadow:0 0 0 70px rgba(28,185,199,.025),0 0 0 145px rgba(28,185,199,.018)}
-
-  body.${CLASS_NAME} *,
-  body.${CLASS_NAME} *::before,
-  body.${CLASS_NAME} *::after{box-sizing:border-box}
-
-  body.${CLASS_NAME} .wrap{
-    min-height:100vh!important;
-    display:grid!important;
-    grid-template-columns:270px minmax(0,1fr)!important;
-    background:transparent!important;
-  }
-  body.${CLASS_NAME} .side{
-    position:sticky!important;
-    top:0!important;
-    height:100vh!important;
-    overflow:auto!important;
-    padding:28px 20px!important;
-    color:var(--liz-text)!important;
-    background:rgba(255,255,255,.91)!important;
-    border-right:1px solid var(--liz-line)!important;
-    box-shadow:10px 0 35px rgba(39,72,117,.045)!important;
-    backdrop-filter:blur(18px)!important;
-  }
-  body.${CLASS_NAME} .brand{
-    position:relative!important;
-    margin:0 0 22px!important;
-    padding:18px 14px 24px 78px!important;
-    min-height:88px!important;
-    color:#123d91!important;
-    background:transparent!important;
-    border-bottom:1px solid var(--liz-line)!important;
-    font-size:30px!important;
-    font-weight:800!important;
-    line-height:1.05!important;
-    letter-spacing:.08em!important;
-    text-transform:uppercase!important;
-  }
-  body.${CLASS_NAME} .brand::before{
-    content:"7";
-    position:absolute;
-    left:9px;
-    top:11px;
-    width:58px;
-    height:58px;
-    display:grid;
-    place-items:center;
-    border-radius:50%;
-    color:#163d83;
-    font-size:27px;
-    font-weight:800;
-    background:radial-gradient(circle at 34% 28%,#fff 0 20%,#f6f8fb 44%,#dfe6ef 75%,#b8c5d8 100%);
-    border:1px solid #dce5f0;
-    box-shadow:0 8px 20px rgba(32,67,112,.16);
-  }
-  body.${CLASS_NAME} .brand::after{
-    content:"Sistema de LoterÃ­as Dominicanas";
-    position:absolute;
-    left:79px;
-    top:54px;
-    color:#1798a5;
-    font-size:10px;
-    font-weight:700;
-    letter-spacing:.04em;
-    text-transform:none;
-  }
-  body.${CLASS_NAME} .brand .small{color:var(--liz-muted)!important;font-size:11px!important;letter-spacing:0!important;text-transform:none!important}
-
-  body.${CLASS_NAME} .side button,
-  body.${CLASS_NAME} .side a,
-  body.${CLASS_NAME} .side .nav-item{
-    width:100%!important;
-    min-height:44px!important;
-    margin:4px 0!important;
-    padding:11px 13px!important;
-    display:flex!important;
-    align-items:center!important;
-    gap:10px!important;
-    color:#42536f!important;
-    background:transparent!important;
-    border:1px solid transparent!important;
-    border-radius:12px!important;
-    box-shadow:none!important;
-    font-size:14px!important;
-    font-weight:600!important;
-    text-decoration:none!important;
-    transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease!important;
-  }
-  body.${CLASS_NAME} .side button:hover,
-  body.${CLASS_NAME} .side a:hover,
-  body.${CLASS_NAME} .side .nav-item:hover{
-    color:var(--liz-primary)!important;
-    background:var(--liz-primary-soft)!important;
-    border-color:#dce9fb!important;
-    transform:translateX(2px)!important;
-  }
-  body.${CLASS_NAME} .side button.active,
-  body.${CLASS_NAME} .side a.active,
-  body.${CLASS_NAME} .side .active{
-    color:var(--liz-primary)!important;
-    background:linear-gradient(90deg,#edf5ff,#f5f9ff)!important;
-    border-color:#dce8f8!important;
-  }
-
-  body.${CLASS_NAME} .main{
-    min-width:0!important;
-    padding:28px 32px 42px!important;
-    color:var(--liz-text)!important;
-    background:transparent!important;
-  }
-  body.${CLASS_NAME} .main>h1,
-  body.${CLASS_NAME} .main h1{
-    color:#102346!important;
-    font-size:26px!important;
-    font-weight:800!important;
-    letter-spacing:-.025em!important;
-  }
-  body.${CLASS_NAME} h2,
-  body.${CLASS_NAME} h3{color:#17305b!important}
-  body.${CLASS_NAME} p,
-  body.${CLASS_NAME} .small{color:var(--liz-muted)!important;line-height:1.55!important}
-
-  body.${CLASS_NAME} .vf184-topbar,
-  body.${CLASS_NAME} .topbar,
-  body.${CLASS_NAME} header{
-    color:var(--liz-text)!important;
-    background:rgba(255,255,255,.90)!important;
-    border:1px solid var(--liz-line)!important;
-    border-radius:18px!important;
-    box-shadow:var(--liz-shadow-soft)!important;
-    backdrop-filter:blur(16px)!important;
-  }
-
-  body.${CLASS_NAME} .grid{
-    gap:18px!important;
-    align-items:stretch!important;
-  }
-  body.${CLASS_NAME} .card{
-    color:var(--liz-text)!important;
-    background:var(--liz-surface)!important;
-    border:1px solid var(--liz-line)!important;
-    border-radius:20px!important;
-    box-shadow:var(--liz-shadow-soft)!important;
-    backdrop-filter:blur(13px)!important;
-  }
-  body.${CLASS_NAME} .card:hover{
-    border-color:#d6e4f5!important;
-    box-shadow:var(--liz-shadow)!important;
-  }
-  body.${CLASS_NAME} .kpi{
-    color:var(--liz-primary)!important;
-    font-size:24px!important;
-    font-weight:800!important;
-    letter-spacing:-.025em!important;
-  }
-
-  body.${CLASS_NAME} .btn{
-    min-height:42px!important;
-    padding:10px 17px!important;
-    color:#fff!important;
-    background:linear-gradient(100deg,var(--liz-primary),var(--liz-primary-2))!important;
-    border:0!important;
-    border-radius:12px!important;
-    box-shadow:0 10px 23px rgba(21,89,214,.18)!important;
-    font-weight:700!important;
-    transition:transform .18s ease,box-shadow .18s ease,filter .18s ease!important;
-  }
-  body.${CLASS_NAME} .btn:hover{transform:translateY(-1px)!important;filter:saturate(.9)!important;box-shadow:0 13px 27px rgba(21,89,214,.22)!important}
-  body.${CLASS_NAME} .btn.ghost,
-  body.${CLASS_NAME} .ghost{
-    color:#315078!important;
-    background:#fff!important;
-    border:1px solid var(--liz-line-strong)!important;
-    box-shadow:none!important;
-  }
-  body.${CLASS_NAME} .btn.danger,
-  body.${CLASS_NAME} .danger{
-    color:#fff!important;
-    background:linear-gradient(100deg,#e64b70,#ef6d85)!important;
-  }
-
-  body.${CLASS_NAME} .inp,
-  body.${CLASS_NAME} input,
-  body.${CLASS_NAME} select,
-  body.${CLASS_NAME} textarea{
-    min-height:43px!important;
-    color:var(--liz-text)!important;
-    background:#fff!important;
-    border:1px solid var(--liz-line-strong)!important;
-    border-radius:12px!important;
-    box-shadow:inset 0 1px 2px rgba(40,66,102,.025)!important;
-    outline:none!important;
-  }
-  body.${CLASS_NAME} .inp:focus,
-  body.${CLASS_NAME} input:focus,
-  body.${CLASS_NAME} select:focus,
-  body.${CLASS_NAME} textarea:focus{
-    border-color:#79a8ec!important;
-    box-shadow:0 0 0 4px rgba(43,116,222,.10)!important;
-  }
-  body.${CLASS_NAME} input::placeholder,
-  body.${CLASS_NAME} textarea::placeholder{color:#a2adc0!important}
-
-  body.${CLASS_NAME} .table{
-    width:100%!important;
-    overflow:hidden!important;
-    color:var(--liz-text)!important;
-    background:#fff!important;
-    border:1px solid var(--liz-line)!important;
-    border-collapse:separate!important;
-    border-spacing:0!important;
-    border-radius:15px!important;
-  }
-  body.${CLASS_NAME} .table th{
-    padding:12px 13px!important;
-    color:#63738d!important;
-    background:#f7faff!important;
-    border-bottom:1px solid var(--liz-line)!important;
-    font-size:12px!important;
-    font-weight:800!important;
-    text-transform:none!important;
-  }
-  body.${CLASS_NAME} .table td{
-    padding:12px 13px!important;
-    color:#263a5e!important;
-    background:#fff!important;
-    border-bottom:1px solid #edf2f8!important;
-  }
-  body.${CLASS_NAME} .table tr:last-child td{border-bottom:0!important}
-  body.${CLASS_NAME} .table tr:hover td{background:#f8fbff!important}
-
-  body.${CLASS_NAME} .badge,
-  body.${CLASS_NAME} [class*="pill"],
-  body.${CLASS_NAME} [class*="status"]{
-    border-radius:999px!important;
-  }
-
-  body.${CLASS_NAME} .main [style*="background:#2a2410"],
-  body.${CLASS_NAME} .main [style*="background:#2a1215"],
-  body.${CLASS_NAME} .main [style*="background:#241b08"],
-  body.${CLASS_NAME} .main [style*="background:#0b2118"],
-  body.${CLASS_NAME} .main [style*="background:#1a1608"],
-  body.${CLASS_NAME} .main [style*="background:#1a0d0f"],
-  body.${CLASS_NAME} .main [style*="background:#0f2c1b"],
-  body.${CLASS_NAME} .main [style*="background:#241706"],
-  body.${CLASS_NAME} .main [style*="background:#171005"],
-  body.${CLASS_NAME} .main [style*="background:#1b1030"],
-  body.${CLASS_NAME} .main [style*="background:#0f2a1a"],
-  body.${CLASS_NAME} .main [style*="background:#1e293b"],
-  body.${CLASS_NAME} .main [style*="background:#0b1220"]{
-    color:var(--liz-text)!important;
-    background:#f8fbff!important;
-    border-color:var(--liz-line)!important;
-  }
-
-  body.${CLASS_NAME} .login.card{
-    position:relative!important;
-    width:min(92vw,560px)!important;
-    margin:8vh auto!important;
-    padding:34px 38px 38px!important;
-    overflow:visible!important;
-    text-align:left!important;
-    background:rgba(255,255,255,.94)!important;
-    border:1px solid rgba(218,229,243,.95)!important;
-    border-radius:24px!important;
-    box-shadow:0 28px 80px rgba(38,76,128,.14)!important;
-  }
-  body.${CLASS_NAME} .login.card h1{
-    margin:6px 0 5px!important;
-    color:#102346!important;
-    font-size:27px!important;
-    text-align:center!important;
-  }
-  body.${CLASS_NAME} .login.card>p{
-    margin:0 0 24px!important;
-    text-align:center!important;
-  }
-  body.${CLASS_NAME} .login.card .inp,
-  body.${CLASS_NAME} .login.card input{
-    width:100%!important;
-    min-height:52px!important;
-    padding:0 15px!important;
-    font-size:15px!important;
-  }
-  body.${CLASS_NAME} .login.card .btn{
-    width:100%!important;
-    min-height:52px!important;
-    margin-top:8px!important;
-    font-size:16px!important;
-  }
-  .liz-web-login-brand{
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:14px;
-    margin:-92px auto 24px;
-    color:#113b8c;
-  }
-  .liz-web-login-brand .liz-ball{
-    position:relative;
-    width:74px;
-    height:74px;
-    display:grid;
-    place-items:center;
-    flex:0 0 auto;
-    border-radius:50%;
-    color:#153f8e;
-    font-size:32px;
-    font-weight:900;
-    background:radial-gradient(circle at 32% 28%,#fff 0 18%,#f5f7fa 44%,#dfe5ee 73%,#b4c2d6 100%);
-    border:1px solid #d7e1ee;
-    box-shadow:0 11px 24px rgba(28,62,109,.17);
-  }
-  .liz-web-login-brand .liz-ball::before,
-  .liz-web-login-brand .liz-ball::after{
-    position:absolute;
-    bottom:-3px;
-    width:32px;
-    height:32px;
-    display:grid;
-    place-items:center;
-    border-radius:50%;
-    color:#15509e;
-    font-size:13px;
-    background:#f8fafc;
-    border:1px solid #dce5ef;
-    box-shadow:0 6px 12px rgba(28,62,109,.12);
-  }
-  .liz-web-login-brand .liz-ball::before{content:"1";left:-10px}
-  .liz-web-login-brand .liz-ball::after{content:"3";right:-10px}
-  .liz-web-login-brand strong{display:block;font-size:39px;letter-spacing:.13em;line-height:1;color:#123d91}
-  .liz-web-login-brand small{display:block;margin-top:5px;color:#159aa6;font-size:12px;font-weight:700;letter-spacing:.02em}
-
-  #${BUTTON_ID}{
-    position:fixed;
-    right:20px;
-    bottom:20px;
-    z-index:2147483600;
-    min-height:44px;
-    padding:10px 16px;
-    display:flex;
-    align-items:center;
-    gap:8px;
-    color:#fff;
-    background:linear-gradient(105deg,#1559d6,#13b9c8);
-    border:0;
-    border-radius:14px;
-    box-shadow:0 15px 32px rgba(25,82,166,.24);
-    font:700 13px/1 Inter,"Segoe UI",sans-serif;
-    cursor:pointer;
-  }
-  #${BUTTON_ID}:hover{transform:translateY(-1px);box-shadow:0 18px 36px rgba(25,82,166,.29)}
-  #${PANEL_ID}{
-    position:fixed;
-    right:20px;
-    bottom:76px;
-    z-index:2147483601;
-    width:min(340px,calc(100vw - 32px));
-    padding:16px;
-    color:#102346;
-    background:rgba(255,255,255,.98);
-    border:1px solid #dfe8f4;
-    border-radius:18px;
-    box-shadow:0 25px 70px rgba(31,64,110,.22);
-    font-family:Inter,"Segoe UI",sans-serif;
-    display:none;
-  }
-  #${PANEL_ID}.open{display:block}
-  #${PANEL_ID} .liz-theme-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
-  #${PANEL_ID} .liz-theme-head strong{font-size:15px}
-  #${PANEL_ID} .liz-theme-close{border:0;background:transparent;color:#66758e;font-size:20px;cursor:pointer}
-  #${PANEL_ID} .liz-theme-option{
-    width:100%;
-    margin:7px 0;
-    padding:13px;
-    display:flex;
-    align-items:center;
-    gap:12px;
-    text-align:left;
-    color:#17305b;
-    background:#fff;
-    border:1px solid #e2eaf5;
-    border-radius:13px;
-    cursor:pointer;
-  }
-  #${PANEL_ID} .liz-theme-option:hover,
-  #${PANEL_ID} .liz-theme-option.active{border-color:#8db5ef;background:#f2f7ff}
-  #${PANEL_ID} .liz-theme-swatch{width:40px;height:40px;border-radius:12px;border:1px solid #e1e8f2}
-  #${PANEL_ID} .liz-theme-option[data-theme="clasico"] .liz-theme-swatch{background:linear-gradient(135deg,#1f2937,#475569)}
-  #${PANEL_ID} .liz-theme-option[data-theme="elegante"] .liz-theme-swatch{background:linear-gradient(135deg,#1559d6,#13b9c8)}
-  #${PANEL_ID} .liz-theme-option b{display:block;font-size:13px}
-  #${PANEL_ID} .liz-theme-option span{display:block;margin-top:3px;color:#7a879c;font-size:11px}
-
-  @media(max-width:1050px){
-    body.${CLASS_NAME} .wrap{grid-template-columns:220px minmax(0,1fr)!important}
-    body.${CLASS_NAME} .main{padding:22px!important}
-    body.${CLASS_NAME} .side{padding:22px 14px!important}
-  }
-  @media(max-width:760px){
-    body.${CLASS_NAME} .wrap{display:block!important}
-    body.${CLASS_NAME} .side{position:relative!important;height:auto!important}
-    body.${CLASS_NAME} .main{padding:15px!important}
-    body.${CLASS_NAME} .grid{grid-template-columns:1fr!important}
-    body.${CLASS_NAME} .login.card{margin:105px auto 30px!important;padding:28px 22px!important}
-    #${BUTTON_ID}{right:12px;bottom:12px}
-    #${PANEL_ID}{right:12px;bottom:67px}
-  }`;
-
-  function ensureStyle(){
-    let style=document.getElementById(STYLE_ID);
-    if(!style){
-      style=document.createElement('style');
-      style.id=STYLE_ID;
-      style.textContent=css;
-      document.head.appendChild(style);
-    }
-  }
-
-  function selectedTheme(){
-    try{return localStorage.getItem(KEY)||THEME}catch(_){return THEME}
-  }
-
-  function saveTheme(name){
-    try{localStorage.setItem(KEY,name)}catch(_){}
-  }
-
-  function updatePanel(){
-    const active=selectedTheme();
-    document.querySelectorAll('#'+PANEL_ID+' .liz-theme-option').forEach(function(node){
-      node.classList.toggle('active',node.getAttribute('data-theme')===active);
-    });
-    const button=document.getElementById(BUTTON_ID);
-    if(button) button.innerHTML=active===THEME?'âœ¦ LIZ Elegante':'â— DiseÃ±o web';
-  }
-
-  function applyTheme(name){
-    const elegant=name===THEME;
-    if(document.body) document.body.classList.toggle(CLASS_NAME,elegant);
-    document.documentElement.setAttribute('data-liz-web-theme',elegant?THEME:'clasico');
-    saveTheme(elegant?THEME:'clasico');
-    decorate();
-    updatePanel();
-  }
-
-  function originalText(node,key){
-    if(!node) return '';
-    if(!node.dataset[key]) node.dataset[key]=node.textContent||'';
-    return node.dataset[key];
-  }
-
-  function enhanceLogin(){
-    const login=document.querySelector('.login.card');
-    if(!login) return;
-    login.classList.add('liz-web-login-card');
-
-    if(!login.querySelector('.liz-web-login-brand')){
-      login.insertAdjacentHTML('afterbegin',
-        '<div class="liz-web-login-brand" aria-hidden="true">'+
-          '<div class="liz-ball">7</div>'+
-          '<div><strong>LIZ</strong><small>Sistema de LoterÃ­as Dominicanas</small></div>'+
-        '</div>');
-    }
-
-    const title=login.querySelector('h1');
-    const subtitle=login.querySelector('p');
-    const button=login.querySelector('.btn');
-
-    originalText(title,'lizOriginal');
-    originalText(subtitle,'lizOriginal');
-    originalText(button,'lizOriginal');
-
-    if(selectedTheme()===THEME){
-      if(title) title.textContent='Bienvenido de nuevo ðŸ‘‹';
-      if(subtitle) subtitle.textContent='Inicia sesiÃ³n para continuar en el sistema';
-      if(button && /iniciar|entrar|acceder|login/i.test(button.dataset.lizOriginal||button.textContent||'')){
-        button.textContent='Iniciar sistema';
-      }
-    }else{
-      if(title && title.dataset.lizOriginal) title.textContent=title.dataset.lizOriginal;
-      if(subtitle && subtitle.dataset.lizOriginal) subtitle.textContent=subtitle.dataset.lizOriginal;
-      if(button && button.dataset.lizOriginal) button.textContent=button.dataset.lizOriginal;
-    }
-  }
-
-  function decorate(){
-    if(!document.body) return;
-    document.body.classList.toggle(CLASS_NAME,selectedTheme()===THEME);
-    enhanceLogin();
-  }
-
-  function togglePanel(force){
-    const panel=document.getElementById(PANEL_ID);
-    if(!panel) return;
-    panel.classList.toggle('open',typeof force==='boolean'?force:!panel.classList.contains('open'));
-  }
-
-  function mountControls(){
-    if(!document.body) return;
-
-    if(!document.getElementById(BUTTON_ID)){
-      const button=document.createElement('button');
-      button.type='button';
-      button.id=BUTTON_ID;
-      button.setAttribute('aria-label','Seleccionar diseÃ±o del sistema web');
-      button.addEventListener('click',function(ev){ev.stopPropagation();togglePanel()});
-      document.body.appendChild(button);
-    }
-
-    if(!document.getElementById(PANEL_ID)){
-      const panel=document.createElement('section');
-      panel.id=PANEL_ID;
-      panel.setAttribute('aria-label','Selector de diseÃ±o web');
-      panel.innerHTML=
-        '<div class="liz-theme-head"><strong>Apariencia del sistema web</strong><button class="liz-theme-close" type="button" aria-label="Cerrar">Ã—</button></div>'+
-        '<button class="liz-theme-option" type="button" data-theme="elegante">'+
-          '<i class="liz-theme-swatch"></i><span><b>LIZ Elegante</b><span>Suave, claro y moderno</span></span>'+
-        '</button>'+
-        '<button class="liz-theme-option" type="button" data-theme="clasico">'+
-          '<i class="liz-theme-swatch"></i><span><b>DiseÃ±o anterior</b><span>Restaura la apariencia existente</span></span>'+
-        '</button>';
-
-      panel.querySelector('.liz-theme-close').addEventListener('click',function(){togglePanel(false)});
-      panel.querySelectorAll('.liz-theme-option').forEach(function(option){
-        option.addEventListener('click',function(){
-          applyTheme(option.getAttribute('data-theme'));
-          togglePanel(false);
-        });
-      });
-      panel.addEventListener('click',function(ev){ev.stopPropagation()});
-      document.body.appendChild(panel);
-    }
-
-    updatePanel();
-  }
-
-  function mount(){
-    ensureStyle();
-    mountControls();
-    applyTheme(selectedTheme());
-  }
-
-  document.addEventListener('click',function(){togglePanel(false)});
-  if(document.readyState==='loading'){
-    document.addEventListener('DOMContentLoaded',mount,{once:true});
-  }else{
-    mount();
-  }
-
-  if(typeof MutationObserver==='function'){
-    let queued=false;
-    new MutationObserver(function(){
-      if(queued) return;
-      queued=true;
-      requestAnimationFrame(function(){
-        queued=false;
-        decorate();
-        mountControls();
-      });
-    }).observe(document.documentElement,{subtree:true,childList:true});
-  }
-
-  window.LIZ_WEB_THEME={
-    set:function(name){applyTheme(name)},
-    get:selectedTheme,
-    open:function(){togglePanel(true)}
-  };
-})();
