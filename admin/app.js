@@ -4705,3 +4705,623 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 // LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1_END
 
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
+/* LIZLOTTERY_WEB_ELEGANTE_SELECCIONABLE_V1 */
+(function(){
+  'use strict';
+  if(window.__LIZLOTTERY_WEB_ELEGANTE_V1__) return;
+  window.__LIZLOTTERY_WEB_ELEGANTE_V1__=true;
+
+  const KEY='liz_admin_web_theme_v1';
+  const THEME='elegante';
+  const CLASS_NAME='liz-web-elegante-v1';
+  const STYLE_ID='liz-web-elegante-v1-style';
+  const BUTTON_ID='liz-web-theme-button-v1';
+  const PANEL_ID='liz-web-theme-panel-v1';
+
+  const css=`
+  body.${CLASS_NAME}{
+    --liz-bg:#f5f8fd;
+    --liz-surface:rgba(255,255,255,.94);
+    --liz-surface-solid:#ffffff;
+    --liz-line:#e3ebf5;
+    --liz-line-strong:#d5e0ef;
+    --liz-text:#102346;
+    --liz-muted:#71809a;
+    --liz-primary:#1559d6;
+    --liz-primary-2:#13b9c8;
+    --liz-primary-soft:#edf5ff;
+    --liz-success:#0ea67a;
+    --liz-warning:#f59e0b;
+    --liz-danger:#ef476f;
+    --liz-purple:#7857d8;
+    --liz-shadow:0 18px 48px rgba(29,62,111,.10);
+    --liz-shadow-soft:0 8px 26px rgba(29,62,111,.075);
+    min-height:100vh!important;
+    margin:0!important;
+    color:var(--liz-text)!important;
+    background:
+      radial-gradient(circle at 7% 17%,rgba(72,132,238,.10),transparent 25%),
+      radial-gradient(circle at 92% 10%,rgba(19,185,200,.09),transparent 28%),
+      linear-gradient(145deg,#fbfdff 0%,#f4f8fd 52%,#f7fbff 100%)!important;
+    font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif!important;
+    letter-spacing:-.01em;
+  }
+  body.${CLASS_NAME}::before,
+  body.${CLASS_NAME}::after{
+    content:"";
+    position:fixed;
+    z-index:-1;
+    width:420px;
+    height:420px;
+    border-radius:50%;
+    border:1px solid rgba(92,141,219,.10);
+    pointer-events:none;
+  }
+  body.${CLASS_NAME}::before{left:-230px;bottom:-150px;box-shadow:0 0 0 55px rgba(113,157,226,.035),0 0 0 115px rgba(113,157,226,.022)}
+  body.${CLASS_NAME}::after{right:-250px;top:80px;box-shadow:0 0 0 70px rgba(28,185,199,.025),0 0 0 145px rgba(28,185,199,.018)}
+
+  body.${CLASS_NAME} *,
+  body.${CLASS_NAME} *::before,
+  body.${CLASS_NAME} *::after{box-sizing:border-box}
+
+  body.${CLASS_NAME} .wrap{
+    min-height:100vh!important;
+    display:grid!important;
+    grid-template-columns:270px minmax(0,1fr)!important;
+    background:transparent!important;
+  }
+  body.${CLASS_NAME} .side{
+    position:sticky!important;
+    top:0!important;
+    height:100vh!important;
+    overflow:auto!important;
+    padding:28px 20px!important;
+    color:var(--liz-text)!important;
+    background:rgba(255,255,255,.91)!important;
+    border-right:1px solid var(--liz-line)!important;
+    box-shadow:10px 0 35px rgba(39,72,117,.045)!important;
+    backdrop-filter:blur(18px)!important;
+  }
+  body.${CLASS_NAME} .brand{
+    position:relative!important;
+    margin:0 0 22px!important;
+    padding:18px 14px 24px 78px!important;
+    min-height:88px!important;
+    color:#123d91!important;
+    background:transparent!important;
+    border-bottom:1px solid var(--liz-line)!important;
+    font-size:30px!important;
+    font-weight:800!important;
+    line-height:1.05!important;
+    letter-spacing:.08em!important;
+    text-transform:uppercase!important;
+  }
+  body.${CLASS_NAME} .brand::before{
+    content:"7";
+    position:absolute;
+    left:9px;
+    top:11px;
+    width:58px;
+    height:58px;
+    display:grid;
+    place-items:center;
+    border-radius:50%;
+    color:#163d83;
+    font-size:27px;
+    font-weight:800;
+    background:radial-gradient(circle at 34% 28%,#fff 0 20%,#f6f8fb 44%,#dfe6ef 75%,#b8c5d8 100%);
+    border:1px solid #dce5f0;
+    box-shadow:0 8px 20px rgba(32,67,112,.16);
+  }
+  body.${CLASS_NAME} .brand::after{
+    content:"Sistema de LoterÃ­as Dominicanas";
+    position:absolute;
+    left:79px;
+    top:54px;
+    color:#1798a5;
+    font-size:10px;
+    font-weight:700;
+    letter-spacing:.04em;
+    text-transform:none;
+  }
+  body.${CLASS_NAME} .brand .small{color:var(--liz-muted)!important;font-size:11px!important;letter-spacing:0!important;text-transform:none!important}
+
+  body.${CLASS_NAME} .side button,
+  body.${CLASS_NAME} .side a,
+  body.${CLASS_NAME} .side .nav-item{
+    width:100%!important;
+    min-height:44px!important;
+    margin:4px 0!important;
+    padding:11px 13px!important;
+    display:flex!important;
+    align-items:center!important;
+    gap:10px!important;
+    color:#42536f!important;
+    background:transparent!important;
+    border:1px solid transparent!important;
+    border-radius:12px!important;
+    box-shadow:none!important;
+    font-size:14px!important;
+    font-weight:600!important;
+    text-decoration:none!important;
+    transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease!important;
+  }
+  body.${CLASS_NAME} .side button:hover,
+  body.${CLASS_NAME} .side a:hover,
+  body.${CLASS_NAME} .side .nav-item:hover{
+    color:var(--liz-primary)!important;
+    background:var(--liz-primary-soft)!important;
+    border-color:#dce9fb!important;
+    transform:translateX(2px)!important;
+  }
+  body.${CLASS_NAME} .side button.active,
+  body.${CLASS_NAME} .side a.active,
+  body.${CLASS_NAME} .side .active{
+    color:var(--liz-primary)!important;
+    background:linear-gradient(90deg,#edf5ff,#f5f9ff)!important;
+    border-color:#dce8f8!important;
+  }
+
+  body.${CLASS_NAME} .main{
+    min-width:0!important;
+    padding:28px 32px 42px!important;
+    color:var(--liz-text)!important;
+    background:transparent!important;
+  }
+  body.${CLASS_NAME} .main>h1,
+  body.${CLASS_NAME} .main h1{
+    color:#102346!important;
+    font-size:26px!important;
+    font-weight:800!important;
+    letter-spacing:-.025em!important;
+  }
+  body.${CLASS_NAME} h2,
+  body.${CLASS_NAME} h3{color:#17305b!important}
+  body.${CLASS_NAME} p,
+  body.${CLASS_NAME} .small{color:var(--liz-muted)!important;line-height:1.55!important}
+
+  body.${CLASS_NAME} .vf184-topbar,
+  body.${CLASS_NAME} .topbar,
+  body.${CLASS_NAME} header{
+    color:var(--liz-text)!important;
+    background:rgba(255,255,255,.90)!important;
+    border:1px solid var(--liz-line)!important;
+    border-radius:18px!important;
+    box-shadow:var(--liz-shadow-soft)!important;
+    backdrop-filter:blur(16px)!important;
+  }
+
+  body.${CLASS_NAME} .grid{
+    gap:18px!important;
+    align-items:stretch!important;
+  }
+  body.${CLASS_NAME} .card{
+    color:var(--liz-text)!important;
+    background:var(--liz-surface)!important;
+    border:1px solid var(--liz-line)!important;
+    border-radius:20px!important;
+    box-shadow:var(--liz-shadow-soft)!important;
+    backdrop-filter:blur(13px)!important;
+  }
+  body.${CLASS_NAME} .card:hover{
+    border-color:#d6e4f5!important;
+    box-shadow:var(--liz-shadow)!important;
+  }
+  body.${CLASS_NAME} .kpi{
+    color:var(--liz-primary)!important;
+    font-size:24px!important;
+    font-weight:800!important;
+    letter-spacing:-.025em!important;
+  }
+
+  body.${CLASS_NAME} .btn{
+    min-height:42px!important;
+    padding:10px 17px!important;
+    color:#fff!important;
+    background:linear-gradient(100deg,var(--liz-primary),var(--liz-primary-2))!important;
+    border:0!important;
+    border-radius:12px!important;
+    box-shadow:0 10px 23px rgba(21,89,214,.18)!important;
+    font-weight:700!important;
+    transition:transform .18s ease,box-shadow .18s ease,filter .18s ease!important;
+  }
+  body.${CLASS_NAME} .btn:hover{transform:translateY(-1px)!important;filter:saturate(.9)!important;box-shadow:0 13px 27px rgba(21,89,214,.22)!important}
+  body.${CLASS_NAME} .btn.ghost,
+  body.${CLASS_NAME} .ghost{
+    color:#315078!important;
+    background:#fff!important;
+    border:1px solid var(--liz-line-strong)!important;
+    box-shadow:none!important;
+  }
+  body.${CLASS_NAME} .btn.danger,
+  body.${CLASS_NAME} .danger{
+    color:#fff!important;
+    background:linear-gradient(100deg,#e64b70,#ef6d85)!important;
+  }
+
+  body.${CLASS_NAME} .inp,
+  body.${CLASS_NAME} input,
+  body.${CLASS_NAME} select,
+  body.${CLASS_NAME} textarea{
+    min-height:43px!important;
+    color:var(--liz-text)!important;
+    background:#fff!important;
+    border:1px solid var(--liz-line-strong)!important;
+    border-radius:12px!important;
+    box-shadow:inset 0 1px 2px rgba(40,66,102,.025)!important;
+    outline:none!important;
+  }
+  body.${CLASS_NAME} .inp:focus,
+  body.${CLASS_NAME} input:focus,
+  body.${CLASS_NAME} select:focus,
+  body.${CLASS_NAME} textarea:focus{
+    border-color:#79a8ec!important;
+    box-shadow:0 0 0 4px rgba(43,116,222,.10)!important;
+  }
+  body.${CLASS_NAME} input::placeholder,
+  body.${CLASS_NAME} textarea::placeholder{color:#a2adc0!important}
+
+  body.${CLASS_NAME} .table{
+    width:100%!important;
+    overflow:hidden!important;
+    color:var(--liz-text)!important;
+    background:#fff!important;
+    border:1px solid var(--liz-line)!important;
+    border-collapse:separate!important;
+    border-spacing:0!important;
+    border-radius:15px!important;
+  }
+  body.${CLASS_NAME} .table th{
+    padding:12px 13px!important;
+    color:#63738d!important;
+    background:#f7faff!important;
+    border-bottom:1px solid var(--liz-line)!important;
+    font-size:12px!important;
+    font-weight:800!important;
+    text-transform:none!important;
+  }
+  body.${CLASS_NAME} .table td{
+    padding:12px 13px!important;
+    color:#263a5e!important;
+    background:#fff!important;
+    border-bottom:1px solid #edf2f8!important;
+  }
+  body.${CLASS_NAME} .table tr:last-child td{border-bottom:0!important}
+  body.${CLASS_NAME} .table tr:hover td{background:#f8fbff!important}
+
+  body.${CLASS_NAME} .badge,
+  body.${CLASS_NAME} [class*="pill"],
+  body.${CLASS_NAME} [class*="status"]{
+    border-radius:999px!important;
+  }
+
+  body.${CLASS_NAME} .main [style*="background:#2a2410"],
+  body.${CLASS_NAME} .main [style*="background:#2a1215"],
+  body.${CLASS_NAME} .main [style*="background:#241b08"],
+  body.${CLASS_NAME} .main [style*="background:#0b2118"],
+  body.${CLASS_NAME} .main [style*="background:#1a1608"],
+  body.${CLASS_NAME} .main [style*="background:#1a0d0f"],
+  body.${CLASS_NAME} .main [style*="background:#0f2c1b"],
+  body.${CLASS_NAME} .main [style*="background:#241706"],
+  body.${CLASS_NAME} .main [style*="background:#171005"],
+  body.${CLASS_NAME} .main [style*="background:#1b1030"],
+  body.${CLASS_NAME} .main [style*="background:#0f2a1a"],
+  body.${CLASS_NAME} .main [style*="background:#1e293b"],
+  body.${CLASS_NAME} .main [style*="background:#0b1220"]{
+    color:var(--liz-text)!important;
+    background:#f8fbff!important;
+    border-color:var(--liz-line)!important;
+  }
+
+  body.${CLASS_NAME} .login.card{
+    position:relative!important;
+    width:min(92vw,560px)!important;
+    margin:8vh auto!important;
+    padding:34px 38px 38px!important;
+    overflow:visible!important;
+    text-align:left!important;
+    background:rgba(255,255,255,.94)!important;
+    border:1px solid rgba(218,229,243,.95)!important;
+    border-radius:24px!important;
+    box-shadow:0 28px 80px rgba(38,76,128,.14)!important;
+  }
+  body.${CLASS_NAME} .login.card h1{
+    margin:6px 0 5px!important;
+    color:#102346!important;
+    font-size:27px!important;
+    text-align:center!important;
+  }
+  body.${CLASS_NAME} .login.card>p{
+    margin:0 0 24px!important;
+    text-align:center!important;
+  }
+  body.${CLASS_NAME} .login.card .inp,
+  body.${CLASS_NAME} .login.card input{
+    width:100%!important;
+    min-height:52px!important;
+    padding:0 15px!important;
+    font-size:15px!important;
+  }
+  body.${CLASS_NAME} .login.card .btn{
+    width:100%!important;
+    min-height:52px!important;
+    margin-top:8px!important;
+    font-size:16px!important;
+  }
+  .liz-web-login-brand{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    margin:-92px auto 24px;
+    color:#113b8c;
+  }
+  .liz-web-login-brand .liz-ball{
+    position:relative;
+    width:74px;
+    height:74px;
+    display:grid;
+    place-items:center;
+    flex:0 0 auto;
+    border-radius:50%;
+    color:#153f8e;
+    font-size:32px;
+    font-weight:900;
+    background:radial-gradient(circle at 32% 28%,#fff 0 18%,#f5f7fa 44%,#dfe5ee 73%,#b4c2d6 100%);
+    border:1px solid #d7e1ee;
+    box-shadow:0 11px 24px rgba(28,62,109,.17);
+  }
+  .liz-web-login-brand .liz-ball::before,
+  .liz-web-login-brand .liz-ball::after{
+    position:absolute;
+    bottom:-3px;
+    width:32px;
+    height:32px;
+    display:grid;
+    place-items:center;
+    border-radius:50%;
+    color:#15509e;
+    font-size:13px;
+    background:#f8fafc;
+    border:1px solid #dce5ef;
+    box-shadow:0 6px 12px rgba(28,62,109,.12);
+  }
+  .liz-web-login-brand .liz-ball::before{content:"1";left:-10px}
+  .liz-web-login-brand .liz-ball::after{content:"3";right:-10px}
+  .liz-web-login-brand strong{display:block;font-size:39px;letter-spacing:.13em;line-height:1;color:#123d91}
+  .liz-web-login-brand small{display:block;margin-top:5px;color:#159aa6;font-size:12px;font-weight:700;letter-spacing:.02em}
+
+  #${BUTTON_ID}{
+    position:fixed;
+    right:20px;
+    bottom:20px;
+    z-index:2147483600;
+    min-height:44px;
+    padding:10px 16px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    color:#fff;
+    background:linear-gradient(105deg,#1559d6,#13b9c8);
+    border:0;
+    border-radius:14px;
+    box-shadow:0 15px 32px rgba(25,82,166,.24);
+    font:700 13px/1 Inter,"Segoe UI",sans-serif;
+    cursor:pointer;
+  }
+  #${BUTTON_ID}:hover{transform:translateY(-1px);box-shadow:0 18px 36px rgba(25,82,166,.29)}
+  #${PANEL_ID}{
+    position:fixed;
+    right:20px;
+    bottom:76px;
+    z-index:2147483601;
+    width:min(340px,calc(100vw - 32px));
+    padding:16px;
+    color:#102346;
+    background:rgba(255,255,255,.98);
+    border:1px solid #dfe8f4;
+    border-radius:18px;
+    box-shadow:0 25px 70px rgba(31,64,110,.22);
+    font-family:Inter,"Segoe UI",sans-serif;
+    display:none;
+  }
+  #${PANEL_ID}.open{display:block}
+  #${PANEL_ID} .liz-theme-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
+  #${PANEL_ID} .liz-theme-head strong{font-size:15px}
+  #${PANEL_ID} .liz-theme-close{border:0;background:transparent;color:#66758e;font-size:20px;cursor:pointer}
+  #${PANEL_ID} .liz-theme-option{
+    width:100%;
+    margin:7px 0;
+    padding:13px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    text-align:left;
+    color:#17305b;
+    background:#fff;
+    border:1px solid #e2eaf5;
+    border-radius:13px;
+    cursor:pointer;
+  }
+  #${PANEL_ID} .liz-theme-option:hover,
+  #${PANEL_ID} .liz-theme-option.active{border-color:#8db5ef;background:#f2f7ff}
+  #${PANEL_ID} .liz-theme-swatch{width:40px;height:40px;border-radius:12px;border:1px solid #e1e8f2}
+  #${PANEL_ID} .liz-theme-option[data-theme="clasico"] .liz-theme-swatch{background:linear-gradient(135deg,#1f2937,#475569)}
+  #${PANEL_ID} .liz-theme-option[data-theme="elegante"] .liz-theme-swatch{background:linear-gradient(135deg,#1559d6,#13b9c8)}
+  #${PANEL_ID} .liz-theme-option b{display:block;font-size:13px}
+  #${PANEL_ID} .liz-theme-option span{display:block;margin-top:3px;color:#7a879c;font-size:11px}
+
+  @media(max-width:1050px){
+    body.${CLASS_NAME} .wrap{grid-template-columns:220px minmax(0,1fr)!important}
+    body.${CLASS_NAME} .main{padding:22px!important}
+    body.${CLASS_NAME} .side{padding:22px 14px!important}
+  }
+  @media(max-width:760px){
+    body.${CLASS_NAME} .wrap{display:block!important}
+    body.${CLASS_NAME} .side{position:relative!important;height:auto!important}
+    body.${CLASS_NAME} .main{padding:15px!important}
+    body.${CLASS_NAME} .grid{grid-template-columns:1fr!important}
+    body.${CLASS_NAME} .login.card{margin:105px auto 30px!important;padding:28px 22px!important}
+    #${BUTTON_ID}{right:12px;bottom:12px}
+    #${PANEL_ID}{right:12px;bottom:67px}
+  }`;
+
+  function ensureStyle(){
+    let style=document.getElementById(STYLE_ID);
+    if(!style){
+      style=document.createElement('style');
+      style.id=STYLE_ID;
+      style.textContent=css;
+      document.head.appendChild(style);
+    }
+  }
+
+  function selectedTheme(){
+    try{return localStorage.getItem(KEY)||THEME}catch(_){return THEME}
+  }
+
+  function saveTheme(name){
+    try{localStorage.setItem(KEY,name)}catch(_){}
+  }
+
+  function updatePanel(){
+    const active=selectedTheme();
+    document.querySelectorAll('#'+PANEL_ID+' .liz-theme-option').forEach(function(node){
+      node.classList.toggle('active',node.getAttribute('data-theme')===active);
+    });
+    const button=document.getElementById(BUTTON_ID);
+    if(button) button.innerHTML=active===THEME?'âœ¦ LIZ Elegante':'â— DiseÃ±o web';
+  }
+
+  function applyTheme(name){
+    const elegant=name===THEME;
+    if(document.body) document.body.classList.toggle(CLASS_NAME,elegant);
+    document.documentElement.setAttribute('data-liz-web-theme',elegant?THEME:'clasico');
+    saveTheme(elegant?THEME:'clasico');
+    decorate();
+    updatePanel();
+  }
+
+  function originalText(node,key){
+    if(!node) return '';
+    if(!node.dataset[key]) node.dataset[key]=node.textContent||'';
+    return node.dataset[key];
+  }
+
+  function enhanceLogin(){
+    const login=document.querySelector('.login.card');
+    if(!login) return;
+    login.classList.add('liz-web-login-card');
+
+    if(!login.querySelector('.liz-web-login-brand')){
+      login.insertAdjacentHTML('afterbegin',
+        '<div class="liz-web-login-brand" aria-hidden="true">'+
+          '<div class="liz-ball">7</div>'+
+          '<div><strong>LIZ</strong><small>Sistema de LoterÃ­as Dominicanas</small></div>'+
+        '</div>');
+    }
+
+    const title=login.querySelector('h1');
+    const subtitle=login.querySelector('p');
+    const button=login.querySelector('.btn');
+
+    originalText(title,'lizOriginal');
+    originalText(subtitle,'lizOriginal');
+    originalText(button,'lizOriginal');
+
+    if(selectedTheme()===THEME){
+      if(title) title.textContent='Bienvenido de nuevo ðŸ‘‹';
+      if(subtitle) subtitle.textContent='Inicia sesiÃ³n para continuar en el sistema';
+      if(button && /iniciar|entrar|acceder|login/i.test(button.dataset.lizOriginal||button.textContent||'')){
+        button.textContent='Iniciar sistema';
+      }
+    }else{
+      if(title && title.dataset.lizOriginal) title.textContent=title.dataset.lizOriginal;
+      if(subtitle && subtitle.dataset.lizOriginal) subtitle.textContent=subtitle.dataset.lizOriginal;
+      if(button && button.dataset.lizOriginal) button.textContent=button.dataset.lizOriginal;
+    }
+  }
+
+  function decorate(){
+    if(!document.body) return;
+    document.body.classList.toggle(CLASS_NAME,selectedTheme()===THEME);
+    enhanceLogin();
+  }
+
+  function togglePanel(force){
+    const panel=document.getElementById(PANEL_ID);
+    if(!panel) return;
+    panel.classList.toggle('open',typeof force==='boolean'?force:!panel.classList.contains('open'));
+  }
+
+  function mountControls(){
+    if(!document.body) return;
+
+    if(!document.getElementById(BUTTON_ID)){
+      const button=document.createElement('button');
+      button.type='button';
+      button.id=BUTTON_ID;
+      button.setAttribute('aria-label','Seleccionar diseÃ±o del sistema web');
+      button.addEventListener('click',function(ev){ev.stopPropagation();togglePanel()});
+      document.body.appendChild(button);
+    }
+
+    if(!document.getElementById(PANEL_ID)){
+      const panel=document.createElement('section');
+      panel.id=PANEL_ID;
+      panel.setAttribute('aria-label','Selector de diseÃ±o web');
+      panel.innerHTML=
+        '<div class="liz-theme-head"><strong>Apariencia del sistema web</strong><button class="liz-theme-close" type="button" aria-label="Cerrar">Ã—</button></div>'+
+        '<button class="liz-theme-option" type="button" data-theme="elegante">'+
+          '<i class="liz-theme-swatch"></i><span><b>LIZ Elegante</b><span>Suave, claro y moderno</span></span>'+
+        '</button>'+
+        '<button class="liz-theme-option" type="button" data-theme="clasico">'+
+          '<i class="liz-theme-swatch"></i><span><b>DiseÃ±o anterior</b><span>Restaura la apariencia existente</span></span>'+
+        '</button>';
+
+      panel.querySelector('.liz-theme-close').addEventListener('click',function(){togglePanel(false)});
+      panel.querySelectorAll('.liz-theme-option').forEach(function(option){
+        option.addEventListener('click',function(){
+          applyTheme(option.getAttribute('data-theme'));
+          togglePanel(false);
+        });
+      });
+      panel.addEventListener('click',function(ev){ev.stopPropagation()});
+      document.body.appendChild(panel);
+    }
+
+    updatePanel();
+  }
+
+  function mount(){
+    ensureStyle();
+    mountControls();
+    applyTheme(selectedTheme());
+  }
+
+  document.addEventListener('click',function(){togglePanel(false)});
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',mount,{once:true});
+  }else{
+    mount();
+  }
+
+  if(typeof MutationObserver==='function'){
+    let queued=false;
+    new MutationObserver(function(){
+      if(queued) return;
+      queued=true;
+      requestAnimationFrame(function(){
+        queued=false;
+        decorate();
+        mountControls();
+      });
+    }).observe(document.documentElement,{subtree:true,childList:true});
+  }
+
+  window.LIZ_WEB_THEME={
+    set:function(name){applyTheme(name)},
+    get:selectedTheme,
+    open:function(){togglePanel(true)}
+  };
+})();
