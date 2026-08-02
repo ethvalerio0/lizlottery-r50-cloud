@@ -1513,95 +1513,152 @@ let deviceLiveTimer=null;
 function startDeviceLivePoll(){clearInterval(deviceLiveTimer); const ms=state.tab==='equipos'?5000:12000; deviceLiveTimer=setInterval(async()=>{if(!state.user||!LIVE_DEVICE_TABS.includes(state.tab))return; if(state.tab==='equipos'){const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok===false)return; state.data=next; if(next?.user)state.user=next.user; const snap=await refreshLiveDevices(); if(!snap?.ok)return; queueEquiposRender(); return} await refreshLiveDevices(); /* V159: sin render automático */},ms)}
 function stopDeviceLivePoll(){clearInterval(deviceLiveTimer); deviceLiveTimer=null}
 async function purgeStaleDevices(){if(!confirm('¿Eliminar equipos sin autorizar que llevan más de 15 min sin conexión?'))return; const r=await api('/api/devices/purge-stale',{method:'POST',body:'{}'}); if(!r.ok)return alert(r.message); alert(r.message||'Limpieza completada'); await refresh()}
+// LIZLOTTERY_WEB_LOGIN_MODERNO_MASTER_SUBADMIN_V1
+function vf347ToggleLoginPassword(){
+  const input=document.getElementById('p');
+  const button=document.getElementById('vf347PasswordToggle');
+  if(!input)return;
+  const visible=input.type==='text';
+  input.type=visible?'password':'text';
+  if(button){
+    button.textContent=visible?'MOSTRAR':'OCULTAR';
+    button.setAttribute('aria-pressed',visible?'false':'true');
+  }
+}
+
+function vf347OpenLoginWhatsApp(){
+  const message=encodeURIComponent('Hola, necesito ayuda con el acceso a LIZ Sistema de Loterias.');
+  const url='https://wa.me/18292705829?text='+message;
+  const opened=window.open(url,'_blank','noopener,noreferrer');
+  if(!opened)location.href=url;
+}
+
 function loginView(){
   document.body.classList.remove('vf-role-subadmin','vf-role-master');
-  if(VF_SADMIN_MODE){
-    document.body.classList.add('vf-sadmin-mobile');
-    const remembered=vf215SadminRememberEnabled(),savedUser=vf152Esc(vf215SadminSavedUsername());
-    return el(`<div class="vf-sadmin-login-shell"><div class="login card vf-sadmin-login">
-      <img class="vf-sadmin-brand-icon" src="/sadmin/icon-192.png" alt="Sadmin">
-      <h1>Sadmin</h1>
-      <div class="vf-sadmin-access-badge">◈ ACCESO SUBADMINISTRADOR</div>
-      <p class="vf-sadmin-login-note">Panel web móvil independiente. Acceda con el usuario y contraseña asignados por el Administrador Master.</p>
-      <form class="vf-sadmin-login-form" autocomplete="on" onsubmit="event.preventDefault();login()">
-        <input id="u" name="username" class="inp" value="${savedUser}" placeholder="Usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
-        <input id="p" name="password" class="inp" placeholder="Contraseña" type="password" autocomplete="current-password">
-        <label class="vf-sadmin-remember-row">
-          <input id="vf215SadminRemember" type="checkbox" ${remembered?'checked':''}>
-          <span class="vf-sadmin-remember-box" aria-hidden="true"></span>
-          <span>Recordar acceso en este equipo</span>
-        </label>
-        <button class="btn" type="submit">Iniciar sesión</button>
-      </form>
-      <button type="button" class="btn ghost vf-sadmin-clear-session" onclick="clearAdminSession()">Limpiar sesión guardada</button>
-      <p class="vf-sadmin-login-note" style="margin:13px 0 0">La aplicación no guarda la contraseña como texto. El navegador puede administrarla mediante su función segura de contraseñas.</p>
-      <p class="vf-sadmin-login-note" style="margin:8px 0 0">Solo abre los módulos y datos autorizados para su espacio independiente.</p>
-    </div></div>`);
-  }
-  el(`<div class="login card"><h1>LOTERIAS DOMINICANAS</h1><p class="small">Panel de acceso seguro</p><input id="u" class="inp" placeholder="Usuario" autocomplete="username"><br><br><input id="p" class="inp" placeholder="Clave" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"><br><br><button class="btn" onclick="login()">Entrar</button><br><br><button type="button" class="btn ghost" onclick="clearAdminSession()">Limpiar sesión bloqueada</button><p class="small" style="margin-top:12px;color:#94a3b8">Acceso protegido. Contacte al Administrador Master si necesita asistencia.</p></div>`);
-}
-async function vf172LoadRuntime(){const r=await api('/api/runtime?_='+Date.now());if(r?.ok){vf172Runtime=r.data;render()}else alert(r?.message||'No se pudo leer el estado de producción')}
-let vf174Observability=null,vf174Diagnostics=null,vf174Checklist=null,vf174Alerts=[];
-let vf175ReleaseAcceptance=null,vf175PrintDiagnostics=null;
-let vf177GoLive=null,vf177HardwareRuns=[],vf179Deployment=null;
-async function vf177LoadGoLive(){
-  const [g,h,d]=await Promise.all([api('/api/go-live/readiness?_='+Date.now()),api('/api/hardware/acceptance?_='+Date.now()),api('/api/deployment/status?_='+Date.now())]);
-  vf177GoLive=g?.ok?g.data:null;vf177HardwareRuns=h?.ok?(Array.isArray(h.data)?h.data:[]):[];vf179Deployment=d?.ok?d.data:null;render();
-}
-async function vf177ReviewAcceptance(id,action){
-  const note=prompt(action==='approve'?'Nota opcional de aprobación:':'Motivo del rechazo:')||'';
-  const r=await api('/api/hardware/acceptance/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:JSON.stringify({note})});
-  if(!r.ok)return alert(r.message||'No se pudo revisar la prueba');await vf177LoadGoLive();
-}
-async function vf177ApproveGoLive(){
-  const password=prompt('Contraseña Master para autorizar GO-LIVE:');if(!password)return;
-  const r=await api('/api/go-live/approve',{method:'POST',body:JSON.stringify({password})});
-  if(!r.ok)return alert(r.message||'GO-LIVE bloqueado');alert('GO-LIVE V179 autorizado');await vf177LoadGoLive();
-}
-async function vf178RevokeGoLive(){const password=prompt('Contraseña Master para revocar Go-Live:');if(password===null)return;const reason=prompt('Motivo de revocación:','Cambio de snapshot o mantenimiento')||'Revocación administrativa';const r=await api('/api/go-live/revoke',{method:'POST',body:{password,reason}});if(!r.ok)return alert(r.message||'No se pudo revocar');alert('Go-Live revocado');await vf177LoadGoLive();}
-async function vf179RequestRollback(){const password=prompt('Contraseña Master para preparar rollback:');if(password===null)return;const reason=prompt('Motivo del rollback:','Restaurar release aprobada anterior')||'Rollback operativo';const r=await api('/api/deployment/rollback/request',{method:'POST',body:{password,reason}});if(!r.ok)return alert(r.message||'No se pudo crear el plan de rollback');alert(`Plan de rollback creado. Archivos diferentes: ${r.data?.changedFiles?.length||0}. No se reescribió código en caliente.`);await vf177LoadGoLive();}
-function vf177GoLiveCard(){
-  const g=vf177GoLive,runs=vf177HardwareRuns||[],dep=vf179Deployment;const color=g?.status==='live-approved'?'#22c55e':g?.status==='ready-for-master-approval'?'#38bdf8':'#f59e0b';
-  const pending=runs.filter(x=>x.status==='PENDING_REVIEW');const drift=dep?.drift===true;
-  return `<div class="card" style="border-color:${drift?'#ef4444':color}"><h2>🏁 Go-Live y despliegue verificable V179</h2>${g?`<p><b>Estado:</b> ${vf152Esc(g.status||'')} · score ${g.score||0}% · críticos ${g.criticalFailed||0}</p><p class="small">Equipos físicos aprobados: ${g.physical?.approved||0}/${g.physical?.total||0} · URL pública: ${vf152Esc(g.runtime?.publicUrl||'No configurada')} · HTTPS actual: ${g.runtime?.secure?'Sí':'No'} · APK verificada: ${g.apkArtifact?.verified?'Sí':'No'}</p><p class="small">Huella fuente actual: <b>${vf152Esc((g.sourceIntegrity?.digest||'').slice(0,16)||'No disponible')}</b></p>${g.staleApproval?'<p style="color:#f59e0b"><b>⚠ La aprobación anterior quedó obsoleta por cambio de snapshot.</b></p>':''}<div class="small" style="max-height:130px;overflow:auto">${(g.checks||[]).map(c=>`<div>${c.ok?'✅':'❌'} ${vf152Esc(c.label||c.id)}${c.detail?' · '+vf152Esc(c.detail):''}</div>`).join('')}</div>`:'<p class="small">Pulse actualizar para evaluar requisitos reales de salida.</p>'}${dep?`<hr><p><b>Integridad de despliegue:</b> ${vf152Esc(dep.status||'')} ${dep.drift?'· <span style="color:#ef4444">DRIFT DETECTADO</span>':'· sin cambios detectados'}</p><p class="small">Digest actual: ${vf152Esc((dep.currentDigest||'').slice(0,20))} · esperado: ${vf152Esc((dep.expectedDigest||'').slice(0,20)||'sin baseline aprobado')}</p>${dep.changedFiles?.length?`<div class="small" style="max-height:100px;overflow:auto">${dep.changedFiles.slice(0,8).map(x=>`<div>⚠ ${vf152Esc(x.path||'')}</div>`).join('')}</div>`:''}`:''}${runs.length?`<hr><p><b>Pruebas físicas recibidas:</b> ${runs.length} · pendientes ${pending.length}</p><div class="small" style="max-height:170px;overflow:auto">${runs.slice(0,8).map(x=>`<div style="padding:5px 0;border-bottom:1px solid #28415f"><b>${vf152Esc(x.deviceCode||'')}</b> · ${vf152Esc(x.status||'')} · ${x.score||0}% · APK ${vf152Esc(x.report?.apkVersion||'')}${x.status==='PENDING_REVIEW'?` <button class="btn smallbtn" onclick="vf177ReviewAcceptance(${Number(x.id)},'approve')">Aprobar</button> <button class="btn smallbtn danger" onclick="vf177ReviewAcceptance(${Number(x.id)},'reject')">Rechazar</button>`:''}</div>`).join('')}</div>`:'<p class="small">Aún no se han recibido pruebas físicas desde una APK V179.</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" onclick="vf177LoadGoLive()">🔄 Evaluar Go-Live</button>${g?.status==='ready-for-master-approval'?'<button class="btn" onclick="vf177ApproveGoLive()">🔐 Autorizar salida</button>':''}${g?.latestApproval&&!g?.latestApproval?.revokedAt?'<button class="btn danger" onclick="vf178RevokeGoLive()">⛔ Revocar aprobación</button>':''}<button class="btn ghost" onclick="vf179RequestRollback()">↩ Preparar rollback</button></div></div>`;
-}
-async function vf174LoadObservability(){
-  const [m,d,c,al]=await Promise.all([api('/api/observability/metrics?_='+Date.now()),api('/api/diagnostics/run?_='+Date.now()),api('/api/production/checklist?_='+Date.now()),api('/api/observability/alerts?active=1&_='+Date.now())]);
-  if(m?.ok)vf174Observability=m.data;if(d?.ok)vf174Diagnostics=d.data;if(c?.ok)vf174Checklist=c.data;if(al?.ok)vf174Alerts=Array.isArray(al.data)?al.data:[];render();
-}
-async function vf174AckAlerts(){const r=await api('/api/observability/alerts/ack',{method:'POST',body:JSON.stringify({all:true})});if(!r.ok)return alert(r.message||'No se pudieron reconocer las alertas');await vf174LoadObservability()}
-function vf174ObservabilityCard(){
-  const m=vf174Observability,d=vf174Diagnostics,c=vf174Checklist,alerts=vf174Alerts||[];
-  const color=d?.status==='critical'?'#ef4444':(d?.status==='warning'?'#f59e0b':'#22c55e');
-  return `<div class="card" style="border-color:${color}"><h2>📡 Observabilidad y diagnóstico V179</h2>${m?`<p><b>Solicitudes:</b> ${m.totals?.requests||0} · en curso ${m.totals?.inFlight||0} · 5xx ${m.totals?.status5xx||0}</p><p><b>Latencia ventana:</b> p50 ${m.window?.p50Ms||0} ms · p95 ${m.window?.p95Ms||0} ms · p99 ${m.window?.p99Ms||0} ms</p><p class="small">Errores ventana: ${m.window?.errorRatePct||0}% · RAM RSS: ${m.memory?.rssMb||0} MB · alertas activas: ${m.alertCounts?.active||0}</p>`:'<p class="small">Pulse Diagnosticar para cargar métricas reales.</p>'}${d?`<hr><p><b>Diagnóstico:</b> ${vf152Esc(d.status||'')} · advertencias ${d.warnings?.length||0}</p><p class="small">DB JSON: ${d.database?.parseable?'OK':'ERROR'} · pagos huérfanos ${d.database?.orphanPayments||0} · conflictos resultados ${d.data?.resultConflicts||0} · backups ${d.backups?.count||0}</p>`:''}${c?`<p><b>Checklist:</b> ${c.score||0}% · ${c.passed||0}/${c.total||0} · críticos fallidos ${c.criticalFailed||0}</p>`:''}${alerts.length?`<p style="color:#f59e0b"><b>⚠ ${alerts.length} alerta(s) activa(s)</b></p><div class="small" style="max-height:120px;overflow:auto">${alerts.slice(0,5).map(x=>`<div>${vf152Esc(x.level||'')} · ${vf152Esc(x.code||'')} · ${vf152Esc(x.message||'')}</div>`).join('')}</div>`:'<p class="small">Sin alertas activas cargadas.</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" onclick="vf174LoadObservability()">🩺 Diagnosticar</button>${alerts.length?'<button class="btn ghost" onclick="vf174AckAlerts()">✓ Reconocer alertas</button>':''}</div></div>`;
-}
-async function vf175LoadReleaseAcceptance(){
-  const [r,p]=await Promise.all([api('/api/release/acceptance'),api('/api/print/diagnostics')]);
-  vf175ReleaseAcceptance=r.ok?r.data:null; vf175PrintDiagnostics=p.ok?p.data:null; render();
-}
-function vf175ReleaseCard(){const r=vf175ReleaseAcceptance,p=vf175PrintDiagnostics;const color=r?.status==='candidate-ready'?'#22c55e':r?.status==='blocked'?'#ef4444':'#f59e0b';return `<div class="card" style="border-color:${color}"><h2>🚀 Release final preparado V179</h2>${r?`<p><b>Estado:</b> ${vf152Esc(r.status||'')} · score ${r.score||0}% · críticos ${r.criticalFailed||0}</p><p class="small">Checks: ${r.passed||0}/${r.total||0} · APK compilada: ${r.compiledApks?.length?'Sí':'No'}</p><div class="small" style="max-height:130px;overflow:auto">${(r.checks||[]).map(c=>`<div>${c.ok?'✅':'❌'} ${vf152Esc(c.label||c.id)}${c.detail?' · '+vf152Esc(c.detail):''}</div>`).join('')}</div>`:'<p class="small">Pulse Validar release para ejecutar criterios reales.</p>'}${p?`<hr><p><b>Impresión:</b> ${p.ok?'OK':'REVISAR'} · zona ${vf152Esc(p.thermal?.timezone||'')} · bridge Android ${p.android?.bridgeVersion||0}</p><p class="small">Cola: ${p.queue?.total||0} · pendientes ${p.queue?.pending||0} · errores ${p.queue?.error||0}</p>`:''}<button class="btn" onclick="vf175LoadReleaseAcceptance()">🧪 Validar V179</button></div>`}
+  document.body.classList.toggle('vf-sadmin-mobile',VF_SADMIN_MODE);
 
-function vf172RuntimeCard(){const r=vf172Runtime,d=r?.storage?.durable||{};return `<div class="card" style="border-color:${d.ready?'#22c55e':'#ef4444'}"><h2>🧪 Estado de producción R50 H2</h2>${r?`<p>Entorno: <b>${vf152Esc(r.environment||'')}</b></p><p>Transporte: <b>${vf152Esc(r.transport||'')}</b> · HTTPS actual: <b>${r.secure?'Sí':'No'}</b></p><p>URL pública: <b>${vf152Esc(r.publicUrl||'No configurada')}</b></p><p><b>Persistencia:</b> ${d.ready?'✅ PostgreSQL permanente':'⚠️ JSON local temporal'} · Estado: <b>${d.ready?'LISTO':'NO PERSISTENTE'}</b></p><p class="small">Guardado pendiente: ${d.pending?'Sí':'No'} · Escrituras: ${Number(d.writeCount||0)} · Último guardado: ${vf152Esc(d.lastSavedAt||'Sin registro')} · Último backup: ${vf152Esc(d.lastBackupAt||'Sin registro')}</p>${d.lastError?`<p class="small" style="color:#fca5a5">Error de persistencia: ${vf152Esc(d.lastError)}</p>`:''}<p>Forzar HTTPS: <b>${r.forceHttps?'Sí':'No'}</b> · Proxy confiable: <b>${r.trustProxy?'Sí':'No'}</b></p><p class="small">Sesión web: ${r.sessionPolicy?.webTtlMinutes||0} min máx. / ${r.sessionPolicy?.webIdleMinutes||0} min inactiva · APK: ${r.sessionPolicy?.apkTtlMinutes||0} min máx. / ${r.sessionPolicy?.apkIdleMinutes||0} min inactiva · Tokens persistidos: ${vf152Esc(r.sessionPolicy?.storedTokenFormat||'')}</p><hr><p><b>Concurrencia:</b> ${r.concurrency?.enabled?'Protegida':'Desactivada'} · cola actual ${r.concurrency?.queueDepth||0} · activa ${r.concurrency?.active||0}</p><p class="small">Mutaciones completadas: ${r.concurrency?.completed||0} · fallos: ${r.concurrency?.failures||0} · espera máx.: ${r.concurrency?.maxWaitMs||0} ms · almacenamiento principal: ${vf152Esc(r.storage?.primary||'')}</p>`:'<p class="small">Pulse actualizar para consultar la configuración efectiva del servidor.</p>'}<button class="btn" onclick="vf172LoadRuntime()">🔄 Actualizar estado</button></div>`}
-function masterSecurityHtml(){
-  if(!isSuperAdmin())return '<div class="card">Solo el Administrador Master puede abrir esta sección.</div>';
-  const changed=state.user?.passwordChangedAt?fmtDt(state.user.passwordChangedAt):'No registrado';
-  return `<h1>Seguridad Master</h1><div class="vf-master-security-grid"><div class="card" style="border-color:#38bdf8"><h2>🔐 Cambiar contraseña principal</h2><p class="small">Esta contraseña protege el acceso total al sistema. Al cambiarla se cerrarán las demás sesiones abiertas del Master.</p><label class="small">Contraseña actual</label><input id="masterCurrentPassword" class="inp" type="password" autocomplete="current-password"><br><br><label class="small">Nueva contraseña</label><input id="masterNewPassword" class="inp" type="password" autocomplete="new-password"><br><br><label class="small">Confirmar nueva contraseña</label><input id="masterConfirmPassword" class="inp" type="password" autocomplete="new-password"><div style="margin-top:10px"><label class="small"><input id="masterShowPasswords" type="checkbox" onchange="toggleMasterPasswordVisibility()"> Mostrar contraseñas</label></div><button class="btn" style="margin-top:12px" onclick="changeMasterPasswordSecure()">Cambiar contraseña Master</button></div><div class="card"><h2>Estado de seguridad</h2><p>Usuario Master: <b>${vf152Esc(state.user?.username||'')}</b></p><p>Último cambio: <b>${changed}</b></p><p class="small">Requisitos:</p><div class="small">• Mínimo 10 caracteres<br>• Debe contener letras<br>• Debe contener números<br>• Debe ser diferente de la actual<br>• Se almacena con hash scrypt y salt aleatorio</div></div></div>`;
-}
-function toggleMasterPasswordVisibility(){const show=!!document.getElementById('masterShowPasswords')?.checked;['masterCurrentPassword','masterNewPassword','masterConfirmPassword'].forEach(id=>{const el=document.getElementById(id);if(el)el.type=show?'text':'password'})}
-async function changeMasterPasswordSecure(){
-  const currentPassword=String(document.getElementById('masterCurrentPassword')?.value||'');
-  const newPassword=String(document.getElementById('masterNewPassword')?.value||'');
-  const confirmPassword=String(document.getElementById('masterConfirmPassword')?.value||'');
-  if(!currentPassword||!newPassword||!confirmPassword)return alert('Complete los tres campos');
-  if(newPassword.length<10)return alert('La nueva contraseña debe tener al menos 10 caracteres');
-  if(!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(newPassword)||!/[0-9]/.test(newPassword))return alert('La nueva contraseña debe incluir letras y números');
-  if(newPassword!==confirmPassword)return alert('La confirmación no coincide');
-  if(!confirm('¿Cambiar la contraseña principal y cerrar las demás sesiones del Master?'))return;
-  const r=await api('/api/master/security/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword,confirmPassword})});
-  if(!r.ok)return alert(r.message||'No se pudo cambiar la contraseña');
-  state.user.passwordChangedAt=r.passwordChangedAt||new Date().toISOString();
-  alert('Contraseña Master actualizada. Sesiones cerradas: '+Number(r.closedSessions||0));
-  await refresh();
+  const isSub=VF_SADMIN_MODE;
+  const remembered=isSub&&vf215SadminRememberEnabled();
+  const savedUser=isSub?vf152Esc(vf215SadminSavedUsername()):'';
+  const accessTitle=isSub?'Acceso Subadministrador':'Administrador Master';
+  const accessNote=isSub
+    ?'Ingresa a tu espacio independiente con los permisos asignados por el Administrador Master.'
+    :'Gestiona ventas, dispositivos, usuarios, resultados y configuracion desde un solo lugar.';
+  const buttonText=isSub?'Acceder a mi espacio':'Acceder al sistema';
+  const rememberHtml=isSub?`
+    <label class="vf347-remember-row">
+      <input id="vf215SadminRemember" type="checkbox" ${remembered?'checked':''}>
+      <span class="vf347-check-ui" aria-hidden="true"></span>
+      <span>Recordar acceso en este equipo</span>
+    </label>`:'';
+  const clearSavedHtml=isSub?`
+    <button type="button" class="vf347-clear-session" onclick="clearAdminSession()">
+      Limpiar sesion guardada
+    </button>`:'';
+
+  return el(`
+    <main class="vf347-login-shell" data-access="${isSub?'subadmin':'master'}">
+      <section class="vf347-login-visual" aria-label="LIZ Sistema de Loterias">
+        <div class="vf347-visual-shade"></div>
+        <div class="vf347-visual-content">
+          <div class="vf347-brand-row">
+            <img src="/admin/assets/liz-login-system-icon.png" alt="LIZ" class="vf347-brand-icon">
+            <div>
+              <strong>LIZ</strong>
+              <span>SISTEMA DE LOTERIAS</span>
+            </div>
+          </div>
+
+          <div class="vf347-visual-copy">
+            <p>IMPULSA TUS VENTAS</p>
+            <h1>Multiplica tus<br>oportunidades.</h1>
+            <span>Una plataforma moderna, segura y preparada para administrar tu negocio de loterias.</span>
+          </div>
+
+          <div class="vf347-benefits">
+            <div><i>01</i><span><b>Control total</b>Ventas, usuarios y equipos.</span></div>
+            <div><i>02</i><span><b>Datos en tiempo real</b>Decisiones claras y rapidas.</span></div>
+            <div><i>03</i><span><b>Seguridad</b>Acceso protegido por funciones y roles.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="vf347-login-panel">
+        <div class="vf347-security-chip">
+          <span class="vf347-lock">&#128274;</span>
+          <span><b>PLATAFORMA SEGURA</b><small>Tus datos estan protegidos</small></span>
+        </div>
+
+        <div class="vf347-login-card">
+          <div class="vf347-mobile-brand">
+            <img src="/admin/assets/liz-login-system-icon.png" alt="LIZ">
+            <span><b>LIZ</b>SISTEMA DE LOTERIAS</span>
+          </div>
+
+          <div class="vf347-access-badge">${accessTitle}</div>
+          <h2>Iniciar sesion</h2>
+          <p class="vf347-subtitle">${accessNote}</p>
+          <div class="vf347-gold-line"></div>
+
+          <form class="vf347-login-form" autocomplete="on" onsubmit="event.preventDefault();login()">
+            <label for="u">Usuario</label>
+            <div class="vf347-field">
+              <span class="vf347-field-icon">&#128100;</span>
+              <input
+                id="u"
+                name="username"
+                value="${savedUser}"
+                placeholder="Ingresa tu usuario"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                required>
+            </div>
+
+            <label for="p">Contrasena</label>
+            <div class="vf347-field">
+              <span class="vf347-field-icon">&#128273;</span>
+              <input
+                id="p"
+                name="password"
+                placeholder="Ingresa tu contrasena"
+                type="password"
+                autocomplete="current-password"
+                required>
+              <button
+                id="vf347PasswordToggle"
+                type="button"
+                class="vf347-password-toggle"
+                onclick="vf347ToggleLoginPassword()"
+                aria-pressed="false">
+                MOSTRAR
+              </button>
+            </div>
+
+            ${rememberHtml}
+
+            <button class="vf347-login-button" type="submit">
+              <span>${buttonText}</span>
+              <b>&rarr;</b>
+            </button>
+          </form>
+
+          ${clearSavedHtml}
+
+          <button type="button" class="vf347-support-card" onclick="vf347OpenLoginWhatsApp()">
+            <span class="vf347-whatsapp">WA</span>
+            <span><b>Soporte tecnico</b><small>829-270-5829</small></span>
+            <strong>ABRIR</strong>
+          </button>
+
+          <div class="vf347-login-footer">
+            <span>&#128274;</span>
+            <p><b>Acceso seguro y verificado</b><small>Solo usuarios autorizados pueden ingresar.</small></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  `);
 }
 function render(){if(!state.user)return loginView(); if(state.tab==='equipos') captureEquiposUiState(); const d=state.data||{}; d.tickets=vf151Array(d.tickets); d.stats=(d.stats&&typeof d.stats==='object'&&!Array.isArray(d.stats))?d.stats:{}; d.branches=vf151Array(d.branches); d.lotteries=vf151Array(d.lotteries); d.devices=vf151Array(d.devices); d.users=vf151Array(d.users); d.results=vf151Array(d.results); d.customers=vf151Array(d.customers); d.audit=vf151Array(d.audit); d.payments=vf151Array(d.payments); d.cashMovements=vf151Array(d.cashMovements); d.cashSessions=vf151Array(d.cashSessions); d.resultSources=vf151Array(d.resultSources); d.printers=vf151Array(d.printers); d.printQueue=vf151Array(d.printQueue); d.settings=(d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings))?d.settings:{};
 if(state.tab==='dashboard')return layout(vf156DashboardHtml(d));

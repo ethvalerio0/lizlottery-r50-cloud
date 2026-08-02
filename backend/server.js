@@ -10531,7 +10531,15 @@ function apkActivationUiPolicy(){
     allowServerChange:false,
     showChangeServer:false,
     serverConfigurationVisible:false,
-    serverConfiguredInternally:true
+    serverConfiguredInternally:true,
+    activationFlowVersion:'V345_SCALABLE',
+    activationCredentialsOptional:true,
+    activationAutoEnrollment:true,
+    activationSupportPhone:ACTIVATION_SUPPORT_PHONE,
+    activationSupportWhatsApp:ACTIVATION_SUPPORT_WHATSAPP,
+    activationSupportLabel:'Activate con nosotros',
+    activationPollingMinSeconds:12,
+    activationPollingMaxSeconds:60
   };
 }
 function deviceCompatEnvelope(data){
@@ -10549,8 +10557,15 @@ function deviceStatusPayload(db, device, hardwareId){
   // el equipo sigue en fase de activación. Esto evita que clientes antiguos
   // salten al login solo por tener un código o activatedAt local.
   const needsActivation=!readyForLogin;
+  const retryAfterSeconds=readyForLogin?0:(device?45:20);
   return {
     authorized,
+    retryAfterSeconds,
+    activationSupport:{
+      phone:ACTIVATION_SUPPORT_PHONE,
+      whatsapp:ACTIVATION_SUPPORT_WHATSAPP,
+      label:'Activate con nosotros'
+    },
     needsActivation,
     pendingApproval:!!device && device.authorized!==true,
     activationStatus:device?h43ActivationStatus(device):'PENDING_ACTIVATION',
@@ -10644,7 +10659,10 @@ function generateDeviceCode(db,type,model){
   return code;
 }
 const DEVICE_PENDING_LIVE_MS = 10 * 60 * 1000;
-const DEVICE_STALE_ENROLL_MS = 24 * 60 * 60 * 1000;
+const DEVICE_STALE_ENROLL_MS = 30 * 24 * 60 * 60 * 1000;
+const DEVICE_STATUS_HEARTBEAT_WRITE_MS = envMs('VF_DEVICE_STATUS_HEARTBEAT_WRITE_MS',30 * 60 * 1000);
+const ACTIVATION_SUPPORT_PHONE = '829-270-5829';
+const ACTIVATION_SUPPORT_WHATSAPP = '18292705829';
 function deviceLastSeenMs(d){
   const t=d.lastSeenAt||d.createdAt; if(!t) return Infinity;
   return Date.now()-new Date(t).getTime();
@@ -11726,6 +11744,7 @@ const coreRequestHandler=async(req,res)=>{
     if(fs.existsSync(rootAsset)) return serveFile(req,res,rootAsset);
     return sendPublicNotFound(res);
   }
+  if(url.pathname==='/admin'||url.pathname==='/admin/') return serveFile(req,res,path.join(ROOT,'admin','index.html'));
   if(url.pathname==='/' ) return serveFile(req,res,path.join(ROOT,'admin','index.html'));
   if(url.pathname==='/pos'||url.pathname==='/pos/') return serveFile(req,res,path.join(ROOT,'pos','index.html'));
   if(url.pathname==='/favicon.ico'){res.writeHead(204);return res.end();}
@@ -11733,7 +11752,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // La salud pública solo entrega la hora necesaria para sincronizar equipos.
-  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'COMPACT_EDITOR_MODERN_BOTTOM_SHEET_PREVIEW_HF17',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'STABLE_VISIBLE_SURFACE_NO_BLACK_FLICKER_HF15',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF17'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
+  if(url.pathname==='/api/health') return send(res,200,{ok:true,time:now(),serverTime:now(),serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,buildId:BUILD_ID,serverReady:runtimeSchedulersStarted,storagePersistent:durableReady,storageMode:durableReady?'postgres':'json',storagePending:durablePendingJson!==null||durableDrainRunning,antiFraud:{idempotency:true,clientTxId:'uuid-v4',ticketEndpoint:'/api/v1/tickets',serverClockStrict:true,offlineBatchTickets:false},resultSync:resultSyncStatus(db),h43:{activationScale:'V345_SCALABLE',activationPollingSeconds:45,createdByHierarchy:true,activationRouting:'STRICT_CREATOR_SUBADMIN_HF2',subAdminRequestsOwnUsersOnly:true,masterDefaultActivationInbox:'MASTER_ONLY',masterForcedOverride:true,masterGlobalAudit:true,monitorLocalDeviceOnly:true,filtersLockedForVendor:true,usersTableColumn:'created_by_id',usersMirror:'UPSERT_PASSWORD_HASH_NO_DELETE_FAILSAFE',usernameScope:'OWNER_WORKSPACE_HF3',usernameScopeSqlFix:'DOLLAR_QUOTE_HF1',superPaleMode:'MANUAL_EXACT_TWO_LOTTERIES_SP_GEO1',locationMode:'NATIVE_SIGNED_REQUIRED_GEO1',locationRequired:true,ticketPrintMode:'UUID_V4_MONOCHROME_HF1',superPaleEntry:'TWO_DIGIT_PAIR_AUTO_ADVANCE_INLINE_HF3',printSessionMode:'NATIVE_WEB_SESSION_PRESERVED_INVISIBLE_OFFLINE_HF10',ticketPreviewMode:'COMPACT_EDITOR_MODERN_BOTTOM_SHEET_PREVIEW_HF17',savePrintFlow:'PRINT_BUTTON_MANUAL_ONLY_IDEMPOTENT_HF10',networkMode:'STABLE_VISIBLE_SURFACE_NO_BLACK_FLICKER_HF15',scriptErrorMode:'NO_SYSTEM_NOT_STARTED_NO_FULLSCREEN_NETWORK_ERROR_HF10',subAdminDeviceRepairPermission:'MASTER_CONTROLLED_OWN_SCOPE_HF11',serverCompatibility:'H43_SP_GEO1_CAPABILITY_FAMILY_HF17'},websocket:{enabled:true,path:'/ws',clients:wsStats()}});
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
     const runtimeAuth=getAuth(req,db);
@@ -12029,12 +12048,26 @@ const coreRequestHandler=async(req,res)=>{
     let repairCompleted=false;
     if(device){
       repairCompleted=completePendingDeviceRepair(db,device,req,statusBody,hardwareId,statusProof.publicKey||statusPublicKey||'');
-      updateDeviceTelemetry(device,{},req);
-      device.lastSeenAt=now();
-      if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt) device.authorizationRequestedAt=now();
-      writeDb(db,{bumpRevision:false});
-      // V190_FIX_NO_ENROLL_HEARTBEAT_FLICKER
-      // La APK puede consultar su activación sin obligar al panel a redibujarse.
+      const heartbeatBase=Date.parse(String(device.activationHeartbeatPersistedAt||device.lastSeenAt||''));
+      const heartbeatDue=!Number.isFinite(heartbeatBase)||(Date.now()-heartbeatBase)>=DEVICE_STATUS_HEARTBEAT_WRITE_MS;
+      const heartbeatNow=now();
+      const incomingIp=String(requestIp(req)||'');
+      const incomingApk=String(statusBody.apkVersion||'');
+      const telemetryChanged=(incomingIp&&incomingIp!==String(device.ip||''))||(incomingApk&&incomingApk!==String(device.apkVersion||''));
+      let activationTouched=false;
+      device.lastSeenAt=heartbeatNow;
+      if(device.authorized===false&&!device.blocked&&!device.authorizationRequestedAt){
+        device.authorizationRequestedAt=heartbeatNow;
+        activationTouched=true;
+      }
+      if(repairCompleted||heartbeatDue||telemetryChanged||activationTouched){
+        updateDeviceTelemetry(device,statusBody,req);
+        device.lastSeenAt=heartbeatNow;
+        device.activationHeartbeatPersistedAt=heartbeatNow;
+        writeDb(db,{bumpRevision:false});
+      }
+      // LIZLOTTERY_V345_ACTIVATION_SCALE
+      // Frequent status checks no longer rewrite the complete database every time.
     }
     const statusPayload=deviceStatusPayload(db,device,hardwareId);
     statusPayload.apkPolicy=apkPolicy;
