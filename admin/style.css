@@ -1035,3 +1035,44 @@ body:has(.vf347-login-shell){
 }
 
 /* LIZLOTTERY_WEB_LOGIN_HF2_RESPONSIVE_END */
+
+/* LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1_START */
+.vf-sec-shell{display:grid;gap:16px;max-width:1180px;margin:0 auto;padding-bottom:28px}
+.vf-sec-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:22px;border:1px solid rgba(37,217,120,.35);border-radius:18px;background:linear-gradient(135deg,rgba(6,48,30,.85),rgba(10,18,23,.92));box-shadow:0 18px 50px rgba(0,0,0,.22)}
+.vf-sec-heading h1{margin:5px 0 8px;font-size:clamp(28px,4vw,44px)}
+.vf-sec-heading p{max-width:760px;margin:0;color:var(--vf-admin-muted,#a8b5af);line-height:1.6}
+.vf-sec-shield{display:grid;place-items:center;flex:0 0 72px;height:72px;border:1px solid #25d978;border-radius:20px;background:rgba(37,217,120,.12);font-size:34px}
+.vf-sec-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.vf-sec-status-card{min-height:112px!important;display:flex;flex-direction:column;justify-content:center;gap:7px;border-color:rgba(148,163,184,.25)!important}
+.vf-sec-status-card small{color:var(--vf-admin-muted,#94a3b8);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+.vf-sec-status-card b{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+.vf-sec-status-card span{font-size:11px;color:#9ca3af}
+.vf-sec-status-card.vf-sec-ok{border-color:rgba(37,217,120,.55)!important;background:linear-gradient(145deg,rgba(8,55,34,.7),rgba(13,25,31,.95))!important}
+.vf-sec-status-card.vf-sec-warn,.vf-sec-status-card.vf-sec-error{border-color:rgba(245,158,11,.65)!important}
+.vf-sec-main-card,.vf-sec-side-card{padding:20px!important}
+.vf-sec-card-title{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}
+.vf-sec-card-title>span{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:rgba(37,217,120,.12);font-size:22px}
+.vf-sec-card-title h2{margin:0 0 4px;font-size:20px}
+.vf-sec-card-title p{margin:0}
+.vf-sec-form{display:grid;gap:13px}
+.vf-sec-form>label{display:grid;gap:7px;color:var(--vf-admin-text,#eef6ff);font-size:12px;font-weight:800}
+.vf-sec-field{display:flex;align-items:stretch;border:1px solid var(--vf-admin-border,#334155);border-radius:11px;background:var(--vf-ui-input,#0d1720);overflow:hidden}
+.vf-sec-field:focus-within{border-color:#25d978;box-shadow:0 0 0 3px rgba(37,217,120,.1)}
+.vf-sec-field input{min-width:0;flex:1;height:48px;padding:0 13px;border:0!important;outline:0!important;background:transparent!important;color:var(--vf-admin-text,#fff)!important;font-size:14px!important}
+.vf-sec-field button{flex:0 0 auto;padding:0 13px;border:0;border-left:1px solid var(--vf-admin-border,#334155);background:transparent;color:#70e9a2;font-size:9px;font-weight:900;cursor:pointer}
+.vf-sec-strength{display:flex;align-items:center;gap:10px}
+.vf-sec-strength i{position:relative;display:block;flex:1;height:6px;border-radius:999px;background:#26323b;overflow:hidden}
+.vf-sec-strength i:after{content:'';display:block;width:8%;height:100%;border-radius:inherit;background:#ef4444;transition:width .2s,background .2s}
+.vf-sec-strength i[data-score="1"]:after{width:25%;background:#ef4444}.vf-sec-strength i[data-score="2"]:after{width:50%;background:#f59e0b}.vf-sec-strength i[data-score="3"]:after{width:75%;background:#84cc16}.vf-sec-strength i[data-score="4"]:after{width:100%;background:#25d978}
+.vf-sec-strength span{min-width:82px;color:#9ca3af;font-size:9px;font-weight:900;text-align:right}
+.vf-sec-rules{margin:0;padding-left:19px;color:#9ca3af;font-size:11px;line-height:1.7}
+.vf-sec-primary{width:100%;min-height:50px;background:linear-gradient(135deg,#1fad61,#35dc82)!important;color:#03160a!important;font-weight:900!important}
+.vf-sec-message{display:none;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:800}.vf-sec-message.ok,.vf-sec-message.error{display:block}.vf-sec-message.ok{border:1px solid #25d978;background:rgba(37,217,120,.12);color:#86efac}.vf-sec-message.error{border:1px solid #ef4444;background:rgba(239,68,68,.1);color:#fecaca}
+.vf-sec-session-detail{display:grid;gap:9px;margin:4px 0 16px}
+.vf-sec-session-detail>div{display:flex;justify-content:space-between;gap:12px;padding:10px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(2,8,12,.2)}
+.vf-sec-session-detail small{color:#94a3b8}.vf-sec-session-detail b{text-align:right;font-size:11px;overflow-wrap:anywhere}
+.vf-sec-side-card>.btn{width:100%;min-height:44px}
+.vf-sec-note{display:grid;gap:4px;margin-top:14px;padding:12px;border-left:3px solid #e7b85c;background:rgba(231,184,92,.08);font-size:11px}.vf-sec-note b{color:#e7b85c}.vf-sec-note span{color:#9ca3af;line-height:1.5}
+@media(max-width:1000px){.vf-sec-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.vf-sec-heading{padding:16px}.vf-sec-shield{flex-basis:52px;height:52px;border-radius:15px;font-size:24px}.vf-sec-status-grid{grid-template-columns:1fr}.vf-sec-status-card{min-height:88px!important}.vf-sec-main-card,.vf-sec-side-card{padding:15px!important}.vf-sec-field input{height:46px}.vf-sec-session-detail>div{display:grid}}
+/* LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1_END */

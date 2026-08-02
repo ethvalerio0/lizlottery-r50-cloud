@@ -97,7 +97,7 @@ const REQUEST_BODY_MAX_BYTES = envBytes('VF_REQUEST_BODY_MAX_BYTES',1024*1024,16
 const RESULT_SOURCE_MAX_BYTES = envBytes('VF_RESULT_SOURCE_MAX_BYTES',2*1024*1024,64*1024,10*1024*1024);
 const RESULT_SOURCE_MAX_REDIRECTS = Math.max(0,Math.min(5,Number(process.env.VF_RESULT_SOURCE_MAX_REDIRECTS||3)));
 const RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST = new Set(String(process.env.VF_RESULT_SOURCE_PRIVATE_HOSTS||'').split(',').map(x=>x.trim().toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'')).filter(Boolean));
-const BOOTSTRAP_ADMIN_PASSWORD = String(process.env.VF_BOOTSTRAP_ADMIN_PASSWORD||'').trim() || ('Adm-'+crypto.randomBytes(12).toString('hex')+'A9');
+const BOOTSTRAP_ADMIN_PASSWORD = String(process.env.VF_BOOTSTRAP_ADMIN_PASSWORD||'').trim();
 const MUTATION_LOCK_ENABLED = envBool('VF_MUTATION_LOCK_ENABLED',true);
 const MUTATION_WARN_WAIT_MS = envMs('VF_MUTATION_WARN_WAIT_MS',1500);
 const STORAGE_MODE = String(process.env.VF_STORAGE||'json').trim().toLowerCase();
@@ -945,6 +945,13 @@ function ensureUserPasswordHashes(db){
 function ensureDb() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(DB_FILE)) {
+    if(!BOOTSTRAP_ADMIN_PASSWORD){
+      throw new Error('[SEGURIDAD MASTER] Para crear una base nueva configure VF_BOOTSTRAP_ADMIN_PASSWORD. La contraseña no se genera ni se imprime en los registros.');
+    }
+    const bootstrapPasswordError=passwordPolicyError(BOOTSTRAP_ADMIN_PASSWORD,'admin',12);
+    if(bootstrapPasswordError){
+      throw new Error('[SEGURIDAD MASTER] VF_BOOTSTRAP_ADMIN_PASSWORD no cumple la política: '+bootstrapPasswordError);
+    }
     const db = {
       meta: { name: 'LOTERIAS DOMINICANAS', version: '1.0.132', deviceSeq: 0, createdAt: now() },
       settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:30, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
@@ -969,7 +976,7 @@ function ensureDb() {
       ],
       tickets: [], results: [], payments: [], cashMovements: [], cashSessions: [], customers: [], resultSources: [], resultSourceLogs: [], printers: [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }], printQueue: [], hardwareAcceptanceRuns: [], goLiveApprovals: [], deploymentRollbackRequests: [], audit: [], auditArchive: [], deletedTicketsArchive: [], recoveryLog: []
     };
-    console.warn('[SEGURIDAD R47] Base nueva creada. Usuario Master: admin · Contraseña inicial: '+BOOTSTRAP_ADMIN_PASSWORD);
+    console.warn('[SEGURIDAD MASTER] Base nueva creada. Usuario Master: admin · credencial recibida de VF_BOOTSTRAP_ADMIN_PASSWORD · valor no mostrado.');
     ensureSubAdminRole(db);
     ensureSubAdminWorkspaceIsolation(db);
     ensureUserCreatorHierarchy(db);
@@ -1615,6 +1622,19 @@ function settingsRevisionOf(db){ return Number(db?.meta?.settingsRevision||0); }
 function bumpSettingsRevision(db){ db.meta=db.meta||{}; db.meta.settingsRevision=settingsRevisionOf(db)+1; return db.meta.settingsRevision; }
 
 const wsClients = new Set();
+function closeOtherUserWebSockets(userId,currentTokenHash,reason='Sesión administrativa cerrada por seguridad'){
+  const uid=Number(userId||0);
+  const keep=String(currentTokenHash||'');
+  let closed=0;
+  for(const client of wsClients){
+    if(!client||Number(client.userId)!==uid) continue;
+    if(keep&&timingSafeStringEqual(String(client.tokenHash||''),keep)) continue;
+    try{wsSend(client,'force_logout',{forceLogout:true,code:'MASTER_SECURITY_SESSION_REVOKED',message:reason});}catch{}
+    try{client.ws.close(4401,'Session revoked');}catch{}
+    closed++;
+  }
+  return closed;
+}
 function wsSend(client, type, payload){
   if(!client?.ws || client.ws.readyState !== 1) return;
   try{ client.ws.send(JSON.stringify({ type, payload, at: now() })); }catch{}
@@ -12092,6 +12112,49 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/auth/logout' && req.method==='POST'){
     const auth=getAuth(req,db); if(auth){ db.sessions=db.sessions.filter(s=>Number(s.id)!==Number(auth.session.id)); audit(db,'LOGOUT',auth.user.username,auth.user.username); writeDb(db); } return send(res,200,{ok:true});
   }
+  if(url.pathname==='/api/master/security/status' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede consultar esta seguridad'});
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    const activeSessions=(db.sessions||[]).filter(s=>Number(s.userId)===Number(auth.user.id)&&sessionIsAlive(s));
+    return send(res,200,{ok:true,data:{
+      username:String(auth.user.username||''),
+      passwordProtected:isPasswordHash(auth.user.password),
+      passwordChangedAt:auth.user.passwordChangedAt||null,
+      activeSessions:activeSessions.length,
+      otherSessions:Math.max(0,activeSessions.filter(s=>Number(s.id)!==Number(auth.session.id)).length),
+      currentSession:{createdAt:auth.session.createdAt||null,lastSeenAt:auth.session.lastSeenAt||null,expiresAt:auth.session.expiresAt||null,idleExpiresAt:auth.session.idleExpiresAt||null,clientType:auth.session.clientType||'web'},
+      loginProtection:{maximumFailures:LOGIN_MAX_FAILURES,windowMinutes:Math.round(LOGIN_WINDOW_MS/60000)},
+      sessionPolicy:{absoluteMinutes:Math.round(WEB_SESSION_TTL_MS/60000),idleMinutes:Math.round(WEB_SESSION_IDLE_MS/60000)},
+      passwordPolicy:{minimumLength:12,requiresLetters:true,requiresNumbers:true,blocksCommonPasswords:true,blocksUsername:true}
+    }});
+  }
+  if(url.pathname==='/api/master/security/revoke-other-sessions' && req.method==='POST'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede cerrar estas sesiones'});
+    const securityUsername='master-security:'+String(auth.user.username||'admin');
+    const rate=loginRateState(req,securityUsername);
+    if(rate.blocked){res.setHeader('Retry-After',String(rate.retryAfterSeconds));return send(res,429,{ok:false,code:'MASTER_SECURITY_RATE_LIMIT',message:'Demasiados intentos. Intente nuevamente más tarde.',retryAfterSeconds:rate.retryAfterSeconds});}
+    const b=await readBody(req);
+    if(!verifyPassword(String(b.currentPassword||''),auth.user.password)){
+      noteLoginFailure(req,securityUsername);
+      auditAuth(db,'MASTER_SECURITY_DENIED','Intento rechazado al cerrar otras sesiones',auth,{meta:{ip:requestIp(req)}});
+      writeDb(db,{bumpRevision:false});
+      return send(res,401,{ok:false,code:'BAD_CURRENT_PASSWORD',message:'La contraseña actual no es correcta'});
+    }
+    clearLoginFailures(req,securityUsername);
+    const before=(db.sessions||[]).filter(s=>Number(s.userId)===Number(auth.user.id)&&sessionIsAlive(s)).length;
+    const currentSessionId=Number(auth.session.id);
+    db.sessions=(db.sessions||[]).filter(s=>Number(s.userId)!==Number(auth.user.id)||Number(s.id)===currentSessionId);
+    const closed=Math.max(0,before-1);
+    const socketsClosed=closeOtherUserWebSockets(auth.user.id,auth.session.tokenHash,'El Administrador Master cerró las demás sesiones por seguridad.');
+    auditAuth(db,'MASTER_OTHER_SESSIONS_REVOKED',`Sesiones cerradas ${closed} · conexiones ${socketsClosed}`,auth,{meta:{closedSessions:closed,closedSockets:socketsClosed}});
+    writeDb(db);
+    return send(res,200,{ok:true,message:closed?'Las demás sesiones fueron cerradas correctamente.':'No había otras sesiones abiertas.',closedSessions:closed,closedSockets:socketsClosed});
+  }
+
   if(url.pathname==='/api/master/security/password' && req.method==='POST'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -12100,8 +12163,17 @@ const coreRequestHandler=async(req,res)=>{
     const currentPassword=String(b.currentPassword||'');
     const newPassword=String(b.newPassword||'');
     const confirmation=String(b.confirmPassword||'');
-    if(!verifyPassword(currentPassword,auth.user.password)) return send(res,401,{ok:false,code:'BAD_CURRENT_PASSWORD',message:'La contraseña actual no es correcta'});
-    {const passwordError=passwordPolicyError(newPassword,auth.user.username,10);if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
+    const securityUsername='master-security:'+String(auth.user.username||'admin');
+    const rate=loginRateState(req,securityUsername);
+    if(rate.blocked){res.setHeader('Retry-After',String(rate.retryAfterSeconds));return send(res,429,{ok:false,code:'MASTER_SECURITY_RATE_LIMIT',message:'Demasiados intentos. Intente nuevamente más tarde.',retryAfterSeconds:rate.retryAfterSeconds});}
+    if(!verifyPassword(currentPassword,auth.user.password)){
+      noteLoginFailure(req,securityUsername);
+      auditAuth(db,'MASTER_PASSWORD_CHANGE_DENIED','Contraseña actual incorrecta',auth,{meta:{ip:requestIp(req)}});
+      writeDb(db,{bumpRevision:false});
+      return send(res,401,{ok:false,code:'BAD_CURRENT_PASSWORD',message:'La contraseña actual no es correcta'});
+    }
+    clearLoginFailures(req,securityUsername);
+    {const passwordError=passwordPolicyError(newPassword,auth.user.username,12);if(passwordError)return send(res,400,{ok:false,code:'WEAK_PASSWORD',message:passwordError});}
     if(newPassword!==confirmation) return send(res,400,{ok:false,code:'PASSWORD_CONFIRMATION_MISMATCH',message:'La confirmación no coincide con la nueva contraseña'});
     if(verifyPassword(newPassword,auth.user.password)) return send(res,400,{ok:false,code:'PASSWORD_REUSED',message:'La nueva contraseña debe ser diferente de la actual'});
     auth.user.password=hashPassword(newPassword);
@@ -12111,9 +12183,10 @@ const coreRequestHandler=async(req,res)=>{
     const before=(db.sessions||[]).filter(s=>Number(s.userId)===Number(auth.user.id)).length;
     db.sessions=(db.sessions||[]).filter(s=>Number(s.userId)!==Number(auth.user.id)||Number(s.id)===currentSessionId);
     const closed=Math.max(0,before-1);
-    auditAuth(db,'MASTER_PASSWORD_CHANGE',`Contraseña Master cambiada · sesiones cerradas ${closed}`,auth,{meta:{closedSessions:closed}});
+    const socketsClosed=closeOtherUserWebSockets(auth.user.id,auth.session.tokenHash,'La contraseña del Administrador Master fue cambiada.');
+    auditAuth(db,'MASTER_PASSWORD_CHANGE',`Contraseña Master cambiada · sesiones cerradas ${closed} · conexiones ${socketsClosed}`,auth,{meta:{closedSessions:closed,closedSockets:socketsClosed}});
     writeDb(db);
-    return send(res,200,{ok:true,message:'Contraseña Master actualizada correctamente',closedSessions:closed,passwordChangedAt:auth.user.passwordChangedAt});
+    return send(res,200,{ok:true,message:'Contraseña Master actualizada correctamente',closedSessions:closed,closedSockets:socketsClosed,passwordChangedAt:auth.user.passwordChangedAt});
   }
 
   if(url.pathname==='/api/admin-designs' && req.method==='GET'){

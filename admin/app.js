@@ -1,3 +1,4 @@
+// LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1
 // LIZLOTTERY_H43_SP_GEO1_HF15_TICKET_WORKSPACE_STABLE_NETWORK_ADMIN
 // LIZLOTTERY_R50_H43_CREATED_BY_ACTIVACIONES_MONITOREO_LOCAL
 // LIZLOTTERY_H43_SP_GEO1_HF11_SCROLL_ANDROID7_SUBADMIN_DEVICE_REPAIR_PERMISSION_UI
@@ -1111,6 +1112,7 @@ function vf157AfterContentRender(scrollSnapshot){
     if(state.tab==='equipos'){restoreEquiposUiState();bindEquiposFocusGuard();updateEquiposPendingBanner()}
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
     if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
+    if(state.tab==='seguridad')setTimeout(vfSecLoadStatus,40);
     restoreAdminScroll(scrollSnapshot);
     const interaction=state._vf217Interaction;state._vf217Interaction=null;vf217RestoreInteraction(interaction);
   },0);
@@ -1660,6 +1662,108 @@ function loginView(){
     </main>
   `);
 }
+
+// ==================== FASE 1 · SEGURIDAD MASTER ====================
+function vfSecEsc(value){return vf152Esc(String(value==null?'':value))}
+function vfSecDate(value){return value?fmtDt(value):'Sin registro'}
+function vfSecTogglePassword(inputId,button){
+  const input=document.getElementById(inputId);if(!input)return;
+  const visible=input.type==='text';input.type=visible?'password':'text';
+  if(button)button.textContent=visible?'MOSTRAR':'OCULTAR';
+}
+function vfSecPasswordScore(value){
+  const text=String(value||'');let score=0;
+  if(text.length>=12)score++;if(text.length>=16)score++;
+  if(/[a-záéíóúüñ]/.test(text)&&/[A-ZÁÉÍÓÚÜÑ]/.test(text))score++;
+  if(/\d/.test(text))score++;if(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]/.test(text))score++;
+  return Math.min(4,score);
+}
+function vfSecUpdateStrength(){
+  const input=document.getElementById('vfSecNewPassword');
+  const meter=document.getElementById('vfSecStrength');
+  const label=document.getElementById('vfSecStrengthLabel');
+  if(!input||!meter||!label)return;
+  const score=vfSecPasswordScore(input.value);meter.dataset.score=String(score);
+  label.textContent=['MUY DÉBIL','DÉBIL','ACEPTABLE','FUERTE','MUY FUERTE'][score];
+}
+function masterSecurityHtml(){
+  if(!isSuperAdmin())return `<h1>Seguridad</h1><div class="card"><b>Acceso restringido</b><p class="small">Esta sección pertenece exclusivamente al Administrador Master.</p></div>`;
+  const changed=state.user?.passwordChangedAt;
+  return `<section class="vf-sec-shell">
+    <div class="vf-sec-heading"><div><span class="vf184-eyebrow">SOLO ADMINISTRADOR MASTER</span><h1>Seguridad Master</h1><p>Protege la cuenta principal, revisa las sesiones activas y cambia la contraseña sin afectar vendedores, dispositivos ni la APK.</p></div><span class="vf-sec-shield">🔐</span></div>
+    <div id="vfSecStatus" class="vf-sec-status-grid" aria-live="polite">
+      <article class="card vf-sec-status-card"><small>Protección de contraseña</small><b>Comprobando…</b></article>
+      <article class="card vf-sec-status-card"><small>Sesiones activas</small><b>Comprobando…</b></article>
+      <article class="card vf-sec-status-card"><small>Último cambio</small><b>${vfSecEsc(vfSecDate(changed))}</b></article>
+      <article class="card vf-sec-status-card"><small>Protección de acceso</small><b>5 intentos / 15 min</b></article>
+    </div>
+    <div class="vf-master-security-grid">
+      <article class="card vf-sec-main-card">
+        <div class="vf-sec-card-title"><span>🔑</span><div><h2>Cambiar contraseña Master</h2><p class="small">La nueva contraseña cerrará automáticamente las demás sesiones administrativas.</p></div></div>
+        <form id="vfSecPasswordForm" class="vf-sec-form" onsubmit="event.preventDefault();vfSecChangeMasterPassword()">
+          <label>Contraseña actual<div class="vf-sec-field"><input id="vfSecCurrentPassword" type="password" autocomplete="current-password" required><button type="button" onclick="vfSecTogglePassword('vfSecCurrentPassword',this)">MOSTRAR</button></div></label>
+          <label>Nueva contraseña<div class="vf-sec-field"><input id="vfSecNewPassword" type="password" autocomplete="new-password" minlength="12" oninput="vfSecUpdateStrength()" required><button type="button" onclick="vfSecTogglePassword('vfSecNewPassword',this)">MOSTRAR</button></div></label>
+          <div class="vf-sec-strength"><i id="vfSecStrength" data-score="0"></i><span id="vfSecStrengthLabel">MUY DÉBIL</span></div>
+          <label>Confirmar nueva contraseña<div class="vf-sec-field"><input id="vfSecConfirmPassword" type="password" autocomplete="new-password" minlength="12" required><button type="button" onclick="vfSecTogglePassword('vfSecConfirmPassword',this)">MOSTRAR</button></div></label>
+          <ul class="vf-sec-rules"><li>Mínimo 12 caracteres.</li><li>Debe incluir letras y números.</li><li>No puede contener el usuario ni ser una clave común.</li></ul>
+          <button id="vfSecChangeButton" class="btn vf-sec-primary" type="submit">Actualizar contraseña de forma segura</button>
+          <div id="vfSecMessage" class="vf-sec-message" role="status"></div>
+        </form>
+      </article>
+      <aside class="card vf-sec-side-card">
+        <div class="vf-sec-card-title"><span>🖥️</span><div><h2>Sesiones administrativas</h2><p class="small">La sesión que estás usando permanecerá abierta.</p></div></div>
+        <div id="vfSecSessionDetail" class="vf-sec-session-detail">Consultando sesiones…</div>
+        <button class="btn ghost" type="button" onclick="vfSecRevokeOtherSessions()">Cerrar las demás sesiones</button>
+        <div class="vf-sec-note"><b>Importante</b><span>Esta acción no desactiva dispositivos, no elimina usuarios y no cambia permisos.</span></div>
+      </aside>
+    </div>
+  </section>`;
+}
+async function vfSecLoadStatus(){
+  if(state.tab!=='seguridad'||!isSuperAdmin())return;
+  const host=document.getElementById('vfSecStatus');if(!host)return;
+  const r=await api('/api/master/security/status?_='+Date.now(),{timeoutMs:20000});
+  if(!r?.ok){host.innerHTML=`<article class="card vf-sec-status-card vf-sec-error"><small>Estado</small><b>${vfSecEsc(r?.message||'No se pudo consultar')}</b></article>`;return;}
+  const d=r.data||{};
+  host.innerHTML=`
+    <article class="card vf-sec-status-card ${d.passwordProtected?'vf-sec-ok':'vf-sec-warn'}"><small>Protección de contraseña</small><b>${d.passwordProtected?'Scrypt activado':'Revisión necesaria'}</b></article>
+    <article class="card vf-sec-status-card"><small>Sesiones activas</small><b>${Number(d.activeSessions||0)}</b><span>${Number(d.otherSessions||0)} adicional(es)</span></article>
+    <article class="card vf-sec-status-card"><small>Último cambio</small><b>${vfSecEsc(vfSecDate(d.passwordChangedAt))}</b></article>
+    <article class="card vf-sec-status-card"><small>Protección de acceso</small><b>${Number(d.loginProtection?.maximumFailures||5)} intentos / ${Number(d.loginProtection?.windowMinutes||15)} min</b></article>`;
+  const detail=document.getElementById('vfSecSessionDetail');
+  if(detail)detail.innerHTML=`<div><small>Sesión actual</small><b>${vfSecEsc(String(d.currentSession?.clientType||'web').toUpperCase())}</b></div><div><small>Última actividad</small><b>${vfSecEsc(vfSecDate(d.currentSession?.lastSeenAt))}</b></div><div><small>Vencimiento</small><b>${vfSecEsc(vfSecDate(d.currentSession?.expiresAt))}</b></div>`;
+}
+function vfSecShowMessage(message,ok=false){const box=document.getElementById('vfSecMessage');if(!box)return;box.textContent=String(message||'');box.className='vf-sec-message '+(ok?'ok':'error')}
+async function vfSecChangeMasterPassword(){
+  if(!isSuperAdmin())return alert('Solo el Administrador Master puede cambiar esta contraseña.');
+  const currentPassword=String(document.getElementById('vfSecCurrentPassword')?.value||'');
+  const newPassword=String(document.getElementById('vfSecNewPassword')?.value||'');
+  const confirmPassword=String(document.getElementById('vfSecConfirmPassword')?.value||'');
+  if(!currentPassword||!newPassword||!confirmPassword)return vfSecShowMessage('Complete los tres campos.');
+  if(newPassword.length<12)return vfSecShowMessage('La nueva contraseña debe tener al menos 12 caracteres.');
+  if(newPassword!==confirmPassword)return vfSecShowMessage('La confirmación no coincide.');
+  const button=document.getElementById('vfSecChangeButton');if(button){button.disabled=true;button.textContent='Actualizando…'}
+  try{
+    const r=await api('/api/master/security/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword,confirmPassword}),timeoutMs:30000});
+    if(!r?.ok)return vfSecShowMessage(r?.message||'No se pudo cambiar la contraseña.');
+    ['vfSecCurrentPassword','vfSecNewPassword','vfSecConfirmPassword'].forEach(id=>{const input=document.getElementById(id);if(input)input.value=''});vfSecUpdateStrength();
+    if(state.user)state.user.passwordChangedAt=r.passwordChangedAt||new Date().toISOString();
+    vfSecShowMessage(`${r.message||'Contraseña actualizada.'} Se cerraron ${Number(r.closedSessions||0)} sesión(es) adicional(es).`,true);
+    await vfSecLoadStatus();
+  }finally{if(button){button.disabled=false;button.textContent='Actualizar contraseña de forma segura'}}
+}
+async function vfSecRevokeOtherSessions(){
+  if(!isSuperAdmin())return alert('Solo el Administrador Master puede realizar esta acción.');
+  const currentPassword=prompt('SEGURIDAD MASTER\n\nEscriba su contraseña actual para cerrar las demás sesiones:');
+  if(currentPassword===null)return;
+  if(!currentPassword)return alert('Debe escribir la contraseña actual.');
+  if(!confirm('Se cerrarán las demás sesiones del Administrador Master. La sesión actual permanecerá abierta. ¿Continuar?'))return;
+  const r=await api('/api/master/security/revoke-other-sessions',{method:'POST',body:JSON.stringify({currentPassword}),timeoutMs:30000});
+  if(!r?.ok)return alert(r?.message||'No se pudieron cerrar las sesiones.');
+  alert(`${r.message}\nSesiones cerradas: ${Number(r.closedSessions||0)}`);await vfSecLoadStatus();
+}
+// ==================== FIN FASE 1 · SEGURIDAD MASTER ====================
+
 function render(){if(!state.user)return loginView(); if(state.tab==='equipos') captureEquiposUiState(); const d=state.data||{}; d.tickets=vf151Array(d.tickets); d.stats=(d.stats&&typeof d.stats==='object'&&!Array.isArray(d.stats))?d.stats:{}; d.branches=vf151Array(d.branches); d.lotteries=vf151Array(d.lotteries); d.devices=vf151Array(d.devices); d.users=vf151Array(d.users); d.results=vf151Array(d.results); d.customers=vf151Array(d.customers); d.audit=vf151Array(d.audit); d.payments=vf151Array(d.payments); d.cashMovements=vf151Array(d.cashMovements); d.cashSessions=vf151Array(d.cashSessions); d.resultSources=vf151Array(d.resultSources); d.printers=vf151Array(d.printers); d.printQueue=vf151Array(d.printQueue); d.settings=(d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings))?d.settings:{};
 if(state.tab==='dashboard')return layout(vf156DashboardHtml(d));
 if(state.tab==='subadmins')return layout(subAdminTerritoryHtml());
