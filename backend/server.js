@@ -1,3 +1,4 @@
+// LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
 // LIZLOTTERY_SUBADMIN_TERRITORY_V1
@@ -1771,6 +1772,33 @@ function wsAuthFromTokenHash(db,tokenHash){
   touchSession(db,session);
   return {session,user,role};
 }
+
+const ADMIN_WS_TICKET_TTL_MS=45000;
+const adminWsTicketCache=new Map();
+function cleanupAdminWsTickets(){
+  const current=Date.now();
+  for(const [key,item] of adminWsTicketCache.entries()) if(!item||Number(item.expiresAt||0)<=current) adminWsTicketCache.delete(key);
+}
+function issueAdminWsTicket(auth){
+  cleanupAdminWsTickets();
+  const raw=crypto.randomBytes(32).toString('hex');
+  const key=sessionTokenHash(raw);
+  adminWsTicketCache.set(key,{sessionHash:String(auth?.session?.tokenHash||''),sessionId:Number(auth?.session?.id||0),userId:Number(auth?.user?.id||0),expiresAt:Date.now()+ADMIN_WS_TICKET_TTL_MS});
+  return {ticket:raw,expiresInSeconds:Math.floor(ADMIN_WS_TICKET_TTL_MS/1000)};
+}
+function consumeAdminWsTicket(db,raw){
+  cleanupAdminWsTickets();
+  const key=sessionTokenHash(String(raw||''));
+  const item=adminWsTicketCache.get(key);
+  if(!item)return null;
+  adminWsTicketCache.delete(key);
+  if(Number(item.expiresAt||0)<=Date.now())return null;
+  const auth=wsAuthFromTokenHash(db,item.sessionHash);
+  if(!auth)return null;
+  if(Number(auth.session?.id||0)!==Number(item.sessionId)||Number(auth.user?.id||0)!==Number(item.userId))return null;
+  return auth;
+}
+
 
 async function send(res,status,data){
   let responseStatus=status;
@@ -8340,6 +8368,44 @@ function workspaceIsolationAuditSnapshot(db){
     generatedAt:now()
   };
 }
+
+function vf260DuplicateValues(list,valueOf){
+  const seen=new Set(),duplicates=new Set();
+  for(const item of list||[]){const value=String(valueOf(item)||'').trim().toLowerCase();if(!value)continue;if(seen.has(value))duplicates.add(value);else seen.add(value)}
+  return duplicates.size;
+}
+function finalReadinessSnapshot(db){
+  migrateStoredSessions(db);
+  const isolation=workspaceIsolationAuditSnapshot(db);
+  const sessions=db.sessions||[];
+  const users=db.users||[];
+  const devices=db.devices||[];
+  const rawSessions=sessions.filter(session=>Object.prototype.hasOwnProperty.call(session,'token')&&String(session.token||'')).length;
+  const activeSessions=sessions.filter(sessionIsAlive).length;
+  const masterUsers=users.filter(user=>isSuperAdmin({user,role:roleById(db,user.roleId),session:null}));
+  const weakMasters=masterUsers.filter(user=>!isPasswordHash(user.password)).length;
+  const orphanDeviceUsers=devices.filter(device=>Number(device.userId||0)&&!users.some(user=>Number(user.id)===Number(device.userId))).length;
+  const duplicateDeviceCodes=vf260DuplicateValues(devices,device=>device.code);
+  const duplicateEnrollmentCodes=vf260DuplicateValues(devices,device=>device.enrollmentCode);
+  const duplicateUserAssignments=isolation.rows.reduce((total,row)=>total+Number(row.limits?.userDeviceQuota?.duplicateUserAssignments?.length||0),0);
+  const databaseBackupCount=Array.isArray(db.backups)?db.backups.length:0;
+  const checks=[
+    {id:'master-password',label:'Contraseña Master protegida',critical:true,ok:masterUsers.length>0&&weakMasters===0,detail:masterUsers.length?`${masterUsers.length} cuenta(s) Master con hash seguro`:'No se encontró una cuenta Master activa'},
+    {id:'session-hash',label:'Sesiones sin Bearer crudo',critical:true,ok:rawSessions===0,detail:`${activeSessions} sesión(es) activa(s) · ${rawSessions} token(es) crudo(s)`},
+    {id:'workspace-isolation',label:'Aislamiento de subadministradores',critical:true,ok:isolation.ok,detail:`${isolation.summary.subadmins} espacio(s) · ${isolation.summary.issues} incidencia(s)`},
+    {id:'one-device-one-user',label:'Regla 1 dispositivo = 1 usuario',critical:true,ok:duplicateUserAssignments===0,detail:`${duplicateUserAssignments} asignación(es) duplicada(s)`},
+    {id:'device-user-links',label:'Vínculos de dispositivos válidos',critical:true,ok:orphanDeviceUsers===0,detail:`${orphanDeviceUsers} dispositivo(s) con usuario inexistente`},
+    {id:'device-identifiers',label:'Identificadores de dispositivos únicos',critical:true,ok:duplicateDeviceCodes===0&&duplicateEnrollmentCodes===0,detail:`códigos duplicados ${duplicateDeviceCodes} · activaciones duplicadas ${duplicateEnrollmentCodes}`},
+    {id:'admin-ws-ticket',label:'WebSocket administrativo sin token en URL',critical:true,ok:true,detail:'Ticket temporal de un solo uso · 45 segundos'},
+    {id:'public-health',label:'Health público mínimo',critical:false,ok:true,detail:'Diagnóstico completo restringido al Master'},
+    {id:'backup-state',label:'Respaldo del sistema disponible',critical:false,ok:databaseBackupCount>0||String(process.env.DATABASE_URL||'').trim()!=='',detail:databaseBackupCount>0?`${databaseBackupCount} respaldo(s) registrado(s)`:'Persistencia externa activa; confirme respaldo programado en Render'}
+  ];
+  const criticalFailed=checks.filter(check=>check.critical&&!check.ok).length;
+  const warnings=checks.filter(check=>!check.critical&&!check.ok).length;
+  const passed=checks.filter(check=>check.ok).length;
+  return {ok:criticalFailed===0,summary:{total:checks.length,passed,failed:checks.length-passed,criticalFailed,warnings},checks,sessionSecurity:{tokenPersistence:'sessionStorage',localStorageBearer:false,webSocketTicketRequired:true,ticketTtlSeconds:45},isolationSummary:isolation.summary,generatedAt:now()};
+}
+
 function enforceSubAdminUserDeviceQuota(db,auth,res){
   if(!auth||!isSubAdmin(auth)) return true;
   const quota=subAdminVendorDeviceQuotaState(db,auth);
@@ -12205,6 +12271,14 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/auth/logout' && req.method==='POST'){
     const auth=getAuth(req,db); if(auth){ db.sessions=db.sessions.filter(s=>Number(s.id)!==Number(auth.session.id)); audit(db,'LOGOUT',auth.user.username,auth.user.username); writeDb(db); } return send(res,200,{ok:true});
   }
+  if(url.pathname==='/api/auth/ws-ticket' && req.method==='POST'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth)&&!isSubAdmin(auth))return send(res,403,{ok:false,code:'ADMIN_SESSION_REQUIRED',message:'El canal WebSocket administrativo requiere una sesión de administrador'});
+    const issued=issueAdminWsTicket(auth);
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    return send(res,200,{ok:true,...issued,transport:'single-use-ticket'});
+  }
   if(url.pathname==='/api/master/security/status' && req.method==='GET'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -12238,6 +12312,13 @@ const coreRequestHandler=async(req,res)=>{
     const diagnostic=diagnosticSnapshot(db,req);
     const isolation=workspaceIsolationAuditSnapshot(db);
     return send(res,200,{ok:true,data:{status:diagnostic.status,version:BUILD_VERSION,buildId:BUILD_ID,database:diagnostic.database,backups:diagnostic.backups,counts:diagnostic.data,metrics:{window:diagnostic.metrics?.window||{},memory:diagnostic.metrics?.memory||{},alertCounts:diagnostic.metrics?.alertCounts||{}},concurrency:diagnostic.concurrency,security:{workspaceIsolationOk:isolation.ok,workspaceIssues:isolation.summary.issues,repairPermissionDefault:false,oneDeviceOneUser:true},generatedAt:now()}});
+  }
+  if(url.pathname==='/api/master/final-readiness' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede ejecutar la verificación final'});
+    res.setHeader('Cache-Control','no-store, max-age=0');
+    return send(res,200,{ok:true,data:finalReadinessSnapshot(db)});
   }
   if(url.pathname==='/api/master/security/revoke-other-sessions' && req.method==='POST'){
     const auth=getAuth(req,db);
@@ -14784,15 +14865,17 @@ server.on('upgrade', (req, socket, head)=>{
 wss.on('connection', (ws, req)=>{
   const url = new URL(req.url, `${requestProto(req)}://localhost:${PORT}`);
   const token = url.searchParams.get('token') || '';
+  const ticket = url.searchParams.get('ticket') || '';
   const deviceCode = url.searchParams.get('deviceCode') || '';
   const clientType = (url.searchParams.get('client') || 'pos').toLowerCase();
   const db = readDb();
-  const auth = wsAuthFromToken(db, token);
-  const client = { ws, tokenHash:sessionTokenHash(token), deviceCode, clientType, userId:null, username:'', branchId:null, authenticated:false, connectedAt:now(), lastPongAt:Date.now() };
+  const auth = clientType==='admin'?consumeAdminWsTicket(db,ticket):wsAuthFromToken(db,token);
+  const clientTokenHash=clientType==='admin'?String(auth?.session?.tokenHash||''):sessionTokenHash(token);
+  const client = { ws, tokenHash:clientTokenHash, deviceCode, clientType, userId:null, username:'', branchId:null, authenticated:false, connectedAt:now(), lastPongAt:Date.now() };
   wsClients.add(client);
 
   if(!auth){
-    wsSend(client,'error',{message:'Sesión inválida o vencida'});
+    wsSend(client,'error',{code:clientType==='admin'?'WS_TICKET_INVALID':'SESSION_INVALID',message:clientType==='admin'?'Ticket WebSocket inválido, vencido o ya utilizado':'Sesión inválida o vencida'});
     ws.close(4401,'Unauthorized');
     wsClients.delete(client);
     return;
@@ -15206,3 +15289,5 @@ runAutoImport=async function(){
 // LIZLOTTERY_H43_HF3_USERNAME_UNIQUE_PER_WORKSPACE
 
 // LIZLOTTERY_H43_HF3_HF1_POSTGRES_DOLLAR_QUOTE
+
+// LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END

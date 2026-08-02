@@ -1114,3 +1114,23 @@ body:has(.vf347-login-shell){
 .vf245-audit-row .ok{color:#4ade80;font-weight:800}.vf245-audit-row .warn{color:#fbbf24;font-weight:800}
 @media(max-width:760px){.vf245-audit-title{display:grid}.vf245-audit-title>b{justify-self:start}.vf245-workspace-audit{padding:14px}}
 /* LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1_END */
+
+
+/* LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1 */
+.vf260-final-readiness{display:grid;gap:14px;border:1px solid rgba(59,130,246,.38);background:linear-gradient(145deg,rgba(9,18,38,.96),rgba(13,34,38,.94));box-shadow:0 18px 45px rgba(0,0,0,.22)}
+.vf260-final-readiness.ok{border-color:rgba(34,197,94,.5)}
+.vf260-final-readiness.warn{border-color:rgba(245,158,11,.6)}
+.vf260-final-title{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.vf260-final-title small{display:block;color:#93c5fd;font-weight:900;letter-spacing:.1em;margin-bottom:4px}
+.vf260-final-title h2{margin:0;font-size:clamp(18px,2vw,25px)}
+.vf260-final-title>b{font-size:24px;color:#d1fae5;white-space:nowrap}
+.vf260-final-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px}
+.vf260-final-checks>div{display:flex;gap:10px;align-items:flex-start;padding:11px;border-radius:13px;border:1px solid rgba(148,163,184,.2);background:rgba(2,6,23,.38)}
+.vf260-final-checks>div>span{display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:50%;font-weight:1000}
+.vf260-final-checks>div.ok>span{background:rgba(34,197,94,.2);color:#86efac}
+.vf260-final-checks>div.warn>span{background:rgba(245,158,11,.2);color:#fcd34d}
+.vf260-final-checks p{display:grid;gap:3px;margin:0;min-width:0}
+.vf260-final-checks small{color:#94a3b8;line-height:1.35}
+.vf260-final-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#94a3b8;font-size:12px}
+@media(max-width:720px){.vf260-final-title,.vf260-final-foot{align-items:stretch;flex-direction:column}.vf260-final-checks{grid-template-columns:1fr}}
+/* LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END */

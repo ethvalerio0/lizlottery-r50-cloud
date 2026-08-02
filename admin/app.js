@@ -1,3 +1,4 @@
+// LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 // LIZLOTTERY_FASE_1_SEGURIDAD_MASTER_V1
 // LIZLOTTERY_H43_SP_GEO1_HF15_TICKET_WORKSPACE_STABLE_NETWORK_ADMIN
@@ -31,19 +32,18 @@ const SADMIN_REMEMBER_KEY='vf_sadmin_remember_access';
 const SADMIN_SAVED_USER_KEY='vf_sadmin_saved_username';
 function vf215SadminRememberEnabled(){try{return VF_SADMIN_MODE&&localStorage.getItem(SADMIN_REMEMBER_KEY)==='1'}catch{return false}}
 function vf215SadminSavedUsername(){try{return VF_SADMIN_MODE?String(localStorage.getItem(SADMIN_SAVED_USER_KEY)||''):''}catch{return''}}
-function vf215PersistSadminAccess(tokenValue,username,remember){
+function vf215PersistSadminAccess(_tokenValue,username,remember){
   if(!VF_SADMIN_MODE)return;
   try{
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
     if(remember){
       localStorage.setItem(SADMIN_REMEMBER_KEY,'1');
       localStorage.setItem(SADMIN_SAVED_USER_KEY,String(username||'').trim());
-      localStorage.setItem(ADMIN_TOKEN_KEY,String(tokenValue||''));
     }else{
       localStorage.removeItem(SADMIN_REMEMBER_KEY);
       localStorage.removeItem(SADMIN_SAVED_USER_KEY);
-      localStorage.removeItem(ADMIN_TOKEN_KEY);
     }
-  }catch(e){console.warn('[SADMIN RECORDAR]',e)}
+  }catch(e){console.warn('[SADMIN RECORDAR USUARIO]',e)}
 }
 function vf215ClearSadminSavedAccess(){
   if(!VF_SADMIN_MODE)return;
@@ -55,15 +55,11 @@ function vf215ClearSadminSavedAccess(){
 }
 if(VF_SADMIN_MODE){document.documentElement.classList.add('vf-sadmin-mobile-root');document.title='Sadmin';}
 const vf215InitialRemember=vf215SadminRememberEnabled();
-let token=sessionStorage.getItem(ADMIN_TOKEN_KEY)||((!VF_SADMIN_MODE||vf215InitialRemember)?localStorage.getItem(ADMIN_TOKEN_KEY):'')||'';
+let token=sessionStorage.getItem(ADMIN_TOKEN_KEY)||'';
 try{
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
   if(token)sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
-  if(VF_SADMIN_MODE){
-    if(!vf215InitialRemember)localStorage.removeItem(ADMIN_TOKEN_KEY);
-  }else{
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
-  }
-}catch(e){console.warn('[SESION INICIAL]',e)}
+}catch(e){console.warn('[SESION WEB SEGURA]',e)}
 const ADMIN_NAV_TABS=['dashboard','subadmins','seguridad','equipos','control','usuarios','lotuser','superpale','roles','bancas','dispositivos','loterias','horarios','ventas','ventasgeneral','tickets','validar','clientes','resultados','fuentes','premios','monitoreo','caja','cierre','reportes','auditoria','impresion','ticketdiseno','compatibilidad','syncapk','limites','diseno','ajustes'];
 function loadSavedAdminTab(){
   try{
@@ -1116,7 +1112,7 @@ function vf157AfterContentRender(scrollSnapshot){
     if(state.tab==='equipos'){restoreEquiposUiState();bindEquiposFocusGuard();updateEquiposPendingBanner()}
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
     if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
-    if(state.tab==='seguridad')setTimeout(()=>{vfSecLoadStatus();vf245LoadWorkspaceAudit()},40);
+    if(state.tab==='seguridad')setTimeout(()=>{vfSecLoadStatus();vf245LoadWorkspaceAudit();vf260LoadFinalReadiness()},40);
     if(state.tab==='ajustes'&&isSuperAdmin())setTimeout(vf230LoadSettingsCards,50);
     if(state.tab==='ventasgeneral')setTimeout(()=>vf230LoadSalesPro(false),40);
     restoreAdminScroll(scrollSnapshot);
@@ -1557,11 +1553,11 @@ function loginView(){
     <label class="vf347-remember-row">
       <input id="vf215SadminRemember" type="checkbox" ${remembered?'checked':''}>
       <span class="vf347-check-ui" aria-hidden="true"></span>
-      <span>Recordar acceso en este equipo</span>
+      <span>Recordar usuario en este equipo</span>
     </label>`:'';
   const clearSavedHtml=isSub?`
     <button type="button" class="vf347-clear-session" onclick="clearAdminSession()">
-      Limpiar sesion guardada
+      Limpiar usuario recordado
     </button>`:'';
 
   return el(`
@@ -1704,6 +1700,7 @@ function masterSecurityHtml(){
       <article class="card vf-sec-status-card"><small>Protección de acceso</small><b>5 intentos / 15 min</b></article>
     </div>
     <div id="vf245WorkspaceAudit" class="card vf245-workspace-audit" aria-live="polite"><b>Comprobando aislamiento de subadministradores…</b><span>La verificación se realiza directamente en el servidor.</span></div>
+    <div id="vf260FinalReadiness" class="card vf260-final-readiness" aria-live="polite"><div><small>FASE 7 · CIERRE FINAL</small><h2>Comprobando integridad general…</h2></div><span>La revisión es de solo lectura.</span></div>
     <div class="vf-master-security-grid">
       <article class="card vf-sec-main-card">
         <div class="vf-sec-card-title"><span>🔑</span><div><h2>Cambiar contraseña Master</h2><p class="small">La nueva contraseña cerrará automáticamente las demás sesiones administrativas.</p></div></div>
@@ -1963,6 +1960,19 @@ function vf177GoLiveCard(){return `<article class="card vf230-settings-card"><di
 function vf175ReleaseCard(){const r=state.data?.settings?.apkRelease||{};return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📦</span><div><h2>Versión APK publicada</h2><p class="small">Información de distribución configurada.</p></div></div><div class="vf230-settings-status"><b>${vf152Esc(r.version||'Sin versión publicada')}</b><small>${r.mandatory?'Actualización obligatoria':'Actualización opcional'}${r.publishedAt?' · '+vf152Esc(fmtDt(r.publishedAt)):''}</small></div><button class="btn ghost" onclick="go('syncapk')">Abrir publicación APK</button></article>`}
 function vf172RuntimeCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🖥️</span><div><h2>Servidor y almacenamiento</h2><p class="small">Entorno, HTTPS y base de datos activa.</p></div></div><div id="vf230RuntimeStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar servidor</button></article>`}
 function vf174ObservabilityCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>📡</span><div><h2>Observabilidad</h2><p class="small">Solicitudes, latencia, memoria y alertas.</p></div></div><div id="vf230ObservabilityStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar métricas</button></article>`}
+function vf260FinalReadinessCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>✅</span><div><h2>Cierre final del sistema</h2><p class="small">Verificación de solo lectura sobre sesiones, aislamiento, dispositivos y respaldos.</p></div></div><div id="vf260FinalReadinessStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Repetir verificación</button></article>`}
+function vf260ReadinessStatusHtml(d){const s=d?.summary||{};return `<b>${d?.ok?'LISTO':'REVISAR'} · ${Number(s.passed||0)}/${Number(s.total||0)} controles</b><small>Críticos pendientes ${Number(s.criticalFailed||0)} · advertencias ${Number(s.warnings||0)} · sesiones web seguras ${d?.sessionSecurity?.webSocketTicketRequired?'sí':'revisar'}</small>`}
+async function vf260LoadFinalReadiness(){
+  if(state.tab!=='seguridad'||!isSuperAdmin())return;
+  const host=document.getElementById('vf260FinalReadiness');if(!host)return;
+  try{
+    const r=await api('/api/master/final-readiness?_='+Date.now(),{timeoutMs:20000});
+    if(!r?.ok)throw new Error(r?.message||'No se pudo completar la verificación final');
+    const d=r.data||{},checks=Array.isArray(d.checks)?d.checks:[];
+    host.className='card vf260-final-readiness '+(d.ok?'ok':'warn');
+    host.innerHTML=`<div class="vf260-final-title"><div><small>FASE 7 · CIERRE FINAL</small><h2>${d.ok?'Sistema preparado para operación':'Revisión final necesaria'}</h2></div><b>${Number(d.summary?.passed||0)}/${Number(d.summary?.total||0)}</b></div><div class="vf260-final-checks">${checks.map(x=>`<div class="${x.ok?'ok':'warn'}"><span>${x.ok?'✓':'!'}</span><p><b>${vfSecEsc(x.label||x.id||'Control')}</b><small>${vfSecEsc(x.detail||'')}</small></p></div>`).join('')}</div><div class="vf260-final-foot"><span>Generado ${vfSecEsc(vfSecDate(d.generatedAt))}</span><button class="btn ghost" type="button" onclick="vf260LoadFinalReadiness()">Verificar nuevamente</button></div>`;
+  }catch(error){host.className='card vf260-final-readiness warn';host.innerHTML=`<b>No se pudo completar la verificación final</b><span>${vfSecEsc(error?.message||error)}</span>`}
+}
 function vf245ProtectedHealthCard(){return `<article class="card vf230-settings-card"><div class="vf230-settings-title"><span>🛡️</span><div><h2>Diagnóstico protegido</h2><p class="small">Estado técnico visible solamente para el Administrador Master.</p></div></div><div id="vf245ProtectedHealthStatus" class="vf230-settings-status">Comprobando…</div><button class="btn ghost" onclick="vf230LoadSettingsCards()">Actualizar diagnóstico</button></article>`}
 function vf230SettingsStatus(id,html,error=''){
   const el=document.getElementById(id);if(!el)return;
@@ -1974,7 +1984,8 @@ async function vf230LoadSettingsCards(){
     api('/api/go-live/readiness?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230GoLiveStatus',`<b>${vf152Esc(x.status||'—')} · ${Number(x.score||0)}%</b><small>${Number(x.criticalFailed||0)} requisito(s) crítico(s) pendiente(s)</small>`)}).catch(e=>vf230SettingsStatus('vf230GoLiveStatus','',e.message)),
     api('/api/runtime?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf172Runtime=x;vf230SettingsStatus('vf230RuntimeStatus',`<b>${vf152Esc(x.buildVersion||'—')} · ${x.secure?'HTTPS':'HTTP'}</b><small>${vf152Esc(x.environment||'—')} · almacenamiento ${vf152Esc(x.storage?.primary||'—')}</small>`)}).catch(e=>vf230SettingsStatus('vf230RuntimeStatus','',e.message)),
     api('/api/observability/metrics?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{};vf230SettingsStatus('vf230ObservabilityStatus',`<b>${Number(x.window?.requests||0)} solicitudes · p95 ${Number(x.window?.p95Ms||0)} ms</b><small>Errores ${Number(x.window?.errorRatePct||0)}% · memoria ${Number(x.memory?.rssMb||0)} MB · alertas ${Number(x.alertCounts?.active||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf230ObservabilityStatus','',e.message)),
-    api('/api/master/diagnostics/health?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{},dbState=x.database?.status||x.database?.mode||x.database?.provider||'activo';vf230SettingsStatus('vf245ProtectedHealthStatus',`<b>${vf152Esc(String(x.status||'—').toUpperCase())} · ${vf152Esc(x.version||'—')}</b><small>Base ${vf152Esc(dbState)} · aislamiento ${x.security?.workspaceIsolationOk?'correcto':'revisar'} · incidencias ${Number(x.security?.workspaceIssues||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf245ProtectedHealthStatus','',e.message))
+    api('/api/master/diagnostics/health?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);const x=r.data||{},dbState=x.database?.status||x.database?.mode||x.database?.provider||'activo';vf230SettingsStatus('vf245ProtectedHealthStatus',`<b>${vf152Esc(String(x.status||'—').toUpperCase())} · ${vf152Esc(x.version||'—')}</b><small>Base ${vf152Esc(dbState)} · aislamiento ${x.security?.workspaceIsolationOk?'correcto':'revisar'} · incidencias ${Number(x.security?.workspaceIssues||0)}</small>`)}).catch(e=>vf230SettingsStatus('vf245ProtectedHealthStatus','',e.message)),
+    api('/api/master/final-readiness?_='+Date.now()).then(r=>{if(!r.ok)throw new Error(r.message);vf230SettingsStatus('vf260FinalReadinessStatus',vf260ReadinessStatusHtml(r.data||{}))}).catch(e=>vf230SettingsStatus('vf260FinalReadinessStatus','',e.message))
   ];
   await Promise.allSettled(tasks);
 }
@@ -2353,7 +2364,7 @@ if(state.tab==='ajustes')return layout(`<h1>Ajustes del sistema</h1>
 ${vf177GoLiveCard()+
 vf175ReleaseCard()+
 vf172RuntimeCard()}
-${vf174ObservabilityCard()+vf245ProtectedHealthCard()}
+${vf174ObservabilityCard()+vf245ProtectedHealthCard()+vf260FinalReadinessCard()}
 <div class="card vf155-company-card"><h2>Empresa y marca</h2>
   <div class="vf155-company-grid">
     <label class="small"><span>Nombre empresa</span><input id="setCompany" class="inp" value="${d.settings.companyName||'LOTERIAS DOMINICANAS'}"></label>
@@ -3208,8 +3219,25 @@ async function importRDResults(){
   alert('Modo: '+(r.mode||'—')+'\nImportados: '+Number(r.imported||0)+' · Recalculados: '+Number(r.touched||0)+(details?'\n\n'+details:''));
   await refresh(); setTimeout(vf155LoadRdStatus,60);
 }
-let adminWs=null, adminWsConnected=false;
-function connectAdminWs(){if(!token)return; if(adminWs){try{adminWs.close()}catch{}} const proto=location.protocol==='https:'?'wss:':'ws:'; adminWs=new WebSocket(proto+'//'+location.host+'/ws?token='+encodeURIComponent(token)+'&client=admin'); adminWs.onopen=()=>{adminWsConnected=true; startDeviceLivePoll(); vf217SetSyncUi('', 'Sistema conectado'); if(state.tab==='equipos')updateEquiposPendingBanner()}; adminWs.onclose=()=>{adminWsConnected=false; vf217SetSyncUi('slow','Reconectando · últimos datos visibles'); if(state.tab==='equipos')updateEquiposPendingBanner(); setTimeout(connectAdminWs,5000)}; adminWs.onmessage=async(ev)=>{let msg={}; try{msg=JSON.parse(ev.data)}catch{return} if(msg.type==='ping'){try{adminWs.send(JSON.stringify({type:'pong'}))}catch{}; return} /* V190_FIX_IGNORE_ENROLL_HEARTBEAT */ if(msg.type==='device:enroll'&&msg.payload?.heartbeat===true)return; if(msg.type==='permissions:update'&&state.data?.users){const u=state.data.users.find(x=>Number(x.id)===Number(msg.payload?.userId)); if(u){ if(msg.payload?.modulePermissions)u.modulePermissions=msg.payload.modulePermissions; if(msg.payload?.superPalePairs)u.superPalePairs=msg.payload.superPalePairs; if(msg.payload?.superPaleBlockedPairs)u.superPaleBlockedPairs=msg.payload.superPaleBlockedPairs; if(msg.payload?.lotteryAccessMode!==undefined)u.lotteryAccessMode=msg.payload.lotteryAccessMode;if(msg.payload?.allowedLotteryIds!==undefined)u.allowedLotteryIds=Array.isArray(msg.payload.allowedLotteryIds)?msg.payload.allowedLotteryIds:[]; }} if(msg.type==='device:enroll'||msg.type==='devices:purge'||msg.type==='device:update'){ await refreshLiveDevices(); if(['dispositivos','control','dashboard','equipos'].includes(state.tab)){ if(state.tab==='equipos'){ const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok!==false)state.data=next; if(state.data?.user) state.user=state.data.user; await refreshLiveDevices(); if(msg.type==='device:enroll'&&msg.payload?.enrollmentCode){ state.equiposFlash=msg.payload.enrollmentCode; setTimeout(()=>{state.equiposFlash=null; if(state.tab==='equipos'&&!isEquiposFormFocused())render()},8000) } queueEquiposRender() } else if(state.tab==='dispositivos'&&msg.type==='device:enroll') { const ae=document.activeElement; const typing=!!(ae&&['INPUT','SELECT','TEXTAREA'].includes(ae.tagName)); if(!typing)render(); } else { /* V160: demás eventos actualizan estado sin redibujar */ } } return } if(['usuarios','superpale','limites','ajustes','syncapk'].includes(state.tab)) return; if(['sync:refresh','ticket:update','client:join','client:leave','device:update','settings:update','results:update','force_logout','permissions:update'].includes(msg.type)) void vf159BackgroundSync()};}
+let adminWs=null, adminWsConnected=false, adminWsTicketRequest=null, adminWsReconnectTimer=null;
+function vf260ScheduleAdminWsReconnect(){clearTimeout(adminWsReconnectTimer);if(token)adminWsReconnectTimer=setTimeout(connectAdminWs,5000)}
+function connectAdminWs(){
+  if(!token)return;
+  if(adminWs&&(adminWs.readyState===WebSocket.OPEN||adminWs.readyState===WebSocket.CONNECTING))return;
+  if(adminWsTicketRequest)return;
+  adminWsTicketRequest=(async()=>{
+    const ticketResponse=await api('/api/auth/ws-ticket?_='+Date.now(),{method:'POST',body:'{}',timeoutMs:15000});
+    if(!ticketResponse?.ok||!ticketResponse.ticket)throw new Error(ticketResponse?.message||'No se pudo crear el canal seguro');
+    const proto=location.protocol==='https:'?'wss:':'ws:';
+    adminWs=new WebSocket(proto+'//'+location.host+'/ws?ticket='+encodeURIComponent(ticketResponse.ticket)+'&client=admin');
+    adminWs.onopen=()=>{adminWsConnected=true; startDeviceLivePoll(); vf217SetSyncUi('', 'Sistema conectado'); if(state.tab==='equipos')updateEquiposPendingBanner()}; adminWs.onclose=()=>{adminWsConnected=false; vf217SetSyncUi('slow','Reconectando · últimos datos visibles'); if(state.tab==='equipos')updateEquiposPendingBanner(); vf260ScheduleAdminWsReconnect()}; adminWs.onmessage=async(ev)=>{let msg={}; try{msg=JSON.parse(ev.data)}catch{return} if(msg.type==='ping'){try{adminWs.send(JSON.stringify({type:'pong'}))}catch{}; return} /* V190_FIX_IGNORE_ENROLL_HEARTBEAT */ if(msg.type==='device:enroll'&&msg.payload?.heartbeat===true)return; if(msg.type==='permissions:update'&&state.data?.users){const u=state.data.users.find(x=>Number(x.id)===Number(msg.payload?.userId)); if(u){ if(msg.payload?.modulePermissions)u.modulePermissions=msg.payload.modulePermissions; if(msg.payload?.superPalePairs)u.superPalePairs=msg.payload.superPalePairs; if(msg.payload?.superPaleBlockedPairs)u.superPaleBlockedPairs=msg.payload.superPaleBlockedPairs; if(msg.payload?.lotteryAccessMode!==undefined)u.lotteryAccessMode=msg.payload.lotteryAccessMode;if(msg.payload?.allowedLotteryIds!==undefined)u.allowedLotteryIds=Array.isArray(msg.payload.allowedLotteryIds)?msg.payload.allowedLotteryIds:[]; }} if(msg.type==='device:enroll'||msg.type==='devices:purge'||msg.type==='device:update'){ await refreshLiveDevices(); if(['dispositivos','control','dashboard','equipos'].includes(state.tab)){ if(state.tab==='equipos'){ const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok!==false)state.data=next; if(state.data?.user) state.user=state.data.user; await refreshLiveDevices(); if(msg.type==='device:enroll'&&msg.payload?.enrollmentCode){ state.equiposFlash=msg.payload.enrollmentCode; setTimeout(()=>{state.equiposFlash=null; if(state.tab==='equipos'&&!isEquiposFormFocused())render()},8000) } queueEquiposRender() } else if(state.tab==='dispositivos'&&msg.type==='device:enroll') { const ae=document.activeElement; const typing=!!(ae&&['INPUT','SELECT','TEXTAREA'].includes(ae.tagName)); if(!typing)render(); } else { /* V160: demás eventos actualizan estado sin redibujar */ } } return } if(['usuarios','superpale','limites','ajustes','syncapk'].includes(state.tab)) return; if(['sync:refresh','ticket:update','client:join','client:leave','device:update','settings:update','results:update','force_logout','permissions:update'].includes(msg.type)) void vf159BackgroundSync()};
+  })().catch(error=>{
+    adminWsConnected=false;
+    console.warn('[WS ADMIN TICKET]',error?.message||error);
+    vf217SetSyncUi('slow','Reconectando · canal seguro');
+    vf260ScheduleAdminWsReconnect();
+  }).finally(()=>{adminWsTicketRequest=null});
+}
 window.go=go;
 window.vf151OpenDevicesModule=vf151OpenDevicesModule;
 window.logout=logout;
@@ -4675,3 +4703,5 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 // LIZLOTTERY_H43_HF2_SUBADMIN_DEVICE_APPROVAL_UI
 
 // LIZLOTTERY_FASES_4_Y_5_AISLAMIENTO_SEGURIDAD_TECNICA_V1_END
+
+// LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
