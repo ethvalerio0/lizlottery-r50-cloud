@@ -1104,8 +1104,203 @@ function validateDurableState(value){
   if(!Array.isArray(value.users)||!value.settings||typeof value.settings!=='object') throw new Error('El estado PostgreSQL no contiene usuarios/configuración válidos');
   return value;
 }
+/* LIZLOTTERY_POSTGRES_MIRROR_HF1 */
+let h43RoleMirrorLastError='';
+
+function h43RoleMirrorDefaultValue(column,role,roleId){
+  const name=String(column?.column_name||'');
+  const dataType=String(column?.data_type||'').toLowerCase();
+  const udtName=String(column?.udt_name||'').toLowerCase();
+
+  const roleName=String(
+    role?.name||
+    role?.label||
+    role?.code||
+    role?.key||
+    ('Rol '+roleId)
+  ).trim()||('Rol '+roleId);
+
+  const roleCode=String(
+    role?.code||
+    role?.key||
+    roleName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g,'')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g,'_')
+      .replace(/^_+|_+$/g,'')||
+    ('ROLE_'+roleId)
+  ).slice(0,100);
+
+  const known={
+    id:roleId,
+    name:roleName,
+    label:roleName,
+    code:roleCode,
+    key:roleCode,
+    slug:roleCode.toLowerCase(),
+    description:String(role?.description||role?.detail||'Rol sincronizado desde el estado durable'),
+    active:role?.active!==false,
+    enabled:role?.active!==false,
+    is_active:role?.active!==false,
+    is_system:!!(role?.system||role?.isSystem),
+    system:!!(role?.system||role?.isSystem),
+    permissions:Array.isArray(role?.permissions)?role.permissions:[],
+    permission_keys:Array.isArray(role?.permissions)?role.permissions:[],
+    admin_tabs:Array.isArray(role?.adminTabs)?role.adminTabs:[],
+    admin_grants:Array.isArray(role?.adminGrants)?role.adminGrants:[],
+    created_at:role?.createdAt||now(),
+    updated_at:now()
+  };
+
+  if(Object.prototype.hasOwnProperty.call(known,name)){
+    return {has:true,value:known[name]};
+  }
+
+  const required=
+    String(column?.is_nullable||'YES').toUpperCase()==='NO' &&
+    (column?.column_default===null||column?.column_default===undefined);
+
+  if(!required) return {has:false,value:null};
+
+  if(dataType==='boolean') return {has:true,value:false};
+  if(['smallint','integer','bigint','numeric','decimal','real','double precision'].includes(dataType)){
+    return {has:true,value:0};
+  }
+  if(dataType==='json'||dataType==='jsonb') return {has:true,value:{}};
+  if(dataType==='array'||udtName.startsWith('_')) return {has:true,value:[]};
+  if(dataType.includes('timestamp')||dataType==='date') return {has:true,value:now()};
+
+  return {has:true,value:''};
+}
+
+async function h43SyncRolesTable(state,queryable=durablePool){
+  if(!queryable||!Array.isArray(state?.users)){
+    return {ok:true,synced:0,skipped:0};
+  }
+
+  try{
+    const schemaResult=await queryable.query(
+      `SELECT column_name,data_type,udt_name,is_nullable,column_default
+       FROM information_schema.columns
+       WHERE table_schema=$1 AND table_name='roles'
+       ORDER BY ordinal_position`,
+      [DURABLE_STATE_SCHEMA]
+    );
+
+    const schemaColumns=new Map(
+      (schemaResult.rows||[]).map(column=>[String(column.column_name),column])
+    );
+
+    if(!schemaColumns.size){
+      return {
+        ok:false,
+        synced:0,
+        skipped:0,
+        error:'La tabla relacional roles no existe'
+      };
+    }
+
+    const rolesById=new Map();
+
+    for(const role of (Array.isArray(state?.roles)?state.roles:[])){
+      const roleId=Number(role?.id||0);
+      if(roleId) rolesById.set(roleId,role);
+    }
+
+    for(const user of state.users){
+      const roleId=Number(user?.roleId||0);
+      if(roleId&&!rolesById.has(roleId)){
+        rolesById.set(roleId,{
+          id:roleId,
+          name:'Rol '+roleId,
+          code:'ROLE_'+roleId,
+          description:'Rol recuperado para conservar la integridad del espejo relacional',
+          active:true
+        });
+      }
+    }
+
+    let synced=0;
+    let skipped=0;
+
+    for(const [roleId,role] of [...rolesById.entries()].sort((a,b)=>a[0]-b[0])){
+      const insertColumns=[];
+      const insertValues=[];
+      const placeholders=[];
+
+      for(const [columnName,column] of schemaColumns){
+        const resolved=h43RoleMirrorDefaultValue(column,role,roleId);
+        if(!resolved.has) continue;
+
+        insertColumns.push(columnName);
+        insertValues.push(
+          ['json','jsonb'].includes(String(column.data_type).toLowerCase())
+            ? JSON.stringify(resolved.value??null)
+            : resolved.value
+        );
+
+        const position=insertValues.length;
+        const dataType=String(column.data_type||'').toLowerCase();
+
+        placeholders.push(
+          dataType==='jsonb'
+            ? `${position}::jsonb`
+            : (dataType==='json' ? `${position}::json` : `${position}`)
+        );
+      }
+
+      if(!insertColumns.includes('id')){
+        skipped++;
+        continue;
+      }
+
+      const updateColumns=insertColumns.filter(
+        column=>!['id','created_at'].includes(column)
+      );
+
+      const updateSql=updateColumns.length
+        ? updateColumns.map(column=>`${column}=EXCLUDED.${column}`).join(',')
+        : 'id=EXCLUDED.id';
+
+      await queryable.query(
+        `INSERT INTO ${DURABLE_STATE_SCHEMA}.roles(${insertColumns.join(',')})
+         VALUES(${placeholders.join(',')})
+         ON CONFLICT(id) DO UPDATE SET ${updateSql}`,
+        insertValues
+      );
+
+      synced++;
+    }
+
+    h43RoleMirrorLastError='';
+    return {ok:skipped===0,synced,skipped};
+  }catch(error){
+    const message=String(error?.message||error);
+
+    if(message!==h43RoleMirrorLastError){
+      h43RoleMirrorLastError=message;
+      console.error(
+        '[H43 HF2][ROLES] No se pudo preparar el espejo de roles:',
+        message
+      );
+    }
+
+    return {
+      ok:false,
+      synced:0,
+      skipped:0,
+      error:message
+    };
+  }
+}
+
 async function h43SyncUsersTable(state,queryable=durablePool){
   if(!queryable||!Array.isArray(state?.users))return {ok:true,synced:0,skipped:0};
+  const roleMirror=await h43SyncRolesTable(state,queryable);
+  if(!roleMirror.ok){
+    return {ok:false,synced:0,skipped:state.users.length,error:roleMirror.error||'No fue posible sincronizar roles'};
+  }
   try{
     const schemaResult=await queryable.query(
       `SELECT column_name,data_type,udt_name,is_nullable,column_default
@@ -1216,7 +1411,10 @@ async function durableDrain(){
       if(result.rowCount!==1){
         durableLeaseLost=true;
         durableReady=false;
-        throw new Error('La instancia perdió el control de escritura PostgreSQL ante un despliegue más nuevo');
+        durablePendingJson=null;
+        durableLastError='';
+        console.log('[R50 H2][DURABLE][HANDOFF_OK] La instancia anterior cedió el control de escritura al despliegue nuevo');
+        break;
       }
       await h43SyncUsersTable(parsed);
       durableWriteCount++;
