@@ -1,5 +1,6 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
 // LIZLOTTERY_SUBADMIN_DEVICE_QUOTA_HF2_V3
+// LIZLOTTERY_MASTER_USER_QUOTA_FINAL_HF4
 // LIZLOTTERY_SUBADMIN_USER_SLOT_HF1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
@@ -8537,16 +8538,19 @@ function subAdminVendorDeviceQuotaState(db,auth){
   const branches=subAdminOwnedBranches(db,owner);
   const branchIds=new Set(branches.map(b=>Number(b.id)).filter(Boolean));
   const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===ownerId&&subAdminUserOccupiesSlot(u));
+
+  // Los dispositivos siguen controlados y auditados, pero no son requisito previo para crear usuarios.
   const registeredDevices=(db.devices||[]).filter(d=>{
     const owned=Number(workspaceOwnerIdForRecord(db,d))===ownerId||Number(d.managedByUserId)===ownerId||branchIds.has(Number(d.branchId));
     return owned&&deviceEligibleForSubAdminUserSlot(d);
   });
-  const deviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
-  const legacyVendorLimit=normalizeSubAdminCountLimit(owner.vendorLimit,-1);
-  const capacityByDevices=deviceLimit<0?registeredDevices.length:Math.min(deviceLimit,registeredDevices.length);
-  // HF2 V3: deviceLimit del Master es el límite administrativo único.
-  // La capacidad real continúa limitada por dispositivos registrados.
-  const effectiveLimit=capacityByDevices;
+
+  // El mismo número fijado por el Master limita por separado usuarios y dispositivos.
+  // Ejemplo: límite 5 = hasta 5 usuarios y hasta 5 dispositivos, sin exigir registrar primero los equipos.
+  const masterUserLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
+  const unlimited=masterUserLimit<0;
+  const effectiveLimit=unlimited?null:masterUserLimit;
+
   const assignedByVendor=new Map();
   for(const device of registeredDevices){
     const userId=Number(device.userId||0);
@@ -8555,26 +8559,40 @@ function subAdminVendorDeviceQuotaState(db,auth){
     list.push(Number(device.id));
     assignedByVendor.set(userId,list);
   }
-  const duplicateUserAssignments=[...assignedByVendor.entries()].filter(([,ids])=>ids.length>1).map(([userId,deviceIds])=>({userId,deviceIds}));
+
+  const duplicateUserAssignments=[...assignedByVendor.entries()]
+    .filter(([,ids])=>ids.length>1)
+    .map(([userId,deviceIds])=>({userId,deviceIds}));
+
   const used=vendors.length;
+  const remaining=unlimited?null:Math.max(0,effectiveLimit-used);
+
   return {
     applicable:true,
-    rule:'ONE_DEVICE_ONE_USER',
+    rule:'MASTER_ASSIGNED_USER_LIMIT',
     limit:effectiveLimit,
     used,
-    remaining:Math.max(0,effectiveLimit-used),
-    unlimited:false,
-    overLimit:used>effectiveLimit,
+    remaining,
+    unlimited,
+    overLimit:!unlimited&&used>effectiveLimit,
+
+    // Información de dispositivos: no reduce ni habilita el cupo de usuarios.
     registeredDevices:registeredDevices.length,
-    masterDeviceLimit:deviceLimit,
-    legacyVendorLimit,
-    capacityByDevices,
+    masterDeviceLimit:masterUserLimit,
+    masterUserLimit,
+    legacyVendorLimit:normalizeSubAdminCountLimit(owner.vendorLimit,-1),
+    capacityByDevices:registeredDevices.length,
+    deviceRegistrationRequiredForUserCreation:false,
+
     assignedUsers:[...assignedByVendor.keys()].filter(Boolean).length,
     unassignedDevices:registeredDevices.filter(d=>!Number(d.userId||0)).length,
     duplicateUserAssignments,
-    message:used>=effectiveLimit
-      ?`No hay dispositivos disponibles para crear otro usuario (${used}/${effectiveLimit}). La regla obligatoria es 1 dispositivo = 1 usuario.`
-      :`Puede crear ${Math.max(0,effectiveLimit-used)} usuario(s) adicional(es).`
+
+    message:unlimited
+      ?`El Master autorizó usuarios ilimitados. Usuarios creados: ${used}.`
+      :used>=effectiveLimit
+        ?`Límite de usuarios alcanzado (${used}/${effectiveLimit}). El Master debe aumentar el cupo o eliminar un usuario.`
+        :`Puede crear ${remaining} usuario(s) adicional(es). Los dispositivos pueden registrarse y asignarse después.`
   };
 }
 function subAdminLimitState(db,auth){
@@ -8676,13 +8694,25 @@ function finalReadinessSnapshot(db){
 function enforceSubAdminUserDeviceQuota(db,auth,res){
   if(!auth||!isSubAdmin(auth)) return true;
   const quota=subAdminVendorDeviceQuotaState(db,auth);
-  if(quota&&quota.used<quota.limit) return true;
+
+  if(!quota){
+    send(res,409,{
+      ok:false,
+      code:'SUBADMIN_USER_QUOTA_UNAVAILABLE',
+      message:'No se pudo consultar el cupo de usuarios asignado por el Master.',
+      rule:'MASTER_ASSIGNED_USER_LIMIT'
+    });
+    return false;
+  }
+
+  if(quota.unlimited===true||Number(quota.used||0)<Number(quota.limit||0)) return true;
+
   send(res,409,{
     ok:false,
-    code:'SUBADMIN_ONE_DEVICE_ONE_USER_LIMIT',
-    message:`No puede crear otro usuario. Tiene ${quota?.registeredDevices||0} dispositivo(s) registrado(s), ${quota?.used||0} usuario(s) y un máximo efectivo de ${quota?.limit||0}. Cada dispositivo permite exactamente un usuario. El Administrador Master debe autorizar y registrar otro dispositivo.`,
+    code:'SUBADMIN_USER_LIMIT_REACHED',
+    message:`No puede crear otro usuario. Tiene ${Number(quota.used||0)} de ${Number(quota.limit||0)} usuarios autorizados por el Master. Elimine un usuario o solicite aumentar el cupo.`,
     userDeviceQuota:quota,
-    rule:'1_DEVICE_1_USER'
+    rule:'MASTER_ASSIGNED_USER_LIMIT'
   });
   return false;
 }
