@@ -1164,30 +1164,381 @@ function applyRoleInterfaceTheme(){
   document.body.style.setProperty('--vf-sub-soft',t.soft);
 }
 function subAdminSessionBannerHtml(){return isSubAdmin()?`<div class="vf-subadmin-session-banner"><span>◈ Panel Subadministrador</span><span>Solo sus bancas y movimientos autorizados</span></div>`:''}
+/* LIZLOTTERY_WEB_UI_INTERNA_V2 */
+function lizV2Esc(value){
+  return String(value??'').replace(/[&<>"']/g,ch=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[ch]));
+}
+
+function lizV2Icon(tab){
+  const icons={
+    dashboard:'⌂',control:'◫',subadmins:'♙',seguridad:'◇',
+    usuarios:'♙',lotuser:'◉',bancas:'▦',dispositivos:'▣',equipos:'▣',
+    loterias:'◉',horarios:'◷',ventas:'◆',ventasgeneral:'◆',
+    tickets:'▤',validar:'✓',premios:'★',resultados:'♛',fuentes:'⌁',
+    monitoreo:'⌁',reportes:'▥',caja:'▰',cierre:'◫',auditoria:'◇',
+    superpale:'∞',limites:'⌁',ticketdiseno:'✦',diseno:'✦',
+    impresion:'▣',ajustes:'⚙',syncapk:'↻',compatibilidad:'▦'
+  };
+  return icons[tab]||'•';
+}
+
+function lizV2Label(tab){
+  const labels={
+    dashboard:'Inicio',
+    control:'Centro de control',
+    subadmins:'Subadministradores',
+    seguridad:'Seguridad Master',
+    usuarios:'Usuarios',
+    lotuser:'Loterías por vendedor',
+    bancas:'Bancas',
+    dispositivos:'Dispositivos',
+    equipos:'Activar equipos',
+    loterias:'Loterías',
+    horarios:'Horarios',
+    ventas:'Ventas',
+    ventasgeneral:'Ventas por banca',
+    tickets:'Tickets',
+    validar:'Validar tickets',
+    premios:'Premios',
+    resultados:'Resultados',
+    fuentes:'Fuentes de resultados',
+    monitoreo:'Monitoreo',
+    reportes:'Reportes',
+    caja:'Caja',
+    cierre:'Cierre diario',
+    auditoria:'Auditoría',
+    superpale:'Súper Palé',
+    limites:'Límites de venta',
+    ticketdiseno:'Diseño del ticket',
+    diseno:'Diseños visuales',
+    impresion:'Impresión',
+    ajustes:'Configuración',
+    syncapk:'Sincronización APK',
+    compatibilidad:'Compatibilidad'
+  };
+  return labels[tab]||String(tab||'').replace(/[_-]+/g,' ');
+}
+
+function lizV2PageTitle(content,tab){
+  const match=String(content||'').match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  if(match){
+    const tmp=document.createElement('div');
+    tmp.innerHTML=match[1];
+    const text=String(tmp.textContent||'').replace(/\s+/g,' ').trim();
+    if(text)return text.replace(/^[^\p{L}\p{N}]+/u,'').trim();
+  }
+  return lizV2Label(tab);
+}
+
+function lizV2PageSubtitle(tab){
+  const subtitles={
+    dashboard:'Resumen general de la actividad del sistema.',
+    control:'Supervisa el estado operativo y los accesos.',
+    subadmins:'Administra espacios, permisos y dispositivos asignados.',
+    seguridad:'Controles exclusivos de protección del Administrador Master.',
+    usuarios:'Gestiona usuarios, accesos, permisos y sesiones.',
+    lotuser:'Define las loterías disponibles para cada vendedor.',
+    bancas:'Organiza sucursales, responsables y configuraciones.',
+    dispositivos:'Revisa dispositivos registrados, estados y asignaciones.',
+    equipos:'Autoriza y asigna los dispositivos que solicitan acceso.',
+    loterias:'Administra loterías, sorteos y disponibilidad.',
+    horarios:'Configura horarios de operación y cierre.',
+    ventas:'Consulta y administra las operaciones de venta.',
+    ventasgeneral:'Analiza las ventas por banca y usuario.',
+    tickets:'Consulta, valida y gestiona los tickets.',
+    validar:'Confirma el estado y autenticidad de los tickets.',
+    premios:'Gestiona premios, pagos y pendientes.',
+    resultados:'Administra y publica resultados de loterías.',
+    fuentes:'Configura fuentes oficiales y de respaldo.',
+    monitoreo:'Observa ventas, tickets y actividad en tiempo real.',
+    reportes:'Genera reportes claros para la toma de decisiones.',
+    caja:'Controla aperturas, cierres y movimientos de caja.',
+    cierre:'Revisa y crea cierres operativos diarios.',
+    auditoria:'Consulta acciones y eventos importantes del sistema.',
+    superpale:'Configura combinaciones y reglas de Súper Palé.',
+    limites:'Define límites por lotería, jugada y monto.',
+    ticketdiseno:'Personaliza la presentación del ticket impreso.',
+    diseno:'Administra las opciones visuales permitidas.',
+    impresion:'Configura impresoras y preferencias de impresión.',
+    ajustes:'Ajusta el comportamiento general del sistema.',
+    syncapk:'Supervisa la sincronización entre servidor y APK.',
+    compatibilidad:'Revisa dispositivos y plataformas compatibles.'
+  };
+  return subtitles[tab]||'Gestión administrativa del sistema LIZ.';
+}
+
+function lizV2CleanPageContent(content){
+  return String(content||'').replace(/<h1[^>]*>[\s\S]*?<\/h1>/i,'').trim();
+}
+
+function lizV2GroupForTab(tab){
+  const groups={
+    dashboard:'Panel',control:'Panel',subadmins:'Panel',seguridad:'Panel',
+    usuarios:'Personal',lotuser:'Personal',
+    bancas:'Operación',dispositivos:'Operación',equipos:'Operación',
+    loterias:'Operación',horarios:'Operación',compatibilidad:'Operación',
+    ventas:'Ventas',ventasgeneral:'Ventas',tickets:'Ventas',validar:'Ventas',premios:'Ventas',
+    resultados:'Resultados',fuentes:'Resultados',
+    monitoreo:'Reportes',reportes:'Reportes',caja:'Reportes',cierre:'Reportes',
+    auditoria:'Sistema',syncapk:'Sistema',
+    superpale:'Configuración',limites:'Configuración',ticketdiseno:'Configuración',
+    diseno:'Configuración',impresion:'Configuración',ajustes:'Configuración'
+  };
+  return groups[tab]||'Más';
+}
+
+function lizV2NavHtml(nav){
+  const order=['Panel','Personal','Operación','Ventas','Resultados','Reportes','Sistema','Configuración','Más'];
+  const byGroup={};
+  nav.forEach(tab=>{
+    const group=lizV2GroupForTab(tab);
+    (byGroup[group]||(byGroup[group]=[])).push(tab);
+  });
+
+  return order.filter(group=>byGroup[group]?.length).map(group=>`
+    <section class="liz-v2-nav-group" data-group="${lizV2Esc(group)}">
+      <div class="liz-v2-nav-caption">${lizV2Esc(group)}</div>
+      <div class="liz-v2-nav-list">
+        ${byGroup[group].map(tab=>`
+          <button type="button"
+            class="liz-v2-nav-item ${state.tab===tab?'is-active':''}"
+            data-liz-tab="${lizV2Esc(tab)}"
+            onclick="go('${String(tab).replace(/'/g,"\\'")}');lizV2ToggleSidebar(false)">
+            <span class="liz-v2-nav-icon" aria-hidden="true">${lizV2Icon(tab)}</span>
+            <span class="liz-v2-nav-label">${lizV2Esc(lizV2Label(tab))}</span>
+            <span class="liz-v2-nav-arrow" aria-hidden="true">›</span>
+          </button>`).join('')}
+      </div>
+    </section>`).join('');
+}
+
+function lizV2ClockText(){
+  try{
+    return new Intl.DateTimeFormat('es-DO',{
+      hour:'numeric',minute:'2-digit',hour12:true
+    }).format(new Date());
+  }catch{
+    return new Date().toLocaleTimeString();
+  }
+}
+
+function lizV2DateText(){
+  try{
+    return new Intl.DateTimeFormat('es-DO',{
+      day:'2-digit',month:'long',year:'numeric'
+    }).format(new Date());
+  }catch{
+    return new Date().toLocaleDateString();
+  }
+}
+
+function lizV2UpdateClock(){
+  const time=document.querySelector('[data-liz-clock]');
+  const date=document.querySelector('[data-liz-date]');
+  if(time)time.textContent=lizV2ClockText();
+  if(date)date.textContent=lizV2DateText();
+}
+
+function lizV2EnsureClock(){
+  lizV2UpdateClock();
+  if(window.__lizV2ClockTimer)return;
+  window.__lizV2ClockTimer=setInterval(lizV2UpdateClock,30000);
+}
+
+function lizV2ToggleSidebar(force){
+  const open=typeof force==='boolean'?force:!document.body.classList.contains('liz-v2-sidebar-open');
+  document.body.classList.toggle('liz-v2-sidebar-open',open);
+}
+
+function lizV2EnhancePage(main){
+  if(!main)return;
+
+  main.querySelectorAll('.card').forEach(card=>{
+    card.classList.add('liz-v2-content-card');
+  });
+
+  main.querySelectorAll('table').forEach(table=>{
+    table.classList.add('liz-v2-data-table');
+    if(!table.parentElement?.classList.contains('liz-v2-table-scroll')){
+      const wrapper=document.createElement('div');
+      wrapper.className='liz-v2-table-scroll';
+      table.parentNode.insertBefore(wrapper,table);
+      wrapper.appendChild(table);
+    }
+  });
+
+  main.querySelectorAll('input,select,textarea').forEach(control=>{
+    control.classList.add('liz-v2-form-control');
+  });
+
+  main.querySelectorAll('button').forEach(button=>{
+    if(button.closest('.liz-v2-topbar')||button.closest('.liz-v2-sidebar'))return;
+    button.classList.add('liz-v2-action-control');
+  });
+
+  main.querySelectorAll('.grid').forEach(grid=>{
+    grid.classList.add('liz-v2-content-grid');
+  });
+
+  main.querySelectorAll('[style*="background:#2a2410"],[style*="background:#2a1215"],[style*="background:#241b08"],[style*="background:#0b2118"],[style*="background:#1a1608"],[style*="background:#1a0d0f"],[style*="background:#0f2c1b"],[style*="background:#241706"],[style*="background:#171005"],[style*="background:#1b1030"],[style*="background:#0f2a1a"]').forEach(node=>{
+    node.classList.add('liz-v2-neutralized-panel');
+  });
+}
+
+window.lizV2ToggleSidebar=lizV2ToggleSidebar;
+
 function layout(content){
   document.body.classList.remove("liz-v2-auth-mode");
-  vf184EnsureCompleteUiStyle();applyRoleInterfaceTheme();
-  content=subAdminSessionBannerHtml()+content;
-  const existingSide=document.querySelector('.side');
-  const scrollSnapshot=state._resetScrollOnNextRender?{windowY:0,mainY:0,sideY:Number(existingSide?.scrollTop||0)}:captureAdminScroll();
+  document.body.classList.add("liz-v2-admin-mode");
+
+  if(typeof applyRoleInterfaceTheme==='function')applyRoleInterfaceTheme();
+  if(typeof vf184EnsureCompleteUiStyle==='function')vf184EnsureCompleteUiStyle();
+
+  content=(typeof subAdminSessionBannerHtml==='function'?subAdminSessionBannerHtml():'')+String(content||'');
+
+  const existingSide=document.querySelector('.liz-v2-sidebar');
+  const scrollSnapshot=state._resetScrollOnNextRender
+    ? {windowY:0,mainY:0,sideY:Number(existingSide?.scrollTop||0)}
+    : (typeof captureAdminScroll==='function'
+        ? captureAdminScroll()
+        : {windowY:window.scrollY||0,mainY:0,sideY:Number(existingSide?.scrollTop||0)});
+
   state._resetScrollOnNextRender=false;
+
   const superOnly=new Set(['ajustes','subadmins','seguridad']);
-  const nav=ADMIN_NAV_TABS.filter(t=>isSuperAdmin()?true:(!superOnly.has(t)&&hasAdminTab(t)));
-  const roleLabel=state.role?.name||'';
-  const scopeHint=isSubAdmin()?' · Espacio independiente':(isSuperAdmin()?' · Master':'');
-  const navLabels={subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activar equipos',lotuser:'Loterías por usuario',ventas:'Registrar venta',ventasgeneral:'Ventas Pro',ticketdiseno:'Diseño del ticket',syncapk:'Sincronización APK'};
-  const signature=vf157ShellSignature(nav,roleLabel,scopeHint)+'|'+String(state.data?.adminDesign?.id||state.user?.adminDesignId||'')+'|V184';
-  const app=document.getElementById('app');let wrap=app?.querySelector('.wrap'),side=wrap?.querySelector('.side'),main=wrap?.querySelector('.main');const stableShell=!!(wrap&&side&&main&&wrap.dataset.vf157ShellSignature===signature);
-  const smoothRender=!!state._vf217SmoothRender;state._vf217SmoothRender=false;
-  const pageHtml=`<div class="${smoothRender?'vf217-page-stable':'vf184-page-enter'}">${content}</div>`;
-  if(!stableShell){
-    const groups=vf184NavGroupHtml(nav,navLabels);
-    el(`<div class="wrap vf184-shell" data-vf157-stable-shell="1"><aside class="side vf184-sidebar"><div class="vf184-side-brand">${adminBrandHtml()}<div class="vf184-user-mini"><span class="vf184-avatar">${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><div><b>${vf152Esc(state.user?.name||'Usuario')}</b><small>${vf152Esc(roleLabel+scopeHint)}</small></div></div></div><div class="nav vf184-nav">${groups}</div><div class="vf184-side-actions"><button type="button" class="vf184-pos-btn" data-vf-action="open-pos" onclick="location.href='/pos'">▣ Abrir POS / APK</button><button type="button" class="vf184-logout-btn" data-vf-action="logout" onclick="logout()">Salir</button></div></aside><section class="vf184-workspace"><header class="vf184-topbar"><div class="vf184-top-left"><button class="vf184-menu-toggle" onclick="vf184ToggleSidebar()" aria-label="Ocultar o mostrar menú">☰</button><div><span class="vf184-eyebrow">${VF_SADMIN_MODE?'SADMIN MÓVIL':'LIZLOTTERY V5'}</span><h2 id="vf184ModuleTitle">${vf152Esc(vf184TabTitle(state.tab))}</h2></div></div><div class="vf184-top-actions"><span id="vf217SyncPill" class="vf184-live-pill" aria-live="polite"><i></i> Sistema conectado</span><button id="vf217RefreshButton" class="vf184-icon-btn" onclick="refresh()" title="Actualizar sin interrumpir la pantalla">↻</button><button class="vf184-user-chip" onclick="go('${isSuperAdmin()?'ajustes':'dashboard'}')"><span>${vf152Esc(String(state.user?.name||'U').slice(0,1).toUpperCase())}</span><b>${vf152Esc(state.user?.name||'Usuario')}</b></button></div></header><main class="main tab-${state.tab}">${pageHtml}</main></section></div>`);
-    wrap=document.querySelector('#app .wrap');side=wrap?.querySelector('.side');main=wrap?.querySelector('.main');if(wrap)wrap.dataset.vf157ShellSignature=signature;vf184RestoreSidebar();bindAdminMenu();
+  const nav=(ADMIN_NAV_TABS||[]).filter(tab=>
+    isSuperAdmin()?true:(!superOnly.has(tab)&&hasAdminTab(tab))
+  );
+
+  const roleLabel=String(state.role?.name||'Administrador');
+  const userName=String(state.user?.name||state.user?.username||'Usuario');
+  const userInitial=(userName.trim().charAt(0)||'U').toUpperCase();
+  const pageTitle=lizV2PageTitle(content,state.tab);
+  const pageSubtitle=lizV2PageSubtitle(state.tab);
+  const pageBody=lizV2CleanPageContent(content);
+  const signature=[
+    nav.join('|'),
+    state.user?.id||'',
+    state.role?.id||state.role?.name||'',
+    'LIZ-INTERNAL-V2'
+  ].join('::');
+
+  const app=document.getElementById('app');
+  let shell=app?.querySelector('.liz-v2-admin-shell');
+  let side=shell?.querySelector('.liz-v2-sidebar');
+  let main=shell?.querySelector('.liz-v2-admin-main');
+  let page=shell?.querySelector('.liz-v2-page-content');
+
+  const stable=!!(
+    shell&&side&&main&&page&&
+    shell.dataset.lizShellSignature===signature
+  );
+
+  const topbar=`
+    <header class="liz-v2-topbar">
+      <div class="liz-v2-topbar-start">
+        <button type="button" class="liz-v2-menu-toggle" onclick="lizV2ToggleSidebar()" aria-label="Abrir menú">☰</button>
+        <div class="liz-v2-page-heading">
+          <span class="liz-v2-page-eyebrow">Panel administrativo</span>
+          <h1>${lizV2Esc(pageTitle)}</h1>
+          <p>${lizV2Esc(pageSubtitle)}</p>
+        </div>
+      </div>
+      <div class="liz-v2-topbar-end">
+        <div class="liz-v2-date-block">
+          <span class="liz-v2-time" data-liz-clock>${lizV2Esc(lizV2ClockText())}</span>
+          <span class="liz-v2-date" data-liz-date>${lizV2Esc(lizV2DateText())}</span>
+        </div>
+        <div class="liz-v2-user-chip">
+          <span class="liz-v2-user-avatar">${lizV2Esc(userInitial)}</span>
+          <span class="liz-v2-user-copy">
+            <strong>${lizV2Esc(userName)}</strong>
+            <small>${lizV2Esc(roleLabel)}${isSuperAdmin()?' · Master':(isSubAdmin()?' · Espacio propio':'')}</small>
+          </span>
+        </div>
+      </div>
+    </header>`;
+
+  if(!stable){
+    el(`
+      <div class="liz-v2-admin-shell" data-liz-shell-signature="${lizV2Esc(signature)}">
+        <button type="button" class="liz-v2-mobile-backdrop" onclick="lizV2ToggleSidebar(false)" aria-label="Cerrar menú"></button>
+
+        <aside class="liz-v2-sidebar">
+          <div class="liz-v2-admin-brand">
+            <span class="liz-v2-admin-brand-symbol" aria-hidden="true">
+              <i></i><i></i><i></i><i></i>
+            </span>
+            <span class="liz-v2-admin-brand-copy">
+              <strong>LIZ</strong>
+              <small>Sistema de Loterías Dominicanas</small>
+            </span>
+          </div>
+
+          <div class="liz-v2-sidebar-profile">
+            <span class="liz-v2-sidebar-avatar">${lizV2Esc(userInitial)}</span>
+            <span>
+              <strong>${lizV2Esc(userName)}</strong>
+              <small>${lizV2Esc(roleLabel)}</small>
+            </span>
+          </div>
+
+          <nav class="liz-v2-sidebar-nav" aria-label="Navegación principal">
+            ${lizV2NavHtml(nav)}
+          </nav>
+
+          <a class="liz-v2-support-card" href="https://wa.me/18292705829" target="_blank" rel="noopener noreferrer">
+            <span class="liz-v2-support-badge">WA</span>
+            <span><strong>Soporte por WhatsApp</strong><small>¿Necesitas ayuda?</small></span>
+            <span aria-hidden="true">›</span>
+          </a>
+
+          <div class="liz-v2-sidebar-actions">
+            <button type="button" class="liz-v2-open-pos" onclick="location.href='/pos'">
+              <span aria-hidden="true">▣</span> Abrir POS
+            </button>
+            <button type="button" class="liz-v2-logout" onclick="logout()">
+              <span aria-hidden="true">↪</span> Cerrar sesión
+            </button>
+          </div>
+        </aside>
+
+        <main class="liz-v2-admin-main tab-${lizV2Esc(state.tab)}">
+          ${topbar}
+          <section class="liz-v2-page-scroll">
+            <div class="liz-v2-page-content">${pageBody}</div>
+          </section>
+        </main>
+      </div>`);
+
+    shell=document.querySelector('.liz-v2-admin-shell');
+    side=shell?.querySelector('.liz-v2-sidebar');
+    main=shell?.querySelector('.liz-v2-admin-main');
+    page=shell?.querySelector('.liz-v2-page-content');
   }else{
-    main.className=`main tab-${state.tab}`;if(main.innerHTML!==pageHtml)main.innerHTML=pageHtml;const title=document.getElementById('vf184ModuleTitle');if(title)title.textContent=vf184TabTitle(state.tab);vf157UpdateNavActive();
+    main.className='liz-v2-admin-main tab-'+String(state.tab||'dashboard');
+    const oldTopbar=main.querySelector('.liz-v2-topbar');
+    if(oldTopbar)oldTopbar.outerHTML=topbar;
+    page.innerHTML=pageBody;
+
+    side.querySelectorAll('.liz-v2-nav-item').forEach(button=>{
+      button.classList.toggle('is-active',button.dataset.lizTab===state.tab);
+    });
   }
-  bindAdminMenu();vf157UpdateNavActive();vf157AfterContentRender(scrollSnapshot);
+
+  requestAnimationFrame(()=>{
+    lizV2EnhancePage(main);
+    lizV2EnsureClock();
+
+    if(typeof restoreAdminScroll==='function'){
+      try{restoreAdminScroll(scrollSnapshot)}catch{}
+    }else{
+      if(side)side.scrollTop=Number(scrollSnapshot?.sideY||0);
+      window.scrollTo(0,Number(scrollSnapshot?.windowY||0));
+    }
+  });
 }
 function isSuperAdmin(){const r=state.role||{};return (r.permissions||[]).includes('*')||Number(state.user?.roleId)===1||String(r.code||'').toLowerCase()==='admin'}
 function isSubAdmin(){if(isSuperAdmin())return false;return Number(state.user?.roleId)===3||String(state.role?.code||'').toLowerCase()==='subadmin'}
