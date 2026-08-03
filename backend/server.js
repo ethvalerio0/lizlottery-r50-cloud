@@ -1,4 +1,5 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
+// LIZLOTTERY_SUBADMIN_DEVICE_QUOTA_HF2_V3
 // LIZLOTTERY_SUBADMIN_USER_SLOT_HF1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
@@ -8543,7 +8544,9 @@ function subAdminVendorDeviceQuotaState(db,auth){
   const deviceLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
   const legacyVendorLimit=normalizeSubAdminCountLimit(owner.vendorLimit,-1);
   const capacityByDevices=deviceLimit<0?registeredDevices.length:Math.min(deviceLimit,registeredDevices.length);
-  const effectiveLimit=legacyVendorLimit<0?capacityByDevices:Math.min(capacityByDevices,legacyVendorLimit);
+  // HF2 V3: deviceLimit del Master es el límite administrativo único.
+  // La capacidad real continúa limitada por dispositivos registrados.
+  const effectiveLimit=capacityByDevices;
   const assignedByVendor=new Map();
   for(const device of registeredDevices){
     const userId=Number(device.userId||0);
