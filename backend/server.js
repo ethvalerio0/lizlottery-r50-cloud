@@ -1,4 +1,5 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
+// LIZLOTTERY_SUBADMIN_USER_SLOT_HF1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
 // LIZLOTTERY_SUBADMIN_TERRITORY_V1
@@ -8463,13 +8464,78 @@ function deviceEligibleForSubAdminUserSlot(device){
   // Equipos eliminados, bloqueados o desvinculados no habilitan nuevos usuarios.
   return !!(isPhysicalManagedDevice(device)&&device.blocked!==true&&device.linked!==false);
 }
+function subAdminUserOccupiesSlot(user){
+  // Bloqueado o inactivo todavía consume una casilla. Solo eliminar/archivar la libera.
+  return !!(
+    user &&
+    Number(user.roleId)===2 &&
+    user.deleted!==true &&
+    !user.deletedAt &&
+    user.archived!==true
+  );
+}
+function releaseDevicesForDeletedUser(db,user,auth){
+  const userId=Number(user?.id||0);
+  if(!userId) return [];
+  const ownerId=Number(user?.managedByUserId||h43CreatedBy(user)||0)||null;
+  const released=[];
+
+  for(const device of (db.devices||[])){
+    const assigned=Number(device.userId||0)===userId;
+    const requested=Number(device.requestedUserId||0)===userId;
+    if(!assigned&&!requested) continue;
+
+    const previous={
+      id:Number(device.id||0),
+      code:String(device.code||''),
+      branchId:Number(device.branchId||0)||null,
+      userId:Number(device.userId||0)||null,
+      requestedUserId:Number(device.requestedUserId||0)||null
+    };
+
+    if(previous.code) revokeSessions(db,{deviceCode:previous.code});
+
+    if(assigned) device.userId=null;
+    if(requested) device.requestedUserId=null;
+
+    // El equipo permanece dentro del espacio, pero queda pendiente para un usuario nuevo.
+    device.authorized=false;
+    device.activatedAt=null;
+    device.activationStatus='PENDING_ACTIVATION';
+    device.activationReviewedAt=null;
+    device.activationReviewedBy='';
+    device.activationRejectedReason='';
+    device.modulePermissions=null;
+    device.releasedUserId=userId;
+    device.releasedAt=now();
+    device.releaseReason='USER_DELETED_SLOT_RELEASED';
+
+    if(ownerId){
+      device.managedByUserId=ownerId;
+      device.activationOwnerUserId=ownerId;
+    }
+
+    ensureDeviceEnrollmentCode(device);
+
+    released.push({
+      id:previous.id,
+      code:previous.code,
+      branchId:previous.branchId,
+      previousUserId:userId,
+      ownerUserId:ownerId,
+      reusable:device.blocked!==true&&device.linked!==false
+    });
+  }
+
+  return released;
+}
 function subAdminVendorDeviceQuotaState(db,auth){
   if(!auth||!isSubAdmin(auth)) return null;
   const owner=auth.user;
   const ownerId=Number(owner.id);
   const branches=subAdminOwnedBranches(db,owner);
   const branchIds=new Set(branches.map(b=>Number(b.id)).filter(Boolean));
-  const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===ownerId&&Number(u.roleId)===2);
+  const vendors=(db.users||[]).filter(u=>Number(u.managedByUserId)===ownerId&&subAdminUserOccupiesSlot(u));
   const registeredDevices=(db.devices||[]).filter(d=>{
     const owned=Number(workspaceOwnerIdForRecord(db,d))===ownerId||Number(d.managedByUserId)===ownerId||branchIds.has(Number(d.branchId));
     return owned&&deviceEligibleForSubAdminUserSlot(d);
@@ -12850,12 +12916,117 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:safeUser(u)});
   }
   if(userPatch && req.method==='DELETE'){
-    const auth=requirePerm(req,res,db,'users:update'); if(!auth) return; const id=Number(userPatch[1]);
-    if(id===1) return send(res,400,{ok:false,message:'No puedes eliminar el administrador principal'});
-    const u=db.users.find(x=>x.id===id); if(!u) return send(res,404,{ok:false,message:'Usuario no encontrado'}); if(!assertCanManageUser(auth,db,u,res)) return;
-    revokeSessions(db,{userId:u.id});
-    db.users=db.users.filter(x=>x.id!==id);
-    audit(db,'USER_DELETE',u.username,auth.user.username); writeDb(db); wsEmitForceLogout({userId:u.id,code:'USER_DELETED',message:'Usuario eliminado por el administrador.'}); return send(res,200,{ok:true});
+    const auth=requirePerm(req,res,db,'users:update'); if(!auth) return;
+    const id=Number(userPatch[1]);
+    const u=(db.users||[]).find(x=>Number(x.id)===id);
+
+    if(!u) return send(res,404,{ok:false,message:'Usuario no encontrado'});
+    if(id===1||isProtectedAdminUser(u)) return send(res,400,{ok:false,message:'No puedes eliminar el administrador principal'});
+    if(!assertCanManageUser(auth,db,u,res)) return;
+
+    const deletedUserId=Number(u.id);
+    const ownerUserId=Number(u.managedByUserId||h43CreatedBy(u)||0)||null;
+    const deletedBranchId=Number(u.branchId||0)||null;
+    const deletedUsername=String(u.username||'');
+    const deletedName=String(u.name||deletedUsername);
+
+    revokeSessions(db,{userId:deletedUserId});
+    const releasedDevices=releaseDevicesForDeletedUser(db,u,auth);
+
+    // Conserva solamente una referencia histórica por ID; nunca se reutiliza como cuenta activa.
+    db.deletedUsers ||= [];
+    db.deletedUsers.unshift({
+      id:uid(),
+      userId:deletedUserId,
+      username:deletedUsername,
+      name:deletedName,
+      roleId:Number(u.roleId||0),
+      managedByUserId:ownerUserId,
+      createdByUserId:h43CreatedBy(u),
+      created_by_id:h43CreatedBy(u),
+      branchId:deletedBranchId,
+      deletedAt:now(),
+      deletedByUserId:Number(auth.user.id),
+      deletedByUsername:String(auth.user.username||''),
+      releasedDeviceIds:releasedDevices.map(d=>Number(d.id)).filter(Boolean)
+    });
+    db.deletedUsers=db.deletedUsers.slice(0,5000);
+
+    db.users=(db.users||[]).filter(x=>Number(x.id)!==deletedUserId);
+
+    const quotaOwner=ownerUserId
+      ?(db.users||[]).find(x=>Number(x.id)===ownerUserId&&isSubAdminRole(db,x.roleId))
+      :null;
+    const refreshedQuota=quotaOwner
+      ?subAdminVendorDeviceQuotaState(db,{user:quotaOwner,role:roleById(db,quotaOwner.roleId)})
+      :null;
+
+    auditAuth(
+      db,
+      'USER_DELETE_SLOT_RELEASED',
+      `${deletedUsername} · ID ${deletedUserId} · casilla liberada · equipos ${releasedDevices.length}`,
+      auth,
+      {
+        target:String(deletedUserId),
+        branchId:deletedBranchId,
+        meta:{
+          targetUserId:deletedUserId,
+          targetUsername:deletedUsername,
+          targetOwnerUserId:ownerUserId,
+          releasedDeviceIds:releasedDevices.map(d=>d.id),
+          slotReleased:true,
+          identityRule:'USER_ID_PLUS_WORKSPACE'
+        }
+      }
+    );
+
+    writeDb(db);
+
+    wsEmitForceLogout({
+      userId:deletedUserId,
+      code:'USER_DELETED',
+      message:'Usuario eliminado por el administrador.'
+    });
+
+    for(const device of releasedDevices){
+      if(device.code){
+        wsNotifyDevice(device.code,'device:update',{
+          code:device.code,
+          userId:null,
+          requestedUserId:null,
+          authorized:false,
+          activationStatus:'PENDING_ACTIVATION',
+          slotReleased:true,
+          deletedUserId,
+          serverTime:now()
+        });
+      }
+      wsNotifyAdmins('device:update',{
+        id:device.id,
+        code:device.code,
+        branchId:device.branchId,
+        userId:null,
+        authorized:false,
+        activationStatus:'PENDING_ACTIVATION',
+        slotReleased:true,
+        deletedUserId
+      });
+    }
+
+    wsEmitSyncRefresh(deletedBranchId);
+
+    return send(res,200,{
+      ok:true,
+      code:'USER_DELETED_SLOT_RELEASED',
+      deletedUserId,
+      deletedUsername,
+      ownerUserId,
+      releasedDevices,
+      slotReleased:true,
+      identityRule:'USER_ID_PLUS_WORKSPACE',
+      userDeviceQuota:refreshedQuota,
+      message:'Usuario eliminado. Su casilla y sus equipos asignados quedaron disponibles para crear y asignar un usuario nuevo.'
+    });
   }
   if(url.pathname==='/api/branches' && req.method==='GET'){ const auth=requirePerm(req,res,db,'branches:read'); if(!auth) return; return send(res,200,{ok:true,data:filterByBranchScope(auth,db.branches||[],'id')}); }
   if(url.pathname==='/api/branches' && req.method==='POST'){
