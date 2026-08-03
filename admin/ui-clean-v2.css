@@ -1719,3 +1719,432 @@ body.liz-v2-admin-mode #app {
     padding: 0 !important;
   }
 }
+/* =========================================================
+   LIZLOTTERY_WEB_UI_SIDEBAR_V3
+   Sidebar con color elegante y zona inferior estable.
+   ========================================================= */
+
+.liz-v2-admin-shell {
+  background:
+    radial-gradient(circle at 95% 4%, rgba(22,132,216,0.05), transparent 23%),
+    linear-gradient(145deg, #eff5fa 0%, #f7fbfe 100%);
+}
+
+.liz-v2-sidebar {
+  overflow: hidden;
+  color: #eaf6ff;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(79, 192, 223, 0.20), transparent 28%),
+    linear-gradient(180deg, #113255 0%, #153d67 44%, #0f2f4f 100%);
+  border-right: 0;
+  box-shadow: 10px 0 34px rgba(14, 39, 66, 0.18);
+}
+
+.liz-v2-admin-brand {
+  border-bottom-color: rgba(255,255,255,0.10);
+}
+
+.liz-v2-admin-brand-copy strong,
+.liz-v2-sidebar-profile strong,
+.liz-v2-user-copy strong {
+  color: #ffffff;
+}
+
+.liz-v2-admin-brand-copy small,
+.liz-v2-sidebar-profile small {
+  color: rgba(231,244,255,0.75);
+}
+
+.liz-v2-sidebar-profile {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+}
+
+.liz-v2-sidebar-avatar,
+.liz-v2-user-avatar {
+  box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+}
+
+.liz-v2-sidebar-nav {
+  min-height: 0;
+  flex: 1 1 auto;
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.22) transparent;
+}
+
+.liz-v2-sidebar-nav::-webkit-scrollbar {
+  width: 8px;
+}
+
+.liz-v2-sidebar-nav::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.18);
+  border-radius: 999px;
+}
+
+.liz-v2-nav-caption {
+  color: rgba(224,240,255,0.52);
+}
+
+.liz-v2-nav-item {
+  color: rgba(239,247,255,0.82);
+  background: transparent;
+  border-color: transparent;
+}
+
+.liz-v2-nav-icon {
+  color: rgba(255,255,255,0.88);
+  background: rgba(255,255,255,0.08);
+}
+
+.liz-v2-nav-arrow {
+  color: rgba(234,243,255,0.44);
+}
+
+.liz-v2-nav-item:hover {
+  color: #ffffff;
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.10);
+}
+
+.liz-v2-nav-item.is-active {
+  color: #ffffff;
+  background: linear-gradient(90deg, rgba(23,185,183,0.22), rgba(22,132,216,0.18));
+  border-color: rgba(114, 214, 239, 0.30);
+  box-shadow:
+    inset 3px 0 0 #53d7d3,
+    0 8px 18px rgba(5, 20, 35, 0.12);
+}
+
+.liz-v2-nav-item.is-active .liz-v2-nav-icon {
+  background: rgba(255,255,255,0.14);
+}
+
+.liz-v2-support-card,
+.liz-v2-sidebar-actions {
+  flex: 0 0 auto;
+}
+
+.liz-v2-support-card {
+  margin-top: 10px;
+  color: #ebf9f4;
+  background: linear-gradient(135deg, rgba(36, 185, 104, 0.20), rgba(26, 145, 83, 0.14));
+  border-color: rgba(92, 231, 161, 0.26);
+  backdrop-filter: blur(6px);
+}
+
+.liz-v2-support-card small {
+  color: rgba(233, 252, 242, 0.72);
+}
+
+.liz-v2-open-pos {
+  color: #f2f8ff;
+  background: rgba(255,255,255,0.10);
+  border-color: rgba(255,255,255,0.12);
+}
+
+.liz-v2-logout {
+  color: #fff2f5;
+  background: rgba(231, 87, 112, 0.18);
+  border-color: rgba(255,255,255,0.10);
+}
+
+.liz-v2-sidebar-actions button {
+  box-shadow: none;
+}
+
+.liz-v2-sidebar-actions button:hover,
+.liz-v2-support-card:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 820px) {
+  .liz-v2-sidebar {
+    box-shadow: 24px 0 55px rgba(10, 28, 48, 0.32);
+  }
+}
+/* =========================================================
+   LIZLOTTERY_WEB_UI_ICONOS_V4
+   Paleta individual elegante para los iconos del menú.
+   ========================================================= */
+
+.liz-v2-nav-item {
+  --liz-icon-color: #7dd3fc;
+  --liz-icon-bg: rgba(125, 211, 252, 0.12);
+  --liz-icon-border: rgba(125, 211, 252, 0.20);
+}
+
+.liz-v2-nav-item[data-liz-tab="dashboard"] {
+  --liz-icon-color: #5eead4;
+  --liz-icon-bg: rgba(45, 212, 191, 0.14);
+  --liz-icon-border: rgba(94, 234, 212, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="control"] {
+  --liz-icon-color: #7dd3fc;
+  --liz-icon-bg: rgba(56, 189, 248, 0.14);
+  --liz-icon-border: rgba(125, 211, 252, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="subadmins"],
+.liz-v2-nav-item[data-liz-tab="usuarios"],
+.liz-v2-nav-item[data-liz-tab="lotuser"] {
+  --liz-icon-color: #c4b5fd;
+  --liz-icon-bg: rgba(167, 139, 250, 0.15);
+  --liz-icon-border: rgba(196, 181, 253, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="seguridad"],
+.liz-v2-nav-item[data-liz-tab="auditoria"] {
+  --liz-icon-color: #fda4af;
+  --liz-icon-bg: rgba(251, 113, 133, 0.14);
+  --liz-icon-border: rgba(253, 164, 175, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="bancas"],
+.liz-v2-nav-item[data-liz-tab="horarios"],
+.liz-v2-nav-item[data-liz-tab="limites"] {
+  --liz-icon-color: #fdba74;
+  --liz-icon-bg: rgba(251, 146, 60, 0.14);
+  --liz-icon-border: rgba(253, 186, 116, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="dispositivos"],
+.liz-v2-nav-item[data-liz-tab="equipos"],
+.liz-v2-nav-item[data-liz-tab="compatibilidad"] {
+  --liz-icon-color: #67e8f9;
+  --liz-icon-bg: rgba(34, 211, 238, 0.14);
+  --liz-icon-border: rgba(103, 232, 249, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="loterias"],
+.liz-v2-nav-item[data-liz-tab="premios"] {
+  --liz-icon-color: #fde68a;
+  --liz-icon-bg: rgba(250, 204, 21, 0.14);
+  --liz-icon-border: rgba(253, 230, 138, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="ventas"],
+.liz-v2-nav-item[data-liz-tab="ventasgeneral"],
+.liz-v2-nav-item[data-liz-tab="caja"],
+.liz-v2-nav-item[data-liz-tab="cierre"] {
+  --liz-icon-color: #86efac;
+  --liz-icon-bg: rgba(74, 222, 128, 0.14);
+  --liz-icon-border: rgba(134, 239, 172, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="tickets"],
+.liz-v2-nav-item[data-liz-tab="validar"] {
+  --liz-icon-color: #a5b4fc;
+  --liz-icon-bg: rgba(129, 140, 248, 0.15);
+  --liz-icon-border: rgba(165, 180, 252, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="resultados"],
+.liz-v2-nav-item[data-liz-tab="superpale"] {
+  --liz-icon-color: #f0abfc;
+  --liz-icon-bg: rgba(217, 70, 239, 0.14);
+  --liz-icon-border: rgba(240, 171, 252, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="fuentes"],
+.liz-v2-nav-item[data-liz-tab="monitoreo"],
+.liz-v2-nav-item[data-liz-tab="syncapk"] {
+  --liz-icon-color: #7dd3fc;
+  --liz-icon-bg: rgba(14, 165, 233, 0.14);
+  --liz-icon-border: rgba(125, 211, 252, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="reportes"] {
+  --liz-icon-color: #c4b5fd;
+  --liz-icon-bg: rgba(139, 92, 246, 0.15);
+  --liz-icon-border: rgba(196, 181, 253, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="ticketdiseno"],
+.liz-v2-nav-item[data-liz-tab="diseno"] {
+  --liz-icon-color: #f9a8d4;
+  --liz-icon-bg: rgba(236, 72, 153, 0.14);
+  --liz-icon-border: rgba(249, 168, 212, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="impresion"] {
+  --liz-icon-color: #99f6e4;
+  --liz-icon-bg: rgba(20, 184, 166, 0.14);
+  --liz-icon-border: rgba(153, 246, 228, 0.24);
+}
+
+.liz-v2-nav-item[data-liz-tab="ajustes"] {
+  --liz-icon-color: #cbd5e1;
+  --liz-icon-bg: rgba(148, 163, 184, 0.14);
+  --liz-icon-border: rgba(203, 213, 225, 0.24);
+}
+
+.liz-v2-nav-icon {
+  color: var(--liz-icon-color) !important;
+  background: var(--liz-icon-bg) !important;
+  border: 1px solid var(--liz-icon-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.05),
+    0 5px 13px rgba(3, 18, 31, 0.10);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--liz-icon-color) 38%, transparent);
+}
+
+.liz-v2-nav-item:hover .liz-v2-nav-icon {
+  transform: translateY(-1px) scale(1.03);
+  filter: saturate(1.12) brightness(1.08);
+}
+
+.liz-v2-nav-item.is-active .liz-v2-nav-icon {
+  color: var(--liz-icon-color) !important;
+  background: var(--liz-icon-bg) !important;
+  border-color: var(--liz-icon-border) !important;
+  box-shadow:
+    0 0 0 3px rgba(255,255,255,0.035),
+    0 8px 18px rgba(3, 18, 31, 0.14);
+}
+/* =========================================================
+   LIZLOTTERY_WEB_UI_ICONOS_V5
+   Iconos rediseñados: mas premium, suaves y modernos.
+   ========================================================= */
+
+.liz-v2-nav-item {
+  --liz-icon-color: #8ad4ff;
+  --liz-icon-bg: linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.05));
+  --liz-icon-ring: rgba(255,255,255,0.08);
+  --liz-icon-glow: rgba(15, 23, 42, 0.18);
+}
+
+.liz-v2-nav-item[data-liz-tab="dashboard"] {
+  --liz-icon-color: #5eead4;
+  --liz-icon-bg: linear-gradient(180deg, rgba(45,212,191,0.22), rgba(20,184,166,0.10));
+  --liz-icon-ring: rgba(94,234,212,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="monitoreo"],
+.liz-v2-nav-item[data-liz-tab="control"],
+.liz-v2-nav-item[data-liz-tab="fuentes"],
+.liz-v2-nav-item[data-liz-tab="syncapk"] {
+  --liz-icon-color: #7dd3fc;
+  --liz-icon-bg: linear-gradient(180deg, rgba(56,189,248,0.22), rgba(14,165,233,0.10));
+  --liz-icon-ring: rgba(125,211,252,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="subadmins"],
+.liz-v2-nav-item[data-liz-tab="usuarios"],
+.liz-v2-nav-item[data-liz-tab="lotuser"],
+.liz-v2-nav-item[data-liz-tab="reportes"] {
+  --liz-icon-color: #c4b5fd;
+  --liz-icon-bg: linear-gradient(180deg, rgba(167,139,250,0.24), rgba(139,92,246,0.10));
+  --liz-icon-ring: rgba(196,181,253,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="seguridad"],
+.liz-v2-nav-item[data-liz-tab="auditoria"] {
+  --liz-icon-color: #fda4af;
+  --liz-icon-bg: linear-gradient(180deg, rgba(251,113,133,0.22), rgba(225,29,72,0.10));
+  --liz-icon-ring: rgba(253,164,175,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="bancas"],
+.liz-v2-nav-item[data-liz-tab="horarios"],
+.liz-v2-nav-item[data-liz-tab="limites"] {
+  --liz-icon-color: #fdba74;
+  --liz-icon-bg: linear-gradient(180deg, rgba(251,146,60,0.24), rgba(234,88,12,0.10));
+  --liz-icon-ring: rgba(253,186,116,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="dispositivos"],
+.liz-v2-nav-item[data-liz-tab="equipos"],
+.liz-v2-nav-item[data-liz-tab="compatibilidad"],
+.liz-v2-nav-item[data-liz-tab="impresion"] {
+  --liz-icon-color: #67e8f9;
+  --liz-icon-bg: linear-gradient(180deg, rgba(34,211,238,0.22), rgba(6,182,212,0.10));
+  --liz-icon-ring: rgba(103,232,249,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="loterias"],
+.liz-v2-nav-item[data-liz-tab="premios"] {
+  --liz-icon-color: #fde68a;
+  --liz-icon-bg: linear-gradient(180deg, rgba(250,204,21,0.24), rgba(234,179,8,0.10));
+  --liz-icon-ring: rgba(253,230,138,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="ventas"],
+.liz-v2-nav-item[data-liz-tab="ventasgeneral"],
+.liz-v2-nav-item[data-liz-tab="caja"],
+.liz-v2-nav-item[data-liz-tab="cierre"] {
+  --liz-icon-color: #86efac;
+  --liz-icon-bg: linear-gradient(180deg, rgba(74,222,128,0.22), rgba(22,163,74,0.10));
+  --liz-icon-ring: rgba(134,239,172,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="tickets"],
+.liz-v2-nav-item[data-liz-tab="validar"] {
+  --liz-icon-color: #a5b4fc;
+  --liz-icon-bg: linear-gradient(180deg, rgba(129,140,248,0.22), rgba(79,70,229,0.10));
+  --liz-icon-ring: rgba(165,180,252,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="resultados"],
+.liz-v2-nav-item[data-liz-tab="superpale"] {
+  --liz-icon-color: #f0abfc;
+  --liz-icon-bg: linear-gradient(180deg, rgba(217,70,239,0.22), rgba(168,85,247,0.10));
+  --liz-icon-ring: rgba(240,171,252,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="ticketdiseno"],
+.liz-v2-nav-item[data-liz-tab="diseno"] {
+  --liz-icon-color: #f9a8d4;
+  --liz-icon-bg: linear-gradient(180deg, rgba(236,72,153,0.22), rgba(190,24,93,0.10));
+  --liz-icon-ring: rgba(249,168,212,0.22);
+}
+.liz-v2-nav-item[data-liz-tab="ajustes"] {
+  --liz-icon-color: #d1d5db;
+  --liz-icon-bg: linear-gradient(180deg, rgba(148,163,184,0.22), rgba(100,116,139,0.10));
+  --liz-icon-ring: rgba(209,213,219,0.22);
+}
+
+.liz-v2-nav-icon {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  color: var(--liz-icon-color) !important;
+  background: var(--liz-icon-bg) !important;
+  border: 1px solid var(--liz-icon-ring) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    0 8px 18px var(--liz-icon-glow);
+  font-size: 15px;
+  font-weight: 900;
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.liz-v2-nav-icon::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,0.06);
+  pointer-events: none;
+}
+
+.liz-v2-nav-item:hover .liz-v2-nav-icon {
+  transform: translateY(-1px) scale(1.05);
+  filter: saturate(1.12) brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 12px 24px rgba(3, 18, 31, 0.17);
+}
+
+.liz-v2-nav-item.is-active .liz-v2-nav-icon {
+  transform: scale(1.04);
+  box-shadow:
+    0 0 0 3px rgba(255,255,255,0.04),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 12px 26px rgba(3,18,31,0.18);
+}
+
+.liz-v2-nav-item.is-active .liz-v2-nav-label {
+  color: #ffffff;
+}
+
+.liz-v2-nav-label {
+  font-weight: 700;
+}
