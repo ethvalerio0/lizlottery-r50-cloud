@@ -1,6 +1,7 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
 // LIZLOTTERY_SUBADMIN_DEVICE_QUOTA_HF2_V3
 // LIZLOTTERY_MASTER_USER_QUOTA_FINAL_HF4
+// LIZLOTTERY_ROLE_ISOLATION_HF5
 // LIZLOTTERY_SUBADMIN_USER_SLOT_HF1
 // LIZLOTTERY_FASES_2_Y_3_MENU_VENTAS_PRO_V1
 const http = require('http');
@@ -1832,7 +1833,7 @@ function closeOtherUserWebSockets(userId,currentTokenHash,reason='Sesión admini
   for(const client of wsClients){
     if(!client||Number(client.userId)!==uid) continue;
     if(keep&&timingSafeStringEqual(String(client.tokenHash||''),keep)) continue;
-    try{wsSend(client,'force_logout',{forceLogout:true,code:'MASTER_SECURITY_SESSION_REVOKED',message:reason});}catch{}
+    try{wsSend(client,'force_logout',{forceLogout:true,code:'SESSION_REVOKED',message:'La sesión fue cerrada por seguridad.'});}catch{}
     try{client.ws.close(4401,'Session revoked');}catch{}
     closed++;
   }
@@ -2020,7 +2021,9 @@ async function send(res,status,data){
   res.statusCode=responseStatus;
   res.setHeader('Content-Type','application/json; charset=utf-8');
   res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
-  res.end(JSON.stringify(responseData));
+  const contextForResponse=requestPersistenceContext.getStore();
+  const replacer=contextForResponse?.authResolved&&!contextForResponse.authIsSuperAdmin?nonMasterResponseReplacer:undefined;
+  res.end(JSON.stringify(responseData,replacer));
 }
 
 function httpRequestError(statusCode,code,message){const error=new Error(message);error.statusCode=statusCode;error.code=code;return error}
@@ -8314,7 +8317,79 @@ function branchLicenseOk(branch){
   if(branch.licenseExpiresAt && new Date(branch.licenseExpiresAt) < new Date()) return {ok:false,code:'LICENSE_EXPIRED',message:'Licencia de banca vencida'};
   return {ok:true};
 }
-function getAuth(req,db){ const h=req.headers.authorization||''; const token=h.startsWith('Bearer ')?h.slice(7):''; if(!token) return null; migrateStoredSessions(db); const session=(db.sessions||[]).find(s=>sessionMatchesToken(s,token)&&sessionIsAlive(s)); if(!session) return null; const user=db.users.find(u=>u.id===session.userId && u.active && !u.blocked); if(!user) return null; const role=db.roles.find(r=>r.id===user.roleId); touchSession(db,session); return {session,user,role}; }
+function rememberResponseRoleContext(db,auth){
+  const context=requestPersistenceContext.getStore();
+  if(!context||!auth)return auth;
+  context.authResolved=true;
+  context.authUserId=Number(auth.user?.id||0);
+  context.authRoleId=Number(auth.user?.roleId||0);
+  context.authIsSuperAdmin=isSuperAdmin(auth);
+  context.authIsSubAdmin=isSubAdmin(auth);
+  context.hiddenPrincipalNames=[...new Set(
+    (db.users||[])
+      .filter(user=>isSuperAdminRole(db,user.roleId))
+      .flatMap(user=>[user.username,user.name])
+      .map(value=>String(value||'').trim())
+      .filter(Boolean)
+  )];
+  return auth;
+}
+function roleNeutralTextForRestrictedProfile(value,context){
+  let text=String(value??'');
+
+  for(const principal of context?.hiddenPrincipalNames||[]){
+    if(!principal)continue;
+    const escaped=principal.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    text=text.replace(new RegExp(`\\b${escaped}\\b`,'gi'),'Administración');
+  }
+
+  const replacements=[
+    [/\bAdministrador Master\b/gi,'Administración'],
+    [/\bAdministrador principal\b/gi,'Administración'],
+    [/\badministrador principal\b/gi,'administración'],
+    [/\bEl Master\b/g,'La administración'],
+    [/\bel Master\b/g,'la administración'],
+    [/\bdel Master\b/gi,'de administración'],
+    [/\bpor el Master\b/gi,'por administración'],
+    [/\bal Master\b/gi,'a administración'],
+    [/\bRevisión Master\b/gi,'Revisión pendiente'],
+    [/\bREVISIÓN MASTER\b/g,'REVISIÓN PENDIENTE'],
+    [/\bConfirmado por el Master\b/gi,'Resultado confirmado'],
+    [/\bCONFIRMADO POR MASTER\b/g,'RESULTADO CONFIRMADO']
+  ];
+
+  for(const [pattern,replacement] of replacements){
+    text=text.replace(pattern,replacement);
+  }
+
+  const codeMap={
+    MASTER_REQUIRED:'ROLE_RESTRICTED',
+    MASTER_SERVICE_BLOCKED:'SERVICE_NOT_AVAILABLE',
+    MASTER_ASSIGNED_USER_LIMIT:'WORKSPACE_USER_LIMIT',
+    MASTER_SECURITY_SESSION_REVOKED:'SESSION_REVOKED'
+  };
+
+  return codeMap[text]||text;
+}
+function nonMasterResponseReplacer(key,value){
+  const context=requestPersistenceContext.getStore();
+  if(!context?.authResolved||context.authIsSuperAdmin)return value;
+
+  if(
+    key==='createdByUserId'||
+    key==='created_by_id'||
+    key==='mappingApprovedBy'||
+    key==='masterConfirmedBy'||
+    /^master(?:User|Device|Admin|Force|Confirmed)/i.test(String(key||''))
+  ) return undefined;
+
+  if(typeof value==='string'){
+    return roleNeutralTextForRestrictedProfile(value,context);
+  }
+
+  return value;
+}
+function getAuth(req,db){ const h=req.headers.authorization||''; const token=h.startsWith('Bearer ')?h.slice(7):''; if(!token) return null; migrateStoredSessions(db); const session=(db.sessions||[]).find(s=>sessionMatchesToken(s,token)&&sessionIsAlive(s)); if(!session) return null; const user=db.users.find(u=>u.id===session.userId && u.active && !u.blocked); if(!user) return null; const role=db.roles.find(r=>r.id===user.roleId); touchSession(db,session); return rememberResponseRoleContext(db,{session,user,role}); }
 function hasPerm(auth,perm){ if(!auth) return false; const p=effectivePerms(auth); if(p.includes('*')) return true; return p.includes(perm); }
 function effectivePerms(auth){
   if(!auth) return [];
@@ -8545,11 +8620,11 @@ function subAdminVendorDeviceQuotaState(db,auth){
     return owned&&deviceEligibleForSubAdminUserSlot(d);
   });
 
-  // El mismo número fijado por el Master limita por separado usuarios y dispositivos.
+  // El cupo configurado limita por separado usuarios y dispositivos.
   // Ejemplo: límite 5 = hasta 5 usuarios y hasta 5 dispositivos, sin exigir registrar primero los equipos.
-  const masterUserLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
-  const unlimited=masterUserLimit<0;
-  const effectiveLimit=unlimited?null:masterUserLimit;
+  const configuredUserLimit=normalizeSubAdminDeviceLimit(owner.deviceLimit,-1);
+  const unlimited=configuredUserLimit<0;
+  const effectiveLimit=unlimited?null:configuredUserLimit;
 
   const assignedByVendor=new Map();
   for(const device of registeredDevices){
@@ -8569,7 +8644,7 @@ function subAdminVendorDeviceQuotaState(db,auth){
 
   return {
     applicable:true,
-    rule:'MASTER_ASSIGNED_USER_LIMIT',
+    rule:'WORKSPACE_USER_LIMIT',
     limit:effectiveLimit,
     used,
     remaining,
@@ -8578,8 +8653,8 @@ function subAdminVendorDeviceQuotaState(db,auth){
 
     // Información de dispositivos: no reduce ni habilita el cupo de usuarios.
     registeredDevices:registeredDevices.length,
-    masterDeviceLimit:masterUserLimit,
-    masterUserLimit,
+    deviceLimit:configuredUserLimit,
+    userLimit:configuredUserLimit,
     legacyVendorLimit:normalizeSubAdminCountLimit(owner.vendorLimit,-1),
     capacityByDevices:registeredDevices.length,
     deviceRegistrationRequiredForUserCreation:false,
@@ -8589,9 +8664,9 @@ function subAdminVendorDeviceQuotaState(db,auth){
     duplicateUserAssignments,
 
     message:unlimited
-      ?`El Master autorizó usuarios ilimitados. Usuarios creados: ${used}.`
+      ?`Cupo ilimitado. Usuarios creados: ${used}.`
       :used>=effectiveLimit
-        ?`Límite de usuarios alcanzado (${used}/${effectiveLimit}). El Master debe aumentar el cupo o eliminar un usuario.`
+        ?`Límite de usuarios alcanzado (${used}/${effectiveLimit}). Elimine un usuario o solicite una ampliación del cupo.`
         :`Puede crear ${remaining} usuario(s) adicional(es). Los dispositivos pueden registrarse y asignarse después.`
   };
 }
@@ -8699,8 +8774,8 @@ function enforceSubAdminUserDeviceQuota(db,auth,res){
     send(res,409,{
       ok:false,
       code:'SUBADMIN_USER_QUOTA_UNAVAILABLE',
-      message:'No se pudo consultar el cupo de usuarios asignado por el Master.',
-      rule:'MASTER_ASSIGNED_USER_LIMIT'
+      message:'No se pudo consultar el cupo de usuarios de este espacio.',
+      rule:'WORKSPACE_USER_LIMIT'
     });
     return false;
   }
@@ -8710,9 +8785,9 @@ function enforceSubAdminUserDeviceQuota(db,auth,res){
   send(res,409,{
     ok:false,
     code:'SUBADMIN_USER_LIMIT_REACHED',
-    message:`No puede crear otro usuario. Tiene ${Number(quota.used||0)} de ${Number(quota.limit||0)} usuarios autorizados por el Master. Elimine un usuario o solicite aumentar el cupo.`,
+    message:`No puede crear otro usuario. Tiene ${Number(quota.used||0)} de ${Number(quota.limit||0)} usuarios disponibles. Elimine un usuario o solicite una ampliación del cupo.`,
     userDeviceQuota:quota,
-    rule:'MASTER_ASSIGNED_USER_LIMIT'
+    rule:'WORKSPACE_USER_LIMIT'
   });
   return false;
 }
@@ -8722,7 +8797,7 @@ function enforceSubAdminCountLimit(db,auth,res,kind){
   const state=subAdminLimitState(db,auth)?.[kind];
   if(!state||state.unlimited||state.used<state.limit) return true;
   const labels={branches:'bancas'};
-  send(res,409,{ok:false,code:`SUBADMIN_${String(kind).toUpperCase()}_LIMIT_REACHED`,message:`Límite de ${labels[kind]||kind} alcanzado (${state.used}/${state.limit}). El Master debe aumentar el cupo.`,limitState:state});
+  send(res,409,{ok:false,code:`SUBADMIN_${String(kind).toUpperCase()}_LIMIT_REACHED`,message:`Límite de ${labels[kind]||kind} alcanzado (${state.used}/${state.limit}). Solicite una ampliación del cupo.`,limitState:state});
   return false;
 }
 
@@ -9123,7 +9198,7 @@ function enforceSubAdminDeviceLimit(db,auth,res,candidate,options={}){
   if(!deviceConsumesSubAdminSlot(candidate)) return true;
   const state=subAdminDeviceLimitState(db,auth,options);
   if(state.unlimited||state.used<state.limit) return true;
-  send(res,409,{ok:false,code:'SUBADMIN_DEVICE_LIMIT_REACHED',message:`Límite de dispositivos alcanzado para este sub-administrador (${state.used}/${state.limit}). El Master debe aumentar el cupo o quitar un equipo.`,deviceLimit:state});
+  send(res,409,{ok:false,code:'SUBADMIN_DEVICE_LIMIT_REACHED',message:`Límite de dispositivos alcanzado (${state.used}/${state.limit}). Quite un equipo o solicite una ampliación del cupo.`,deviceLimit:state});
   return false;
 }
 function subAdminDeviceAlreadyAssignedToVendor(db,auth,vendorId,excludeDeviceIds=[]){
@@ -9248,7 +9323,7 @@ function h43CanDecideActivation(auth,db,d,body,res){
   if(isSuperAdmin(auth)){
     if(!ownerId)return true;
     if(body?.forceOwnerOverride===true||body?.force===true)return true;
-    send(res,409,{ok:false,code:'SUBADMIN_APPROVAL_REQUIRED',message:'Este dispositivo pertenece a un subadministrador. Debe ser aprobado por su propietario. El Master solo puede intervenir mediante una acción forzada explícita.',ownerUserId:ownerId,forceField:'forceOwnerOverride'});
+    send(res,409,{ok:false,code:'SUBADMIN_APPROVAL_REQUIRED',message:'Este dispositivo debe ser aprobado dentro de su espacio propietario.',ownerUserId:ownerId});
     return false;
   }
   send(res,403,{ok:false,code:'ADMIN_REQUIRED',message:'Solo administradores pueden decidir activaciones.'});
@@ -9745,7 +9820,7 @@ function subAdminHasAnyService(auth,keys){
   return (keys||[]).some(key=>subAdminHasService(auth,key));
 }
 function subAdminDenied(res,key){
-  send(res,403,{ok:false,code:'MASTER_SERVICE_BLOCKED',service:key,message:'Esta opción fue bloqueada por el Administrador Master.'});
+  send(res,403,{ok:false,code:'SERVICE_NOT_AVAILABLE',service:key,message:'Esta opción no está habilitada para su perfil.'});
   return false;
 }
 function requireSubAdminService(auth,res,key){
@@ -9856,7 +9931,7 @@ function resolveOrCreateBranchByName(db,auth,name){
 function assertCanManageUser(auth,db,targetUser,res){
   if(!targetUser) return true;
   if(isProtectedAdminUser(targetUser) && !isSuperAdmin(auth)){
-    send(res,403,{ok:false,code:'PROTECTED_USER',message:'No puedes modificar al administrador principal (Master)'});
+    send(res,403,{ok:false,code:'PROTECTED_USER',message:'No puede modificar esta cuenta protegida.'});
     return false;
   }
   if(!userInScope(auth,db,targetUser)){
@@ -11083,7 +11158,7 @@ function deviceReinstallPayload(db,device,hardwareId){
     rebindRequired:true,
     reinstallDetected:true,
     device:{code:device.code,enrollmentCode,authorized:device.authorized===true,blocked:!!device.blocked,linked:device.linked!==false,userId:device.userId||null,model:device.model||'',rebindRequired:true},
-    message:'Este hardware ya está registrado con el mismo código. Después de reinstalar, el Master debe usar Reparar acceso APK para revincular la instalación.'
+    message:'Este hardware ya está registrado con el mismo código. Después de reinstalar, solicite la reparación del acceso APK para revincular la instalación.'
   });
 }
 function activateDeviceOnFirstLogin(db, device, user, hardwareId, body, req){
@@ -11930,7 +12005,7 @@ async function verifySourcePreview(db,sourceDraft,token,auth){cleanupSourcePrevi
 async function importFromSource(db,source,authUser){
   if(!source.active)return {source:source.name,imported:0,touched:0,skipped:true,message:'Fuente inactiva'};if(source.requirePreviewApproval!==false&&!source.mappingApprovedAt)return {source:source.name,imported:0,touched:0,ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Fuente pendiente de vista previa y aprobación Master'};
   if(String(source.type||'').toLowerCase()==='dgii-rd')return await importFromDgiiRd(db,source,authUser);const fetched=await fetchText(source.url);if(!fetched.ok)return {source:source.name,imported:0,touched:0,ok:false,message:'HTTP '+fetched.status};let parsed;try{parsed=parseSourcePayload(db,fetched.text,source)}catch(e){return {source:source.name,imported:0,touched:0,ok:false,message:'No se pudo procesar: '+e.message}}let imported=0,corrected=0,conflicts=0,touched=0;const recognized=parsed.results.length;db.results ||= [];
-  for(const r of parsed.results){r.userId=authUser?.id||1;const up=upsertOfficialResult(db,r,authUser?.username||'source-import');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':(recognized?'OK':(parsed.rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=parsed.rejected.length;source.lastError='';source.lastContentHash=crypto.createHash('sha256').update(fetched.text).digest('hex');return {source:source.name,imported,corrected,conflicts,rejected:parsed.rejected.length,rejectedDetails:parsed.rejected.slice(0,20),recognized,touched,ok:true,message:conflicts?`${conflicts} resultado(s) diferente(s) enviados a Revisión Master`:(recognized?`${imported} nuevo(s); ${parsed.rejected.length} bloqueado(s)`:`Sin resultados válidos; ${parsed.rejected.length} bloqueado(s)`) };
+  for(const r of parsed.results){r.userId=authUser?.id||1;const up=upsertOfficialResult(db,r,authUser?.username||'source-import');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':(recognized?'OK':(parsed.rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=parsed.rejected.length;source.lastError='';source.lastContentHash=crypto.createHash('sha256').update(fetched.text).digest('hex');return {source:source.name,imported,corrected,conflicts,rejected:parsed.rejected.length,rejectedDetails:parsed.rejected.slice(0,20),recognized,touched,ok:true,message:conflicts?`${conflicts} resultado(s) diferente(s) enviados a revisión pendiente`:(recognized?`${imported} nuevo(s); ${parsed.rejected.length} bloqueado(s)`:`Sin resultados válidos; ${parsed.rejected.length} bloqueado(s)`) };
 }
 
 // Mapeo slug/nombre API dgiiapicloud → loterías del sistema
@@ -12135,11 +12210,11 @@ async function verifySourcePreview(db,sourceDraft,token,auth){
 }
 function prepareMasterConfirmedCandidates(db,rawCandidates,source,approved,auth){
   const base=Array.isArray(rawCandidates)&&rawCandidates.length?rawCandidates:(approved.candidates||[]);const results=[],rejected=[];
-  for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada por Master').slice(0,800);const candidate=normalizeResultRow(db,{lotteryId:item.lotteryId,lottery:item.lottery,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:item.drawName},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Master';candidate.sourceEvidence=('CONFIRMADO POR MASTER · '+evidence).slice(0,800);results.push(candidate)}
+  for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada').slice(0,800);const candidate=normalizeResultRow(db,{lotteryId:item.lotteryId,lottery:item.lottery,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:item.drawName},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Administración';candidate.sourceEvidence=('RESULTADO CONFIRMADO · '+evidence).slice(0,800);results.push(candidate)}
   if(!results.length)return {ok:false,message:rejected[0]?.reason||'No hay premios válidos seleccionados',rejected};return {ok:true,results,rejected};
 }
 function importMasterConfirmedCandidates(db,source,prepared,actor){
-  let imported=0,corrected=0,conflicts=0,touched=0;for(const result of prepared.results){result.sourceId=String(source.id);result.sourceIds=[String(source.id)];result.source=source.name;result.sourceName=source.name;result.sourceNames=[source.name];result.sourceType=source.type;result.userId=actor?.id||1;const up=upsertOfficialResult(db,result,actor?.username||'Master');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':'OK';source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=prepared.rejected.length;source.lastError='';return {ok:true,source:source.name,imported,corrected,conflicts,rejected:prepared.rejected.length,rejectedDetails:prepared.rejected,recognized:prepared.results.length,touched,message:conflicts?`${conflicts} resultado(s) enviados a Revisión Master`:`${imported} resultado(s) confirmados por Master`};
+  let imported=0,corrected=0,conflicts=0,touched=0;for(const result of prepared.results){result.sourceId=String(source.id);result.sourceIds=[String(source.id)];result.source=source.name;result.sourceName=source.name;result.sourceNames=[source.name];result.sourceType=source.type;result.userId=actor?.id||1;const up=upsertOfficialResult(db,result,actor?.username||'Administración');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':'OK';source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=prepared.rejected.length;source.lastError='';return {ok:true,source:source.name,imported,corrected,conflicts,rejected:prepared.rejected.length,rejectedDetails:prepared.rejected,recognized:prepared.results.length,touched,message:conflicts?`${conflicts} resultado(s) enviados a revisión pendiente`:`${imported} resultado(s) confirmados`};
 }
 function systemLogicAnalysis(db){
   const findings=[];const add=(level,code,message,count=1)=>findings.push({level,code,message,count});const branches=new Set((db.branches||[]).map(x=>Number(x.id))),users=new Set((db.users||[]).map(x=>Number(x.id))),tickets=new Set((db.tickets||[]).map(x=>String(x.id)));
@@ -12169,7 +12244,7 @@ function repairSafeSystemLogic(db,auth){
   ensureSubAdminRole(db);ensureSubAdminWorkspaceIsolation(db);ensureAdminDesignSettings(db);ensureResultSourceSettings(db);ensureUserPasswordHashes(db);if(!(db.branches||[]).length)db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];
   for(const source of (db.resultSources||[])){if(source.active&&source.type!=='dgii-rd'&&!String(source.url||'').trim()){source.active=false;source.lastStatus='CONFIGURACION_INVALIDA';source.lastError='Desactivada por análisis V189: URL ausente';sourcesDeactivated++}}
   // La reparación solo fusiona copias exactamente iguales del mismo sorteo. Nunca mezcla horarios diferentes.
-  const seen=new Map(),kept=[];for(const r of (db.results||[])){const key=[resultIdentityKey(r),...resultNumbers(r),String(r.fourth||'')].join('|');if(!seen.has(key)){seen.set(key,r);kept.push(r);continue}const base=seen.get(key);base.sourceIds=uniqueStringList([...(base.sourceIds||[]),...(r.sourceIds||[]),r.sourceId]);base.sourceNames=uniqueStringList([...(base.sourceNames||[]),...(r.sourceNames||[]),r.sourceName]);pushResultHistory(db,r,'DUPLICATE_MERGED_V189',auth?.user?.username||'Master');appendResultLedger(db,r,'MERGED_DUPLICATE',auth?.user?.username||'Master',{keptResultId:base.id});duplicateResultsRemoved++}db.results=kept;
+  const seen=new Map(),kept=[];for(const r of (db.results||[])){const key=[resultIdentityKey(r),...resultNumbers(r),String(r.fourth||'')].join('|');if(!seen.has(key)){seen.set(key,r);kept.push(r);continue}const base=seen.get(key);base.sourceIds=uniqueStringList([...(base.sourceIds||[]),...(r.sourceIds||[]),r.sourceId]);base.sourceNames=uniqueStringList([...(base.sourceNames||[]),...(r.sourceNames||[]),r.sourceName]);pushResultHistory(db,r,'DUPLICATE_MERGED_V189',auth?.user?.username||'Administración');appendResultLedger(db,r,'MERGED_DUPLICATE',auth?.user?.username||'Administración',{keptResultId:base.id});duplicateResultsRemoved++}db.results=kept;
   db.settings ||= {};db.settings.resultLedgerVersion=0;const ledger=ensureResultLedgerV189(db);ledgerMigrated=ledger.migrated;resultsNormalized=ledger.normalized;if(duplicateResultsRemoved||ledgerMigrated||resultsNormalized)bumpResultRevision(db);
   const after=systemLogicAnalysis(db);return {before,after,repaired:{expiredSessions,duplicateResultsRemoved,sourcesDeactivated,ledgerMigrated,resultsNormalized}};
 }
@@ -14057,7 +14132,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
   }
   if(url.pathname==='/api/result-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear y activar fuentes'});const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);const dup=db.resultSources.find(x=>String(x.name||'').trim().toLowerCase()===draft.name.toLowerCase()&&String(x.url||'').trim()===draft.url);if(dup)return send(res,409,{ok:false,message:'Ya existe una fuente con ese nombre y URL',data:dup});let approved=null;if(b.previewToken){approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};let sync=null;if(approved){const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,source,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});db.resultSources.unshift(source);sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now()}else db.resultSources.unshift(source);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'premios confirmados por Master':'borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente activada con los premios confirmados':'Fuente guardada como borrador'});
+    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear y activar fuentes'});const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);const dup=db.resultSources.find(x=>String(x.name||'').trim().toLowerCase()===draft.name.toLowerCase()&&String(x.url||'').trim()===draft.url);if(dup)return send(res,409,{ok:false,message:'Ya existe una fuente con ese nombre y URL',data:dup});let approved=null;if(b.previewToken){approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};let sync=null;if(approved){const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,source,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});db.resultSources.unshift(source);sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now()}else db.resultSources.unshift(source);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'premios confirmados':'borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente activada con los premios confirmados':'Fuente guardada como borrador'});
   }
   const sourcePreviewV185=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/preview$/);
   if(sourcePreviewV185 && req.method==='POST'){
@@ -15573,7 +15648,7 @@ runAutoImport=async function(){
 
 // ==================== LIZLOTTERY V5 · V187 MAPEO AUTOMÁTICO ====================
 publicPreviewCandidate=function(result){return {lotteryId:result._lotteryPendingCreate?null:result.lotteryId,lottery:result.lottery,detectedLotteryName:result._detectedLotteryName||result.lottery||result.drawName||'',lotteryMatchType:result._lotteryMatchType||'',lotteryConfidence:Number(result._lotteryConfidence||0),lotteryPendingCreate:!!result._lotteryPendingCreate,date:result.date,drawTime:result.drawTime||'',drawName:result.drawName||'',first:result.first,second:result.second,third:result.third,evidence:result.sourceEvidence||'',warnings:result.validationWarnings||[],confidence:Number(result._confidence||0),method:result._method||result.detectionMethod||''}};
-prepareMasterConfirmedCandidates=function(db,rawCandidates,source,approved,auth){const base=Array.isArray(rawCandidates)&&rawCandidates.length?rawCandidates:(approved.candidates||[]),results=[],rejected=[];for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada por Master').slice(0,800);let lottery=item.lotteryId?lotteryByAny(db,item.lotteryId):null;const rawDrawName=String(item.drawName||item.detectedLotteryName||item.lottery||approved.candidates?.[i]?.drawName||approved.candidates?.[i]?.detectedLotteryName||'').trim();if(!lottery&&rawDrawName){lottery=vf187ResolveLotteryInfo(db,rawDrawName,source,item.drawTime||item.time||'').lottery}if(!lottery){rejected.push({row:i+1,reason:`No se pudo identificar automáticamente la lotería${rawDrawName?': '+rawDrawName:''}`});continue}vf187RememberLotteryAlias(db,source,rawDrawName||lottery.name,item.drawTime||item.time||'',lottery,auth?.user?.username||'Master');const candidate=normalizeResultRow(db,{lotteryId:lottery.id,lottery:lottery.name,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:rawDrawName||lottery.name},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Master';candidate.sourceEvidence=('CONFIRMADO POR MASTER · '+evidence).slice(0,800);results.push(candidate)}if(!results.length)return {ok:false,message:rejected[0]?.reason||'No hay premios válidos seleccionados',rejected};return {ok:true,results,rejected}};
+prepareMasterConfirmedCandidates=function(db,rawCandidates,source,approved,auth){const base=Array.isArray(rawCandidates)&&rawCandidates.length?rawCandidates:(approved.candidates||[]),results=[],rejected=[];for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada').slice(0,800);let lottery=item.lotteryId?lotteryByAny(db,item.lotteryId):null;const rawDrawName=String(item.drawName||item.detectedLotteryName||item.lottery||approved.candidates?.[i]?.drawName||approved.candidates?.[i]?.detectedLotteryName||'').trim();if(!lottery&&rawDrawName){lottery=vf187ResolveLotteryInfo(db,rawDrawName,source,item.drawTime||item.time||'').lottery}if(!lottery){rejected.push({row:i+1,reason:`No se pudo identificar automáticamente la lotería${rawDrawName?': '+rawDrawName:''}`});continue}vf187RememberLotteryAlias(db,source,rawDrawName||lottery.name,item.drawTime||item.time||'',lottery,auth?.user?.username||'Administración');const candidate=normalizeResultRow(db,{lotteryId:lottery.id,lottery:lottery.name,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:rawDrawName||lottery.name},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Administración';candidate.sourceEvidence=('RESULTADO CONFIRMADO · '+evidence).slice(0,800);results.push(candidate)}if(!results.length)return {ok:false,message:rejected[0]?.reason||'No hay premios válidos seleccionados',rejected};return {ok:true,results,rejected}};
 // ==================== FIN V187 MAPEO AUTOMÁTICO ====================
 
 // ==================== FIN V186 SCRAPER ====================
@@ -15620,7 +15695,7 @@ function vf189ApplyFetchedSource(db,source,fetched,authUser){
     touched+=Number(up.touched||0);
   }
   source.lastRunAt=now();source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=rejected.length;source.lastStatus=conflicts?'CONFLICTO':(results.length?'OK':(rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));source.lastError='';source.failureCount=0;source.lastContentHash=crypto.createHash('sha256').update(String(fetched.text||'')).digest('hex');
-  const result={ok:true,source:source.name,recognized:results.length,imported,corrected,conflicts,rejected:rejected.length,rejectedDetails:rejected.slice(0,20),touched,message:conflicts?`${conflicts} resultado(s) enviados a Revisión Master`:(results.length?`${imported} nuevo(s); ${rejected.length} bloqueado(s)`:`Sin resultados válidos; ${rejected.length} bloqueado(s)`)};
+  const result={ok:true,source:source.name,recognized:results.length,imported,corrected,conflicts,rejected:rejected.length,rejectedDetails:rejected.slice(0,20),touched,message:conflicts?`${conflicts} resultado(s) enviados a revisión pendiente`:(results.length?`${imported} nuevo(s); ${rejected.length} bloqueado(s)`:`Sin resultados válidos; ${rejected.length} bloqueado(s)`)};
   vf186WriteSourceLog(db,source,result,Number(fetched.durationMs||Date.now()-startedAt));return result;
 }
 runAutoImport=async function(){
