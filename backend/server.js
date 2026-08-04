@@ -61,6 +61,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 
 const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_EDIT_FLUIDITY_HF8
+// LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 const BUILD_VERSION = '1.0.240';
 const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
 const ROOT = path.join(__dirname, '..');
@@ -313,7 +314,7 @@ function securityHeaders(req,res){
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Vary','Origin');
   }
-  res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization, X-Device-Code, X-Hardware-Id, X-Apk-Version, X-Client-Time, X-Auto-Time, X-Client-Time-Zone, X-Client-Utc-Offset');
+  res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization, X-Session-Refresh-Token, X-Device-Code, X-Hardware-Id, X-Apk-Version, X-Client-Time, X-Auto-Time, X-Client-Time-Zone, X-Client-Utc-Offset');
   res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','SAMEORIGIN');
@@ -8418,7 +8419,63 @@ function nonMasterResponseReplacer(key,value){
 
   return value;
 }
-function getAuth(req,db){ const h=req.headers.authorization||''; const token=h.startsWith('Bearer ')?h.slice(7):''; if(!token) return null; migrateStoredSessions(db); const session=(db.sessions||[]).find(s=>sessionMatchesToken(s,token)&&sessionIsAlive(s)); if(!session) return null; const user=db.users.find(u=>u.id===session.userId && u.active && !u.blocked); if(!user) return null; const role=db.roles.find(r=>r.id===user.roleId); touchSession(db,session); return rememberResponseRoleContext(db,{session,user,role}); }
+// LIZLOTTERY_SESSION_PRINT_CONTINUITY_HF9
+// La APK envía acceso + token de continuidad + identidad del dispositivo.
+// Si el acceso venció durante una venta o impresión, el servidor recupera
+// la misma sesión APK sin expulsar al vendedor y sin aceptar clientes web.
+function getAuth(req,db){
+  const header=String(req.headers.authorization||'');
+  const token=header.startsWith('Bearer ')?header.slice(7).trim():'';
+  if(!token)return null;
+
+  migrateStoredSessions(db);
+  let session=(db.sessions||[]).find(item=>
+    sessionMatchesToken(item,token)&&sessionIsAlive(item)
+  );
+  let recoveredByRefresh=false;
+
+  if(!session){
+    const refreshToken=String(req.headers['x-session-refresh-token']||'').trim();
+    const deviceCode=String(req.headers['x-device-code']||'').trim();
+    const hardwareId=normalizeHardwareId(req.headers['x-hardware-id']||'');
+
+    if(refreshToken&&deviceCode&&hardwareId){
+      session=(db.sessions||[]).find(item=>{
+        if(!isApkSession(item)||!sessionRefreshAlive(item))return false;
+        if(!refreshMatchesToken(item,refreshToken))return false;
+        if(String(item.deviceCode||'').trim().toLowerCase()!==deviceCode.toLowerCase())return false;
+        const expectedHardware=normalizeHardwareId(item.hardwareId||'');
+        return !expectedHardware||expectedHardware===hardwareId;
+      })||null;
+
+      if(session){
+        const policy=sessionPolicyFor(session.clientType);
+        const current=Date.now();
+        session.lastSeenAt=new Date(current).toISOString();
+        session.expiresAt=new Date(current+policy.absoluteMs).toISOString();
+        session.idleExpiresAt=new Date(current+policy.idleMs).toISOString();
+        session.refreshExpiresAt=new Date(current+APK_REFRESH_TTL_MS).toISOString();
+        session.ip=requestIp(req);
+        recoveredByRefresh=true;
+        writeDb(db,{bumpRevision:false});
+      }
+    }
+  }
+
+  if(!session)return null;
+  const user=(db.users||[]).find(item=>
+    Number(item.id)===Number(session.userId)&&item.active!==false&&!item.blocked
+  );
+  if(!user)return null;
+  const role=(db.roles||[]).find(item=>Number(item.id)===Number(user.roleId));
+  touchSession(db,session);
+  return rememberResponseRoleContext(db,{
+    session,
+    user,
+    role,
+    sessionRecoveredByRefresh:recoveredByRefresh
+  });
+}
 function hasPerm(auth,perm){ if(!auth) return false; const p=effectivePerms(auth); if(p.includes('*')) return true; return p.includes(perm); }
 function effectivePerms(auth){
   if(!auth) return [];
@@ -12547,7 +12604,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF8',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',lowResourceOptimization:'HF8'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',lowResourceOptimization:'HF8'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -12615,8 +12672,9 @@ const coreRequestHandler=async(req,res)=>{
     if(!issuedRefresh||!sessionRefreshAlive(session)){
       issuedRefresh=crypto.randomBytes(40).toString('hex');
       session.refreshTokenHash=sessionTokenHash(issuedRefresh);
-      session.refreshExpiresAt=new Date(nowMs+APK_REFRESH_TTL_MS).toISOString();
     }
+    // HF9: cada renovación válida extiende la continuidad APK.
+    session.refreshExpiresAt=new Date(nowMs+APK_REFRESH_TTL_MS).toISOString();
     session.tokenHash=sessionTokenHash(accessToken);
     session.lastSeenAt=new Date(nowMs).toISOString();
     session.expiresAt=new Date(nowMs+policy.absoluteMs).toISOString();
