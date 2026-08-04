@@ -10009,29 +10009,22 @@ const ADMIN_SERVICE_DEFS=[
   {key:'remote_block',perm:'apk:remote-block',label:'Bloqueo remoto APK',group:'Permisos extra',tab:null},
 ];
 
-const ADMIN_DESIGN_TEMPLATE_VERSION=3;
+const ADMIN_DESIGN_TEMPLATE_VERSION=5;
+const ADMIN_DESIGN_PHASE234_VERSION=1;
+const PHASE234_NEW_DESIGN_IDS=['liz-claro-elegante','liz-oscuro-premium','liz-azul-corporativo','liz-verde-suave'];
+const LEGACY_ADMIN_DESIGN_IDS=new Set([
+  'master-noche','master-claro','sub-violeta','sub-esmeralda','sub-naranja','sub-petroleo','sub-grafito',
+  'sistema-azul-cielo','sistema-verde-menta','sistema-lavanda','sistema-arena-crema','sistema-turquesa',
+  'sistema-rosa-perla','sistema-blanco-contraste','sistema-gris-moderno','sistema-navidad-elegante','sistema-ano-nuevo-elegante'
+]);
 const DEFAULT_ADMIN_DESIGN_TEMPLATES=[
   {id:'sistema-base-estable',name:'LIZ · Base Estable',scope:'both',builtIn:true,protectedBase:true,enabled:true,archived:false,accent:'#176B93',accent2:'#124D6B',side:'#EAF1F6',main:'#F3F6F9',card:'#FFFFFF',soft:'#5F7180',text:'#172A3A',border:'#D6E0E8',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245},
-  {id:'master-noche',name:'Master Noche Azul',scope:'master',builtIn:true,accent:'#38bdf8',accent2:'#2563eb',side:'#071426',main:'#07111f',card:'#101d34',soft:'#dbeafe',text:'#eef6ff',border:'#28415f',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245},
-  {id:'master-claro',name:'Master Ejecutivo Claro',scope:'master',builtIn:true,accent:'#2563eb',accent2:'#1d4ed8',side:'#eaf1ff',main:'#f5f8ff',card:'#ffffff',soft:'#0f172a',text:'#0f172a',border:'#bfdbfe',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245},
-  {id:'sub-violeta',name:'Subadministrador Violeta',scope:'subadmin',builtIn:true,accent:'#a855f7',accent2:'#7c3aed',side:'#1b1030',main:'#120b22',card:'#21143a',soft:'#ede9fe',text:'#f8f5ff',border:'#6d28d9',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:238},
-  {id:'sub-esmeralda',name:'Subadministrador Esmeralda',scope:'subadmin',builtIn:true,accent:'#10b981',accent2:'#047857',side:'#06251b',main:'#031a13',card:'#0b3023',soft:'#d1fae5',text:'#ecfdf5',border:'#047857',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:238},
-  {id:'sub-naranja',name:'Subadministrador Naranja',scope:'subadmin',builtIn:true,accent:'#f97316',accent2:'#c2410c',side:'#301407',main:'#211006',card:'#3b1a0a',soft:'#ffedd5',text:'#fff7ed',border:'#c2410c',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:18,buttonRadius:14,uiScale:100,navWidth:238},
-  {id:'sub-petroleo',name:'Subadministrador Azul Petróleo',scope:'subadmin',builtIn:true,accent:'#06b6d4',accent2:'#0e7490',side:'#06242c',main:'#041a20',card:'#0b303a',soft:'#cffafe',text:'#ecfeff',border:'#0e7490',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:238},
-  {id:'sub-grafito',name:'Subadministrador Grafito',scope:'subadmin',builtIn:true,accent:'#94a3b8',accent2:'#475569',side:'#10141c',main:'#0b0f16',card:'#18202d',soft:'#e2e8f0',text:'#f8fafc',border:'#475569',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:10,buttonRadius:8,uiScale:100,navWidth:238}
-
-  ,{id:'sistema-azul-cielo',name:'Elegante · Azul Ejecutivo',scope:'both',builtIn:true,accent:'#1D6FA5',accent2:'#174F7A',side:'#EFF6FB',main:'#F4F7FA',card:'#FFFFFF',soft:'#607286',text:'#172A3A',border:'#D3DFE9',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-verde-menta',name:'Elegante · Menta Premium',scope:'both',builtIn:true,accent:'#1F7A5A',accent2:'#145C44',side:'#EDF7F2',main:'#F5F8F6',card:'#FFFFFF',soft:'#5F756B',text:'#19372C',border:'#D3E4DB',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-lavanda',name:'Elegante · Lavanda Suave',scope:'both',builtIn:true,accent:'#6C5BB8',accent2:'#4E3E91',side:'#F1EEF9',main:'#F7F6FA',card:'#FFFFFF',soft:'#716B80',text:'#312B42',border:'#DDD7EC',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-arena-crema',name:'Elegante · Arena Natural',scope:'both',builtIn:true,accent:'#9A5B2A',accent2:'#73411D',side:'#F5F0E8',main:'#FAF8F4',card:'#FFFFFF',soft:'#74685B',text:'#3C332C',border:'#E4D9CA',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-turquesa',name:'Elegante · Turquesa Profesional',scope:'both',builtIn:true,accent:'#157A78',accent2:'#0F5A59',side:'#EAF6F5',main:'#F3F8F8',card:'#FFFFFF',soft:'#5C7475',text:'#183536',border:'#D1E5E3',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-rosa-perla',name:'Elegante · Rosa Perla',scope:'both',builtIn:true,accent:'#A23F68',accent2:'#782D4D',side:'#F8EEF2',main:'#FBF8FA',card:'#FFFFFF',soft:'#78656E',text:'#402D36',border:'#E8D6DE',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245}
-  ,{id:'sistema-blanco-contraste',name:'Elegante · Blanco Perla',scope:'both',builtIn:true,accent:'#2E637A',accent2:'#1E485A',side:'#F6F8FA',main:'#F2F5F7',card:'#FFFFFF',soft:'#60717D',text:'#1F303B',border:'#D8E0E6',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:15,buttonRadius:10,uiScale:100,navWidth:245}
-  ,{id:'sistema-gris-moderno',name:'Elegante · Gris Moderno',scope:'both',builtIn:true,accent:'#475569',accent2:'#273444',side:'#EEF1F4',main:'#F5F6F8',card:'#FFFFFF',soft:'#66717C',text:'#202A34',border:'#D6DCE2',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245}
-  ,{id:'sistema-navidad-elegante',name:'Temporada · Navidad Elegante',scope:'both',builtIn:true,accent:'#971E32',accent2:'#17563A',side:'#F5F3EC',main:'#FAF8F3',card:'#FFFFFF',soft:'#6D655C',text:'#2E2925',border:'#DCCDA6',buttonText:'#FFFFFF',logoText:'LIZLOTTERY · NAVIDAD',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
-  ,{id:'sistema-ano-nuevo-elegante',name:'Temporada · Año Nuevo Elegante',scope:'both',builtIn:true,accent:'#806013',accent2:'#142E4A',side:'#F1F4F8',main:'#F7F8FA',card:'#FFFFFF',soft:'#626D78',text:'#18283A',border:'#D4DCE5',buttonText:'#FFFFFF',logoText:'LIZLOTTERY · AÑO NUEVO',logoUrl:'',backgroundImage:'',borderRadius:15,buttonRadius:10,uiScale:100,navWidth:245}
+  {id:'liz-claro-elegante',name:'LIZ · Claro Elegante',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,accent:'#1E6A8D',accent2:'#144A63',side:'#EAF2F6',main:'#F4F7F9',card:'#FFFFFF',soft:'#657985',text:'#152A35',border:'#D3DFE5',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245},
+  {id:'liz-oscuro-premium',name:'LIZ · Oscuro Premium',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,accent:'#57C7E8',accent2:'#2B86A6',side:'#0C1720',main:'#101B24',card:'#172631',soft:'#AABBC4',text:'#F4F8FA',border:'#2C414D',buttonText:'#07151C',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:17,buttonRadius:12,uiScale:100,navWidth:245},
+  {id:'liz-azul-corporativo',name:'LIZ · Azul Corporativo',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,accent:'#2864B7',accent2:'#1A407D',side:'#E8EFFA',main:'#F2F5FA',card:'#FFFFFF',soft:'#66758C',text:'#1B2C45',border:'#CFDAEA',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:15,buttonRadius:10,uiScale:100,navWidth:245},
+  {id:'liz-verde-suave',name:'LIZ · Verde Suave',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,accent:'#278466',accent2:'#195A46',side:'#EAF4EF',main:'#F3F8F5',card:'#FFFFFF',soft:'#637B72',text:'#19362D',border:'#D1E1D9',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245}
 ];
-const LEGACY_ADMIN_THEME_DESIGN={violeta:'sub-violeta',esmeralda:'sub-esmeralda',naranja:'sub-naranja',petroleo:'sub-petroleo',master:'master-noche'};
+const LEGACY_ADMIN_THEME_DESIGN={violeta:'liz-claro-elegante',esmeralda:'liz-verde-suave',naranja:'liz-claro-elegante',petroleo:'liz-azul-corporativo',master:'liz-claro-elegante'};
 function adminDesignText(value,max=200){return String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max)}
 function adminDesignColor(value,fallback){const x=String(value||'').trim();return /^#[0-9a-f]{6}$/i.test(x)?x:fallback}
 function adminDesignUrl(value){const x=adminDesignText(value,1500);if(!x)return '';if(/^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(x))return x.slice(0,350000);try{const u=new URL(x);return ['http:','https:'].includes(u.protocol)?u.toString().slice(0,1500):''}catch{return ''}}
@@ -10056,26 +10049,75 @@ function ensureAdminDesignSettings(db){
   const incoming=Array.isArray(db.settings.adminDesignTemplates)?db.settings.adminDesignTemplates:[];
   const byId=new Map();
   for(const def of DEFAULT_ADMIN_DESIGN_TEMPLATES) byId.set(def.id,normalizeAdminDesignTemplate(def,def));
-  for(const raw of incoming){const id=String(raw?.id||'');const builtIn=DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id===id);const fallback=byId.get(id)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id==='sistema-base-estable');const source=builtIn&&Number(raw?.version||0)<ADMIN_DESIGN_TEMPLATE_VERSION?{...raw,...builtIn,id:builtIn.id,builtIn:true,createdAt:raw?.createdAt||builtIn.createdAt||null,createdBy:raw?.createdBy||builtIn.createdBy||''}:raw;const item=normalizeAdminDesignTemplate(source,fallback);if(item.id)byId.set(item.id,item)}
+  for(const raw of incoming){
+    const id=String(raw?.id||'');
+    const builtIn=DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id===id);
+    const fallback=byId.get(id)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id==='sistema-base-estable');
+    const source=builtIn&&Number(raw?.version||0)<ADMIN_DESIGN_TEMPLATE_VERSION?{...raw,...builtIn,id:builtIn.id,builtIn:true,createdAt:raw?.createdAt||builtIn.createdAt||null,createdBy:raw?.createdBy||builtIn.createdBy||''}:raw;
+    const item=normalizeAdminDesignTemplate(source,fallback);
+    if(item.id)byId.set(item.id,item);
+  }
   db.settings.adminDesignTemplates=[...byId.values()];
+
   const available=(id,scopes)=>db.settings.adminDesignTemplates.some(x=>x.id===id&&x.archived!==true&&x.enabled!==false&&(!scopes||scopes.includes(x.scope)));
-  const masterId=String(db.settings.masterAdminDesignId||'sistema-base-estable');
-  db.settings.masterAdminDesignId=available(masterId,['master','both'])?masterId:'sistema-base-estable';
+  const firstMigration=Number(db.settings.adminDesignPhase234Version||0)<ADMIN_DESIGN_PHASE234_VERSION;
+  if(firstMigration){
+    for(const item of db.settings.adminDesignTemplates){
+      if(LEGACY_ADMIN_DESIGN_IDS.has(String(item.id||''))){item.archived=true;item.enabled=false;item.updatedAt=now();item.updatedBy='MIGRACION_FASES_2_3_4'}
+    }
+    const masterCurrent=String(db.settings.masterAdminDesignId||'');
+    if(!masterCurrent||masterCurrent==='sistema-base-estable'||LEGACY_ADMIN_DESIGN_IDS.has(masterCurrent)||!available(masterCurrent,['master','both'])) db.settings.masterAdminDesignId='liz-claro-elegante';
+    const defaultCurrent=String(db.settings.defaultSubadminDesignId||'');
+    if(!defaultCurrent||defaultCurrent==='sistema-base-estable'||LEGACY_ADMIN_DESIGN_IDS.has(defaultCurrent)||!available(defaultCurrent,['subadmin','both'])) db.settings.defaultSubadminDesignId='liz-claro-elegante';
+    for(const user of (db.users||[])){
+      if(isSubAdminRole(db,user.roleId)){
+        const current=String(user.adminDesignId||'');
+        if(!current||current==='sistema-base-estable'||LEGACY_ADMIN_DESIGN_IDS.has(current)||!available(current,['subadmin','both'])) user.adminDesignId=db.settings.defaultSubadminDesignId;
+      }
+    }
+    db.settings.adminDesignPhase234Version=ADMIN_DESIGN_PHASE234_VERSION;
+    db.settings.adminDesignPhase234MigratedAt=now();
+  }
+
+  const masterId=String(db.settings.masterAdminDesignId||'liz-claro-elegante');
+  db.settings.masterAdminDesignId=available(masterId,['master','both'])?masterId:'liz-claro-elegante';
+  const defaultSub=String(db.settings.defaultSubadminDesignId||'liz-claro-elegante');
+  db.settings.defaultSubadminDesignId=available(defaultSub,['subadmin','both'])?defaultSub:'liz-claro-elegante';
   for(const user of (db.users||[])){
     if(isSubAdminRole(db,user.roleId)){
-      const legacy=LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(user.adminTheme)]||'sub-violeta';
-      const wanted=String(user.adminDesignId||legacy);
-      user.adminDesignId=available(wanted,['subadmin','both'])?wanted:(available(legacy,['subadmin','both'])?legacy:'sistema-base-estable');
+      const wanted=String(user.adminDesignId||db.settings.defaultSubadminDesignId);
+      user.adminDesignId=available(wanted,['subadmin','both'])?wanted:db.settings.defaultSubadminDesignId;
     }else if(isSuperAdminRole(db,user.roleId)) user.adminDesignId=db.settings.masterAdminDesignId;
   }
   return db.settings.adminDesignTemplates;
+}
+function retireLegacyAdminDesigns(db,fallbackId='liz-claro-elegante'){
+  ensureAdminDesignSettings(db);
+  const fallback=adminDesignById(db,fallbackId);
+  const safe=adminDesignAvailable(fallback,'both')?fallback:adminDesignById(db,'liz-claro-elegante');
+  let retired=0,reassigned=0;
+  for(const item of (db.settings.adminDesignTemplates||[])){
+    if(LEGACY_ADMIN_DESIGN_IDS.has(String(item.id||''))){
+      if(item.archived!==true||item.enabled!==false)retired++;
+      item.archived=true;item.enabled=false;item.updatedAt=now();item.updatedBy='FASES_2_3_4';
+    }
+  }
+  if(LEGACY_ADMIN_DESIGN_IDS.has(String(db.settings.masterAdminDesignId||''))){db.settings.masterAdminDesignId=safe.id;reassigned++}
+  if(LEGACY_ADMIN_DESIGN_IDS.has(String(db.settings.defaultSubadminDesignId||'')))db.settings.defaultSubadminDesignId=safe.id;
+  for(const user of (db.users||[])){
+    if(isSubAdminRole(db,user.roleId)&&LEGACY_ADMIN_DESIGN_IDS.has(String(user.adminDesignId||''))){user.adminDesignId=db.settings.defaultSubadminDesignId||safe.id;reassigned++}
+    if(isSuperAdminRole(db,user.roleId))user.adminDesignId=db.settings.masterAdminDesignId;
+  }
+  db.settings.adminDesignPhase234Version=ADMIN_DESIGN_PHASE234_VERSION;
+  db.settings.adminDesignPhase234PersistedAt=now();
+  return {retired,reassigned,fallbackId:safe.id};
 }
 function adminDesignById(db,id){ensureAdminDesignSettings(db);return (db.settings.adminDesignTemplates||[]).find(x=>String(x.id)===String(id))||null}
 function adminDesignAvailable(design,scope){return !!design&&design.archived!==true&&design.enabled!==false&&(!scope||design.scope===scope||design.scope==='both')}
 function effectiveAdminDesign(db,user){
   ensureAdminDesignSettings(db);
   const master=user&&isSuperAdminRole(db,user.roleId);
-  const wanted=master?db.settings.masterAdminDesignId:(user?.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(user?.adminTheme)]||'sub-violeta');
+  const wanted=master?db.settings.masterAdminDesignId:(user?.adminDesignId||db.settings.defaultSubadminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(user?.adminTheme)]||'liz-claro-elegante');
   const selected=adminDesignById(db,wanted);
   const design=adminDesignAvailable(selected,master?'master':'subadmin')?selected:adminDesignById(db,'sistema-base-estable');
   return design?{...design}:null;
@@ -12912,7 +12954,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF12',adminVisualBase:'HF12',adminDesignArchive:'HF12'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -13453,7 +13495,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/admin-designs' && req.method==='GET'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
     if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede administrar diseños'});
-    ensureAdminDesignSettings(db);return send(res,200,{ok:true,data:db.settings.adminDesignTemplates,masterAdminDesignId:db.settings.masterAdminDesignId});
+    ensureAdminDesignSettings(db);return send(res,200,{ok:true,data:db.settings.adminDesignTemplates,masterAdminDesignId:db.settings.masterAdminDesignId,defaultSubadminDesignId:db.settings.defaultSubadminDesignId,phase234Version:Number(db.settings.adminDesignPhase234Version||0),legacyDesignIds:[...LEGACY_ADMIN_DESIGN_IDS]});
   }
   if(url.pathname==='/api/admin-designs' && req.method==='POST'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -13463,6 +13505,15 @@ const coreRequestHandler=async(req,res)=>{
     db.settings.adminDesignTemplates.push(item);bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_CREATE',item.name,auth,{target:item.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true});wsEmitSyncRefresh();
     return send(res,201,{ok:true,data:item,settingsRevision:settingsRevisionOf(db)});
   }
+  if(url.pathname==='/api/admin-designs/phase234/complete' && req.method==='POST'){
+    const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede completar la migración de diseños'});
+    const b=await readBody(req);const wasPersisted=!!db.settings.adminDesignPhase234PersistedAt;const result=retireLegacyAdminDesigns(db,String(b.fallbackId||'liz-claro-elegante'));
+    const changed=!wasPersisted||result.retired>0||result.reassigned>0;
+    if(changed){bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_PHASE234_COMPLETE',`Temas nuevos y diseños anteriores retirados: ${result.retired}`,auth,{meta:result});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,phase234:true});wsEmitSyncRefresh()}
+    return send(res,200,{ok:true,changed,...result,masterAdminDesignId:db.settings.masterAdminDesignId,defaultSubadminDesignId:db.settings.defaultSubadminDesignId,settingsRevision:settingsRevisionOf(db)});
+  }
+
   const adminDesignArchive=url.pathname.match(/^\/api\/admin-designs\/([a-zA-Z0-9_-]+)\/(archive|restore)$/);
   if(adminDesignArchive && req.method==='POST'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -13499,16 +13550,23 @@ const coreRequestHandler=async(req,res)=>{
   const adminDesignAssign=url.pathname.match(/^\/api\/admin-designs\/([a-zA-Z0-9_-]+)\/assign$/);
   if(adminDesignAssign && req.method==='POST'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede asignar diseños'});
-    const design=adminDesignById(db,adminDesignAssign[1]);if(!design)return send(res,404,{ok:false,message:'Diseño no encontrado'});const b=await readBody(req);
+    ensureAdminDesignSettings(db);const design=adminDesignById(db,adminDesignAssign[1]);if(!design)return send(res,404,{ok:false,message:'Diseño no encontrado'});const b=await readBody(req);
     if(design.archived===true||design.enabled===false)return send(res,409,{ok:false,code:'DESIGN_ARCHIVED',message:'Este diseño está retirado. Restáurelo antes de aplicarlo'});
-    if(String(b.target||'').toLowerCase()==='master'){
+    const target=String(b.target||'subadmin').toLowerCase();let assigned=0;
+    if(target==='master'){
       if(!['master','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para el Master'});
-      db.settings.masterAdminDesignId=design.id;auth.user.adminDesignId=design.id;
+      db.settings.masterAdminDesignId=design.id;auth.user.adminDesignId=design.id;assigned=1;
+    }else if(target==='all-subadmins'){
+      if(!['subadmin','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para subadministradores'});
+      for(const user of (db.users||[]))if(isSubAdminRole(db,user.roleId)){user.adminDesignId=design.id;assigned++}
+    }else if(target==='subadmin-default'){
+      if(!['subadmin','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para subadministradores'});
+      db.settings.defaultSubadminDesignId=design.id;assigned=1;
     }else{
-      const user=(db.users||[]).find(u=>Number(u.id)===Number(b.userId));if(!user||!isSubAdminRole(db,user.roleId))return send(res,404,{ok:false,message:'Subadministrador no encontrado'});if(!['subadmin','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para subadministradores'});user.adminDesignId=design.id;
+      const user=(db.users||[]).find(u=>Number(u.id)===Number(b.userId));if(!user||!isSubAdminRole(db,user.roleId))return send(res,404,{ok:false,message:'Subadministrador no encontrado'});if(!['subadmin','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para subadministradores'});user.adminDesignId=design.id;assigned=1;
     }
-    bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_ASSIGN',`${design.name} -> ${String(b.target||'').toLowerCase()==='master'?'Master':'usuario '+b.userId}`,auth,{target:design.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:design.id,userId:b.userId||auth.user.id});wsEmitSyncRefresh();
-    return send(res,200,{ok:true,data:design,masterAdminDesignId:db.settings.masterAdminDesignId});
+    bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_ASSIGN',`${design.name} -> ${target}`,auth,{target:design.id,meta:{userId:b.userId||null,assigned}});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:design.id,userId:b.userId||null,target});wsEmitSyncRefresh();
+    return send(res,200,{ok:true,data:design,assigned,masterAdminDesignId:db.settings.masterAdminDesignId,defaultSubadminDesignId:db.settings.defaultSubadminDesignId});
   }
 
   if(url.pathname==='/api/bootstrap'){
@@ -13624,7 +13682,7 @@ const coreRequestHandler=async(req,res)=>{
     if(creatingSubAdmin) adminGrants=normalizeAdminGrants(b.adminGrants,targetRoleId);
     const adminServiceKeys=creatingSubAdmin?normalizeSubAdminServiceKeys(b.adminServiceKeys,b.adminGrants,targetRoleId):[];
     if(creatingSubAdmin) adminGrants=permissionsForSubAdminServiceKeys(adminServiceKeys);
-    const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:branchId?[branchId]:[],managedByUserId,createdByUserId,created_by_id:createdByUserId,adminGrants,adminServiceKeys,adminTheme:creatingSubAdmin?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:creatingSubAdmin?String(b.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'sub-violeta'):db.settings.masterAdminDesignId,deviceLimit:creatingSubAdmin?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,vendorLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.vendorLimit,-1):-1,branchLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.branchLimit,-1):-1,workspaceLotteryOverrides:{},workspaceSettings:creatingSubAdmin?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
+    const user={id:uid(),username:b.username,password:hashPassword(b.password),name:b.name,roleId:targetRoleId,branchId,branchIds:branchId?[branchId]:[],managedByUserId,createdByUserId,created_by_id:createdByUserId,adminGrants,adminServiceKeys,adminTheme:creatingSubAdmin?normalizeSubAdminTheme(b.adminTheme):'master',adminDesignId:creatingSubAdmin?String(b.adminDesignId||db.settings.defaultSubadminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(b.adminTheme)]||'liz-claro-elegante'):db.settings.masterAdminDesignId,deviceLimit:creatingSubAdmin?normalizeSubAdminDeviceLimit(b.deviceLimit,-1):-1,vendorLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.vendorLimit,-1):-1,branchLimit:creatingSubAdmin?normalizeSubAdminCountLimit(b.branchLimit,-1):-1,workspaceLotteryOverrides:{},workspaceSettings:creatingSubAdmin?normalizeSubAdminWorkspaceSettings(b.workspaceSettings||{}):{},active:b.active!==false,blocked:false,tempPassword:b.tempPassword||'',lastLoginAt:null,lastDeviceCode:'',lastDeviceId:null,modulePermissions:defaultModulePermissions(b.modulePermissions||{}),superPalePairs:normalizeSuperPalePairs(b.superPalePairs||[]),superPaleBlockedPairs:normalizeSuperPalePairs(b.superPaleBlockedPairs||[]),lotteryAccessMode:(String(b.lotteryAccessMode||'').toLowerCase()==='selected'?'selected':'all'),allowedLotteryIds:normalizeAllowedLotteryIds(db,b.allowedLotteryIds||[]),createdAt:now()};
     db.users.push(user);
     if(creatingSubAdmin){
       const privateBranch=createSubAdminWorkspaceBranch(db,user);
