@@ -1,4 +1,5 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
+// LIZLOTTERY_TICKET_PAYMENT_VERIFICATION_HF6
 // LIZLOTTERY_SUBADMIN_DEVICE_QUOTA_HF2_V3
 // LIZLOTTERY_MASTER_USER_QUOTA_FINAL_HF4
 // LIZLOTTERY_ROLE_ISOLATION_HF5
@@ -11781,6 +11782,87 @@ function ticketResultEvaluation(db, ticket){
   return {complete, hasAnyResult, missingResults, checkedPlays, prize, createdAfterWinningDraw};
 }
 
+function ticketPaymentVerification(db,ticket){
+  const status=String(ticket?.status||'').toUpperCase();
+  const evaluation=ticketResultEvaluation(db,ticket||{});
+  const ticketDate=ticketDateKey(ticket,db);
+  const required=new Map();
+  const resultExists=(lotteryId)=>(db.results||[]).some(r=>Number(r.lotteryId)===Number(lotteryId)&&String(r.date||'')===String(ticketDate||''));
+  const lotteryName=(lotteryId)=>(db.lotteries||[]).find(l=>Number(l.id)===Number(lotteryId))?.name||('Lotería '+lotteryId);
+
+  for(const play of (ticket?.plays||[])){
+    const first=Number(play?.lotteryId||0);
+    const linked=Number(play?.linkedLotteryId||play?.lotteryId2||0);
+    if(first>0) required.set(first,lotteryName(first));
+    if(linked>0) required.set(linked,lotteryName(linked));
+  }
+
+  const missingLotteries=[];
+  for(const [lotteryId,name] of required.entries()){
+    if(!resultExists(lotteryId)) missingLotteries.push({lotteryId,name});
+  }
+
+  const paidAmount=Math.max(0,Number(ticket?.paidAmount||0));
+  const finalPrize=evaluation.complete?Math.max(0,Number(evaluation.prize||0)):0;
+  const provisionalPrize=Math.max(0,Number(evaluation.prize||0));
+  const pendingPrize=Math.max(0,finalPrize-paidAmount);
+  let stateCode='RESULTADOS_PENDIENTES';
+  let label='RESULTADOS PENDIENTES';
+  let message='Todavía no han salido resultados para las loterías de este ticket.';
+
+  if(status==='ANULADO'||status==='CANCELADO'){
+    stateCode='ANULADO';
+    label='TICKET ANULADO';
+    message='Este ticket está anulado y no puede pagarse.';
+  }else if(status==='FRAUDE'){
+    stateCode='FRAUDE';
+    label='TICKET EN FRAUDE';
+    message=ticket?.fraudReason||'Este ticket fue bloqueado por validación antifraude.';
+  }else if(status==='PAGADO'||(evaluation.complete&&finalPrize>0&&paidAmount>=finalPrize)){
+    stateCode='PAGADO';
+    label='TICKET PAGADO';
+    message='Este premio ya fue pagado.';
+  }else if(!evaluation.complete&&provisionalPrize>0){
+    stateCode='PREMIADO_PARCIAL';
+    label='PREMIADO PARCIAL — FALTAN LOTERÍAS';
+    message='Se detectó un premio provisional, pero todavía faltan resultados. No se puede pagar hasta completar todas las loterías.';
+  }else if(!evaluation.complete&&evaluation.hasAnyResult){
+    stateCode='FALTAN_LOTERIAS';
+    label='FALTAN LOTERÍAS';
+    message='Ya salieron algunos resultados, pero todavía faltan loterías. El ticket aún no puede pagarse.';
+  }else if(evaluation.complete&&finalPrize>0){
+    stateCode='PREMIADO';
+    label='TICKET PREMIADO';
+    message='Todos los resultados están completos y el ticket tiene premio.';
+  }else if(evaluation.complete){
+    stateCode='PELADO';
+    label='TICKET PELADO — NO PREMIADO';
+    message='Todos los resultados están completos y este ticket no obtuvo premio.';
+  }
+
+  const canPay=stateCode==='PREMIADO'&&pendingPrize>0;
+
+  return {
+    stateCode,
+    label,
+    message,
+    complete:!!evaluation.complete,
+    hasAnyResult:!!evaluation.hasAnyResult,
+    missingResults:Number(evaluation.missingResults||0),
+    checkedPlays:Number(evaluation.checkedPlays||0),
+    missingLotteries,
+    requiredLotteries:required.size,
+    provisionalPrize,
+    prize:finalPrize,
+    paidAmount,
+    pendingPrize,
+    canPay,
+    ticketStatus:status||'PENDIENTE',
+    ticketDate,
+    wins:ticketWinningDetail(db,ticket||{}).wins
+  };
+}
+
 function applyTicketResultStatus(db, ticket){
   if(!ticket || ticket.status==='ANULADO' || ticket.status==='CANCELADO' || ticket.status==='PAGADO' || ticket.status==='FRAUDE' || ticket.prizeCanceled===true) return false;
   const beforeStatus=String(ticket.status||'');
@@ -11791,15 +11873,16 @@ function applyTicketResultStatus(db, ticket){
     ticket.prize=0;
     ticket.status='FRAUDE';
     ticket.fraudReason=ticket.fraudReason||'Ticket creado después del sorteo con jugada ganadora';
+  }else if(!ev.complete){
+    // Nunca declarar GANADOR ni contabilizar un premio mientras falte una lotería.
+    ticket.prize=0;
+    ticket.status='PENDIENTE';
   }else if(ev.prize>0){
     ticket.prize=Number(ev.prize||0);
     ticket.status='GANADOR';
-  }else if(ev.complete){
-    ticket.prize=0;
-    ticket.status='PERDEDOR';
   }else{
     ticket.prize=0;
-    ticket.status='PENDIENTE';
+    ticket.status='PERDEDOR';
   }
   const changed=beforeStatus!==String(ticket.status||'') || beforePrize!==Number(ticket.prize||0);
   if(changed) ticket.updatedAt=now();
@@ -12302,7 +12385,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF6'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -13678,7 +13761,9 @@ const coreRequestHandler=async(req,res)=>{
     const ticket=(db.tickets||[]).find(t=>String(t.id)===code || String(t.code)===code);
     if(!ticket) return send(res,404,{ok:false,message:'Ticket no encontrado'});
     if(!filterByBranchScope(auth,[ticket]).length) return send(res,403,{ok:false,message:'Ticket fuera de tu banca o alcance'});
-    const data={...ticket,thermal:ticketThermal(ticket,db),pendingPrize:Math.max(0,Number(ticket.prize||0)-Number(ticket.paidAmount||0))};
+    const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
+    const paymentVerification=ticketPaymentVerification(db,ticket);
+    const data={...ticket,thermal:ticketThermal(ticket,db),pendingPrize:paymentVerification.pendingPrize,paymentVerification};
     return send(res,200,{ok:true,data});
   }
 
@@ -13688,7 +13773,10 @@ const coreRequestHandler=async(req,res)=>{
     const code=ticketMatch[1]; const ticket=db.tickets.find(t=>String(t.id)===code || t.code===code);
     if(!ticket) return send(res,404,{ok:false,message:'Ticket no encontrado'});
     if(!filterByBranchScope(auth,[ticket]).length) return send(res,403,{ok:false,message:'Ticket fuera de tu banca o alcance'});
-    ticket.thermal=ticketThermal(ticket,db); return send(res,200,{ok:true,data:ticket});
+    const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
+    ticket.thermal=ticketThermal(ticket,db);
+    const paymentVerification=ticketPaymentVerification(db,ticket);
+    return send(res,200,{ok:true,data:{...ticket,paymentVerification}});
   }
   if(ticketMatch && req.method==='DELETE'){
     const auth=getAuth(req,db); if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -13847,24 +13935,74 @@ const coreRequestHandler=async(req,res)=>{
     const payScope=paymentScopeDecision(auth,db,ticket);
     if(!payScope.ok) return send(res,403,{ok:false,code:'PAYMENT_BRANCH_SCOPE',message:'Este ticket pertenece a otra banca y la banca actual no permite pagos externos'});
     const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
-    const detail=ticketWinningDetail(db,ticket);
-    const pending=Number(ticket.prize||0)-Number(ticket.paidAmount||0);
-    return send(res,200,{ok:true,data:{code:ticket.code,status:ticket.status,total:Number(ticket.total||0),prize:Number(ticket.prize||0),paidAmount:Number(ticket.paidAmount||0),pending:pending>0?pending:0,wins:detail.wins}});
+    const verification=ticketPaymentVerification(db,ticket);
+    return send(res,200,{ok:true,data:{
+      ticket:{...ticket,paymentVerification:verification},
+      verification,
+      code:ticket.code,
+      status:ticket.status,
+      total:Number(ticket.total||0),
+      prize:verification.prize,
+      provisionalPrize:verification.provisionalPrize,
+      paidAmount:verification.paidAmount,
+      pending:verification.pendingPrize,
+      pendingPrize:verification.pendingPrize,
+      canPay:verification.canPay,
+      complete:verification.complete,
+      missingLotteries:verification.missingLotteries,
+      wins:verification.wins
+    }});
   }
   const ticketPay=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/pay$/);
   if(ticketPay && req.method==='PATCH'){
     const auth=requirePermModule(req,res,db,'tickets:pay','pagar','No tienes permiso para pagar premios'); if(!auth) return;
-    const ticket=db.tickets.find(t=>String(t.id)===ticketPay[1] || t.code===ticketPay[1]);
+    const code=decodeURIComponent(ticketPay[1]);
+    const ticket=db.tickets.find(t=>String(t.id)===code || String(t.code)===code);
     if(!ticket) return send(res,404,{ok:false,message:'Ticket no encontrado'});
     const payScope=paymentScopeDecision(auth,db,ticket);
     if(!payScope.ok) return send(res,403,{ok:false,code:'PAYMENT_BRANCH_SCOPE',message:'Este ticket pertenece a otra banca y la banca actual no permite pagos externos'});
     recalcTicketWithAllResults(db,ticket);
-    if(ticket.status==='FRAUDE') return send(res,403,{ok:false,code:'FRAUD',message:'Ticket marcado como FRAUDE (creado después del sorteo). No se puede pagar.'});
-    if(ticket.status!=='GANADOR') return send(res,400,{ok:false,message:'Solo se puede pagar un ticket ganador'});
-    const pending=Number(ticket.prize||0)-Number(ticket.paidAmount||0);
-    if(pending<=0) return send(res,400,{ok:false,message:'Ese ticket no tiene monto pendiente'});
+    const verification=ticketPaymentVerification(db,ticket);
+
+    if(!verification.complete){
+      return send(res,409,{
+        ok:false,
+        code:'TICKET_RESULTS_INCOMPLETE',
+        message:verification.message,
+        data:{ticket:{...ticket,paymentVerification:verification},verification}
+      });
+    }
+    if(verification.stateCode==='FRAUDE'){
+      return send(res,403,{
+        ok:false,
+        code:'FRAUD',
+        message:verification.message,
+        data:{ticket:{...ticket,paymentVerification:verification},verification}
+      });
+    }
+    if(!verification.canPay){
+      return send(res,400,{
+        ok:false,
+        code:'TICKET_NOT_PAYABLE',
+        message:verification.message,
+        data:{ticket:{...ticket,paymentVerification:verification},verification}
+      });
+    }
+
+    const pending=verification.pendingPrize;
     const payment={id:uid(),ticketId:ticket.id,code:ticket.code,branchId:ticket.branchId,ticketBranchId:ticket.branchId,paidAtBranchId:payScope.payerBranchId,crossBranch:payScope.crossBranch,userId:auth.user.id,amount:pending,createdAt:now()};
-    db.payments.unshift(payment); db.cashMovements ||= []; db.cashMovements.unshift({id:uid(),type:'egreso',amount:pending,concept:'Pago premio '+ticket.code,branchId:payScope.payerBranchId,userId:auth.user.id,createdAt:now()}); ticket.paidAmount=Number(ticket.paidAmount||0)+pending; ticket.status='PAGADO'; ticket.updatedAt=now(); ticket.lastPaymentBranchId=payScope.payerBranchId; audit(db,'TICKET_PAY',`${ticket.code} RD$ ${pending}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username); writeDb(db); wsEmitTicket('paid', ticket); return send(res,200,{ok:true,data:{ticket,payment}});
+    db.payments.unshift(payment);
+    db.cashMovements ||= [];
+    db.cashMovements.unshift({id:uid(),type:'egreso',amount:pending,concept:'Pago premio '+ticket.code,branchId:payScope.payerBranchId,userId:auth.user.id,createdAt:now()});
+    ticket.paidAmount=Number(ticket.paidAmount||0)+pending;
+    ticket.status='PAGADO';
+    ticket.updatedAt=now();
+    ticket.lastPaymentBranchId=payScope.payerBranchId;
+    const paidVerification=ticketPaymentVerification(db,ticket);
+    audit(db,'TICKET_PAY',`${ticket.code} RD$ ${pending}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username);
+    writeDb(db);
+    wsEmitTicket('paid', ticket);
+    return send(res,200,{ok:true,data:{ticket:{...ticket,paymentVerification:paidVerification},payment,verification:paidVerification}});
   }
 
   const ticketCancelPrize=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/cancel-prize$/);
@@ -13993,12 +14131,29 @@ const coreRequestHandler=async(req,res)=>{
     const t=(db.tickets||[]).find(x=>String(x.code||'').toUpperCase()===code);
     if(!t) return send(res,404,{ok:false,message:'Ticket no encontrado',valid:false});
     if(!filterByBranchScope(auth,[t]).length)return send(res,403,{ok:false,code:'TICKET_OUT_OF_SCOPE',message:'Ticket fuera de tu banca o alcance',valid:false});
+    const changed=recalcTicketWithAllResults(db,t); if(changed) writeDb(db);
     const branch=db.branches.find(b=>b.id===t.branchId);
-    const canPay=t.status==='GANADOR' && Number(t.prize||0)>Number(t.paidAmount||0);
-    const ticketDate=ticketDateKey(t,db);
-    const hasOfficialResults=(t.plays||[]).some(play=>(db.results||[]).some(result=>String(result.lotteryId)===String(play.lotteryId)&&String(result.date||'')===ticketDate));
-    return send(res,200,{ok:true,valid:true,hasOfficialResults,data:{code:t.code,status:t.status,total:t.total,prize:t.prize||0,paidAmount:t.paidAmount||0,pendingPrize:Math.max(0,Number(t.prize||0)-Number(t.paidAmount||0)),canPay,branch:vf224StableBranchName(branch,t.branchId),createdAt:t.createdAt}});
+    const verification=ticketPaymentVerification(db,t);
+    return send(res,200,{
+      ok:true,
+      valid:true,
+      hasOfficialResults:verification.hasAnyResult,
+      data:{
+        code:t.code,
+        status:t.status,
+        total:Number(t.total||0),
+        prize:verification.prize,
+        provisionalPrize:verification.provisionalPrize,
+        paidAmount:verification.paidAmount,
+        pendingPrize:verification.pendingPrize,
+        canPay:verification.canPay,
+        branch:vf224StableBranchName(branch,t.branchId),
+        createdAt:t.createdAt,
+        paymentVerification:verification
+      }
+    });
   }
+
 
   if(url.pathname==='/api/customers' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'tickets:read'); if(!auth) return;
