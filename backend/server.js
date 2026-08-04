@@ -9376,6 +9376,8 @@ function buildRuntimeConfigPayloadHF11(db,auth,device,req){
     ?(db.branches||[]).filter(branch=>Number(branch.id)===branchId)
     :filterByBranchScope(auth,db.branches||[],'id');
   const lotteries=syncLotteriesForAuth(db,auth);
+  const results=syncResultsForDevice(db,{days:45,limit:1000});
+  const resultSync=resultSyncStatus(db);
   const specialLimits=(scopedSpecialLimits(db,auth)||[]).filter(row=>
     !branchId
     ||String(row.branchId||'')==='all'
@@ -9399,6 +9401,7 @@ function buildRuntimeConfigPayloadHF11(db,auth,device,req){
     resultRevision:resultRevisionOf(db),
     syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,
     settings,
+    deviceDesign:resolveDeviceDesignHF14(db,auth,device),
     limits:settings?.limits||{},
     specialLimits,
     specialLimitUsage,
@@ -9414,6 +9417,16 @@ function buildRuntimeConfigPayloadHF11(db,auth,device,req){
     modulePermissions,
     permissions:modulePermissions,
     lotteries,
+    results,
+    resultSync,
+    resultWindow:{
+      days:45,
+      count:results.length,
+      lastResultSyncAt:db.settings?.lastResultSyncAt||null,
+      nextResultSyncAt:resultSync.nextSyncAt,
+      lastResultSyncError:db.settings?.lastResultSyncError||'',
+      lastResultSourceUsed:db.settings?.lastResultSourceUsed||''
+    },
     devices:device?[device]:[],
     offlineUntil:auth?.session?.offlineUntil||null,
     offlinePolicy:
@@ -9430,6 +9443,7 @@ function buildRuntimeConfigPayloadHF11(db,auth,device,req){
     scopeCounts:{
       branches:branches.length,
       lotteries:lotteries.length,
+      results:results.length,
       specialLimits:specialLimits.length,
       specialLimitUsage:specialLimitUsage.length,
       devices:device?1:0
@@ -13074,7 +13088,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4',deviceThemeManager:'HF14',deviceThemeNative:'HF14',hoverPulseFix:'HF14'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4',deviceThemeManager:'HF14',deviceThemeNative:'HF14',hoverPulseFix:'HF14',deviceThemeRuntimeSync:'HF15',resultsRuntimeSync:'HF15',androidThemeLayoutSafety:'HF15'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
