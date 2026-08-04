@@ -1,4 +1,4 @@
-/* LIZLOTTERY · FASES 2, 3 Y 4 · SISTEMA VISUAL COMPLETO HF13
+/* LIZLOTTERY · HF13.1 · TEMAS VISIBLES + SCROLL ESTABLE
    Temas nuevos, gestor completo y cobertura visual integral.
    Esta hoja se carga al final para neutralizar estilos históricos inconsistentes. */
 
@@ -387,4 +387,101 @@ body.liz-theme-complete .thermal{background:#fff!important;color:#000!important;
 
 @media(prefers-reduced-motion:reduce){
   body.liz-theme-complete *,body.liz-theme-complete *:before,body.liz-theme-complete *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+
+/* HF13.1 · SCROLL VERTICAL Y TÁCTIL GARANTIZADO */
+html,
+body.liz-v2-admin-mode.liz-theme-complete{
+  width:100%!important;
+  height:100%!important;
+  min-height:100%!important;
+  overflow:hidden!important;
+}
+body.liz-v2-admin-mode.liz-theme-complete #app,
+body.liz-v2-admin-mode.liz-theme-complete .liz-v2-admin-shell{
+  width:100%!important;
+  height:100vh!important;
+  height:100dvh!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+body.liz-v2-admin-mode.liz-theme-complete .liz-v2-admin-main{
+  height:100vh!important;
+  height:100dvh!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+body.liz-v2-admin-mode.liz-theme-complete .liz-v2-page-scroll{
+  min-width:0!important;
+  min-height:0!important;
+  height:auto!important;
+  overflow-x:auto!important;
+  overflow-y:scroll!important;
+  -webkit-overflow-scrolling:touch!important;
+  overscroll-behavior-y:contain!important;
+  touch-action:pan-y!important;
+  scrollbar-gutter:stable!important;
+  padding-bottom:max(72px,env(safe-area-inset-bottom))!important;
+}
+body.liz-v2-admin-mode.liz-theme-complete .liz-v2-page-content{
+  min-width:0!important;
+  min-height:calc(100% + 2px)!important;
+  overflow:visible!important;
+}
+body.liz-v2-admin-mode.liz-theme-complete .tab-diseno .liz-v2-page-scroll{
+  scroll-behavior:smooth;
+}
+.liz13-manager,
+.liz13-manager *{
+  touch-action:manipulation;
+}
+.liz13-manager{
+  width:100%;
+  min-width:0;
+  overflow:visible!important;
+}
+.liz13-manager section,
+.liz13-manager details,
+.liz13-manager article{
+  min-width:0;
+}
+
+/* HF13.1 · LOS CUATRO TEMAS SIEMPRE VISIBLES */
+.liz13-theme-grid{
+  width:100%;
+  min-width:0;
+}
+.liz13-system-intro{
+  border-color:var(--liz-accent)!important;
+}
+.liz13-manager .liz13-theme-card{
+  visibility:visible!important;
+  opacity:1;
+}
+@media(max-width:760px){
+  .liz13-theme-grid{
+    display:flex!important;
+    gap:12px!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    scroll-snap-type:x mandatory;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x!important;
+    padding:3px 2px 13px!important;
+    scrollbar-width:thin;
+  }
+  .liz13-theme-grid>.liz13-theme-card,
+  .liz13-theme-grid>.card{
+    flex:0 0 min(84vw,330px)!important;
+    width:min(84vw,330px)!important;
+    scroll-snap-align:start;
+  }
+  .liz13-manager .liz13-toolbar{
+    align-items:stretch;
+  }
+  .liz13-manager .liz13-toolbar>.btn{
+    flex:1 1 190px;
+  }
 }

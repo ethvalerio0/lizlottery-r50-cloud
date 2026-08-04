@@ -1,4 +1,4 @@
-/* LIZLOTTERY · FASES 2, 3 Y 4 COMPLETAS · HF13 */
+/* LIZLOTTERY · HF13.1 · VISIBILIDAD DE TEMAS + SCROLL ESTABLE */
 (function(){
   'use strict';
   if(window.__LIZ_PHASES_234_HF13__) return;
@@ -17,20 +17,85 @@
   const originalApply=typeof window.applyRoleInterfaceTheme==='function'?window.applyRoleInterfaceTheme:null;
   const originalAfter=typeof window.vf157AfterContentRender==='function'?window.vf157AfterContentRender:null;
 
-  const FALLBACK={
-    id:'liz-claro-elegante',name:'LIZ · Claro Elegante',scope:'both',builtIn:true,
-    accent:'#1E6A8D',accent2:'#144A63',side:'#EAF2F6',main:'#F4F7F9',card:'#FFFFFF',
-    soft:'#657985',text:'#152A35',border:'#D3DFE5',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',
-    logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245
-  };
+  const NEW_THEME_FALLBACKS=[
+    {
+      id:'liz-claro-elegante',name:'LIZ · Claro Elegante',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,
+      accent:'#1E6A8D',accent2:'#144A63',side:'#EAF2F6',main:'#F4F7F9',card:'#FFFFFF',
+      soft:'#657985',text:'#152A35',border:'#D3DFE5',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',
+      logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245
+    },
+    {
+      id:'liz-oscuro-premium',name:'LIZ · Oscuro Premium',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,
+      accent:'#4EC7E8',accent2:'#6558D6',side:'#111827',main:'#090F1A',card:'#151F2E',
+      soft:'#9AABC0',text:'#F4F8FC',border:'#2D3A4D',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',
+      logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245
+    },
+    {
+      id:'liz-azul-corporativo',name:'LIZ · Azul Corporativo',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,
+      accent:'#2879B9',accent2:'#173C69',side:'#16385F',main:'#EEF4FA',card:'#FFFFFF',
+      soft:'#667C91',text:'#17324A',border:'#CEDBE7',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',
+      logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:250
+    },
+    {
+      id:'liz-verde-suave',name:'LIZ · Verde Suave',scope:'both',builtIn:true,protectedBase:false,enabled:true,archived:false,
+      accent:'#2C8A70',accent2:'#1D5E50',side:'#E4F2ED',main:'#F2F8F5',card:'#FFFFFF',
+      soft:'#667F76',text:'#173A31',border:'#CFE0D9',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',
+      logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:11,uiScale:100,navWidth:245
+    }
+  ];
+  const FALLBACK=NEW_THEME_FALLBACKS[0];
 
   function esc(value){
     if(typeof window.vf152Esc==='function') return window.vf152Esc(value);
     return String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
   }
-  function allDesigns(){return Array.isArray(window.state?.data?.adminDesigns)?window.state.data.adminDesigns:[]}
+  function serverDesigns(){
+    return Array.isArray(window.state?.data?.adminDesigns)
+      ? window.state.data.adminDesigns
+      : [];
+  }
+  function allDesigns(){
+    const merged=new Map();
+    for(const item of NEW_THEME_FALLBACKS)merged.set(String(item.id),{...item});
+    for(const item of serverDesigns()){
+      if(!item||!item.id)continue;
+      merged.set(String(item.id),{...(merged.get(String(item.id))||{}),...item});
+    }
+    return [...merged.values()];
+  }
   function visibleDesigns(){return allDesigns().filter(x=>x&&x.archived!==true&&x.enabled!==false)}
   function byId(id){return allDesigns().find(x=>String(x?.id||'')===String(id||''))||null}
+
+  let designLoadPromise=null;
+  let designLoadCompleted=false;
+  async function ensureDesignDataFromServer(force=false){
+    if(!window.state?.user||typeof window.isSuperAdmin!=='function'||!window.isSuperAdmin())return;
+    const hasAll=NEW_IDS.every(id=>serverDesigns().some(item=>String(item?.id||'')===id));
+    if(!force&&hasAll){designLoadCompleted=true;return}
+    if(designLoadPromise)return designLoadPromise;
+    designLoadPromise=(async()=>{
+      try{
+        const response=await window.api('/api/admin-designs');
+        if(response?.ok&&Array.isArray(response.data)){
+          window.state.data=window.state.data||{};
+          window.state.data.adminDesigns=response.data;
+          if(response.defaultSubadminDesignId)window.state.data.defaultSubadminDesignId=response.defaultSubadminDesignId;
+          const masterId=String(response.masterAdminDesignId||'');
+          if(masterId){
+            const active=response.data.find(item=>String(item?.id||'')===masterId);
+            if(active)window.state.data.adminDesign=active;
+          }
+          designLoadCompleted=true;
+          if(window.state?.tab==='diseno')window.render?.();
+        }
+      }catch(error){
+        console.warn('HF13.1: no se pudieron recargar los diseños',error);
+      }finally{
+        designLoadPromise=null;
+      }
+    })();
+    return designLoadPromise;
+  }
   function previewId(){return String(window.state?.liz13PreviewDesignId||'')}
   function previewDesign(){
     if(previewId()==='__form_preview__'&&window.state?.liz13FormPreview)return window.state.liz13FormPreview;
@@ -182,6 +247,7 @@
 
   window.vf183DesignManagerHtml=function(){
     if(typeof window.isSuperAdmin==='function'&&!window.isSuperAdmin())return '<div class="card">Esta sección es exclusiva del Administrador Master.</div>';
+    if(!designLoadCompleted)queueMicrotask(()=>ensureDesignDataFromServer(false));
     const all=allDesigns();
     const newThemes=all.filter(d=>isNew(d)&&d.archived!==true&&d.enabled!==false);
     const custom=all.filter(d=>!d.builtIn&&d.archived!==true&&d.enabled!==false);
@@ -192,6 +258,45 @@
     const preview=previewDesign();
     const previewBanner=preview?`<section class="card liz13-preview"><div><b>Vista previa local: ${esc(preview.name)}</b><small style="display:block">No se ha aplicado a otros usuarios.</small></div><button class="btn ghost smallbtn" type="button" onclick="liz13CancelPreview()">Cancelar vista previa</button></section>`:'';
     return `<div class="liz13-manager"><section class="card liz13-hero"><h1 style="margin:0">Diseños LIZ · Fases 2, 3 y 4 completas</h1><p>Cuatro temas nuevos, administración completa y aplicación estable en login, panel, menú, tarjetas, tablas, formularios, modales y móviles.</p><div class="liz13-status"><span>${newThemes.length} temas nuevos</span><span>${custom.length} personalizados</span><span>${retired.length} retirados</span><span>Base segura disponible</span></div></section>${previewBanner}<section class="card"><div class="liz13-theme-head"><div><h2 style="margin:0">Acciones rápidas</h2><p class="small" style="margin:4px 0 0">Los diseños anteriores se pueden retirar sin perder la posibilidad de restaurarlos.</p></div></div><div class="liz13-toolbar" style="margin-top:12px"><button class="btn" type="button" onclick="liz13ApplyMaster('liz-claro-elegante')">Aplicar Claro Elegante</button><button class="btn ghost" type="button" onclick="liz13ApplyMaster('${BASE_ID}')">Volver a Base Segura</button><button class="btn danger" type="button" onclick="liz13RetireLegacy()">Retirar todos los diseños anteriores</button></div></section><section><h2>Nuevos diseños creados para LIZ</h2><div class="liz13-theme-grid">${newThemes.map(card).join('')||'<div class="card liz13-empty">Los nuevos diseños se cargarán al actualizar el servidor.</div>'}</div></section>${base.length?`<details class="card"><summary><b>Base segura protegida</b></summary><div class="liz13-theme-grid" style="margin-top:12px">${base.map(card).join('')}</div></details>`:''}${custom.length?`<section class="card"><h2>Diseños personalizados</h2><div class="liz13-theme-grid">${custom.map(card).join('')}</div></section>`:''}${extraBuiltIn.length?`<details class="card"><summary><b>Otros diseños incluidos (${extraBuiltIn.length})</b></summary><div class="liz13-theme-grid" style="margin-top:12px">${extraBuiltIn.map(card).join('')}</div></details>`:''}${assignmentSection()}${retired.length?`<details class="card"><summary><b>Diseños retirados (${retired.length})</b></summary><div class="liz13-theme-grid" style="margin-top:12px">${retired.map(card).join('')}</div></details>`:''}${form(edit)}<section class="card"><h2>Importar o exportar un diseño</h2><p class="small">La exportación no incluye usuarios ni información del sistema; solo los colores y medidas del diseño.</p><div class="liz13-toolbar"><button class="btn ghost" type="button" onclick="liz13ExportActive()">Exportar diseño activo</button></div><textarea id="liz13ImportJson" class="inp liz13-import-area" placeholder='Pegue aquí el JSON de un diseño'></textarea><div class="liz13-toolbar" style="margin-top:10px"><button class="btn" type="button" onclick="liz13ImportDesign()">Importar como diseño nuevo</button></div></section></div>`;
+  };
+
+  function renderCompleteDesignTab(data){
+    if(!designLoadCompleted)queueMicrotask(()=>ensureDesignDataFromServer(false));
+    const intro='<section class="card liz13-system-intro"><h2 style="margin:0">Diseños del sistema</h2><p class="small" style="margin:5px 0 0">Los diseños del panel y los diseños del APK son independientes. Los cuatro diseños nuevos aparecen primero y pueden probarse sin afectar a otros usuarios.</p></section>';
+    const manager=window.vf183DesignManagerHtml();
+    const pos=typeof window.vf183PosDesignTemplate==='function'
+      ? window.vf183PosDesignTemplate(data||window.state?.data||{})
+      : '';
+    return intro+manager+pos;
+  }
+  window.vf183DesignTabHtml=renderCompleteDesignTab;
+  try{vf183DesignTabHtml=renderCompleteDesignTab}catch{}
+
+  function mountDesignManager(){
+    if(window.state?.tab!=='diseno')return;
+    const page=document.querySelector('.liz-v2-page-content');
+    if(!page)return;
+    page.closest('.liz-v2-admin-main')?.classList.add('liz13-design-page-active');
+    if(page.querySelector('.liz13-manager')){
+      page.dataset.liz13Mounted='1';
+      return;
+    }
+    /*
+     * Respaldo independiente del motor histórico: si el render principal
+     * conserva una función antigua, se reemplaza el contenido de la pestaña
+     * Diseño por el gestor HF13.1 y se conserva debajo la configuración APK.
+     */
+    page.innerHTML=renderCompleteDesignTab(window.state?.data||{});
+    page.dataset.liz13Mounted='1';
+    if(typeof window.lizV2EnhancePage==='function'){
+      try{window.lizV2EnhancePage(page.closest('.liz-v2-admin-main'))}catch{}
+    }
+  }
+
+  window.liz13ReloadDesigns=async function(){
+    designLoadCompleted=false;
+    await ensureDesignDataFromServer(true);
+    mountDesignManager();
   };
 
   window.liz13Preview=function(id){const d=byId(id);if(!d||d.archived===true)return;window.state.liz13PreviewDesignId=String(id);applyTheme();window.render?.()};
@@ -227,12 +332,19 @@
   let mutationPending=false;
   const observer=new MutationObserver(()=>{
     if(mutationPending)return;mutationPending=true;
-    requestAnimationFrame(()=>{mutationPending=false;applyTheme()});
+    requestAnimationFrame(()=>{
+      mutationPending=false;
+      applyTheme();
+      mountDesignManager();
+      if(window.state?.tab==='diseno')ensureDesignDataFromServer(false);
+    });
   });
   function boot(){
     applyTheme();ensureCssLast();
     if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true});
-    setTimeout(applyTheme,80);setTimeout(applyTheme,350);setTimeout(()=>{applyTheme();completeMigration()},1100);
+    setTimeout(()=>{applyTheme();mountDesignManager()},80);
+    setTimeout(()=>{applyTheme();mountDesignManager();ensureDesignDataFromServer(false)},350);
+    setTimeout(()=>{applyTheme();mountDesignManager();completeMigration();ensureDesignDataFromServer(true)},1100);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
