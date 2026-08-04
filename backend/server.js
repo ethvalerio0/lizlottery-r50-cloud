@@ -1669,6 +1669,15 @@ async function closeDurableState(){
   if(durablePool){await durablePool.end();durablePool=null}
   durableReady=false;
 }
+// LIZLOTTERY_LIVE_SYNC_FLUIDITY_HF11
+// Esperas largas livianas: writeDb despierta inmediatamente a las APK
+// visibles sin polling agresivo ni descarga del snapshot completo.
+const liveSyncWatchersHF11=new Set();
+function notifyLiveSyncWatchersHF11(db){
+  for(const listener of Array.from(liveSyncWatchersHF11)){
+    try{listener(db)}catch{}
+  }
+}
 function readDb(){ ensureDb(); return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
 function writeDb(db, opts={}){
   db.meta=db.meta||{};
@@ -1683,6 +1692,7 @@ function writeDb(db, opts={}){
     context.expectedRevision=Number(db.meta.dataRevision||0);
     context.expectedChecksum=durableChecksum(compactJson);
   }
+  if(opts.bumpRevision!==false) notifyLiveSyncWatchersHF11(db);
   return {revision:Number(db.meta.dataRevision||0),checksum:durableChecksum(compactJson)};
 }
 
@@ -9232,6 +9242,103 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
   payload.syncDigest=syncDigestPayloadV218(payload);
   return payload;
 }
+function buildRuntimeConfigPayloadHF11(db,auth,device,req){
+  const settings=device
+    ?effectiveSettingsForDevice(db,device)
+    :effectiveSettingsForAuth(db,auth);
+  const branchId=Number(
+    device?.branchId
+    ||auth?.user?.branchId
+    ||(auth?.user?.branchIds||[])[0]
+    ||0
+  );
+  const branches=branchId
+    ?(db.branches||[]).filter(branch=>Number(branch.id)===branchId)
+    :filterByBranchScope(auth,db.branches||[],'id');
+  const lotteries=syncLotteriesForAuth(db,auth);
+  const specialLimits=(scopedSpecialLimits(db,auth)||[]).filter(row=>
+    !branchId
+    ||String(row.branchId||'')==='all'
+    ||Number(row.branchId)===branchId
+  );
+  const specialLimitUsage=specialLimitUsageForAuth(
+    db,
+    auth,
+    specialLimits
+  );
+  const modulePermissions=auth
+    ?effectiveDeviceModulePermissions(db,auth,device)
+    :null;
+  return {
+    serverTime:now(),
+    serverTimeEpochMs:Date.now(),
+    liveSync:true,
+    runtimeSync:'HF11',
+    dataRevision:dataRevisionOf(db),
+    settingsRevision:settingsRevisionOf(db),
+    resultRevision:resultRevisionOf(db),
+    syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,
+    settings,
+    limits:settings?.limits||{},
+    specialLimits,
+    specialLimitUsage,
+    screenPermissions:
+      settings?.screenPermissions
+      ||db.settings?.screenPermissions
+      ||{resumen:true,detalle:true},
+    branches,
+    bancas:branches,
+    users:auth?[safeUser(auth.user)]:[],
+    user:auth?safeUser(auth.user):null,
+    role:auth?auth.role:null,
+    modulePermissions,
+    permissions:modulePermissions,
+    lotteries,
+    devices:device?[device]:[],
+    offlineUntil:auth?.session?.offlineUntil||null,
+    offlinePolicy:
+      settings?.offlinePolicy
+      ||db.settings?.offlinePolicy
+      ||'never',
+    apkRelease:currentApkRelease(db.settings),
+    apkUpdate:buildApkUpdatePayload(
+      db.settings,
+      device?.apkVersion||req?.headers?.['x-apk-version']||''
+    ),
+    posUiVersion:posUiVersion(),
+    activationUi:apkActivationUiPolicy(),
+    scopeCounts:{
+      branches:branches.length,
+      lotteries:lotteries.length,
+      specialLimits:specialLimits.length,
+      specialLimitUsage:specialLimitUsage.length,
+      devices:device?1:0
+    },
+    capabilities:{...syncCapabilitiesV218(),liveRuntimeSync:true}
+  };
+}
+
+function runtimeWatchAuthHF11(db,tokenHash){
+  const hash=String(tokenHash||'');
+  if(!hash)return null;
+  migrateStoredSessions(db);
+  const session=(db.sessions||[]).find(item=>
+    sessionIsAlive(item)
+    &&timingSafeStringEqual(String(item.tokenHash||''),hash)
+  );
+  if(!session)return null;
+  const user=(db.users||[]).find(item=>
+    Number(item.id)===Number(session.userId)
+    &&item.active!==false
+    &&!item.blocked
+  );
+  if(!user)return null;
+  const role=(db.roles||[]).find(item=>
+    Number(item.id)===Number(user.roleId)
+  );
+  return {session,user,role};
+}
+
 function scopedCustomerList(db,auth,tickets=null){
   if(!auth||isSuperAdmin(auth)) return db.customers||[];
   const ids=new Set(scopedBranchIds(auth)||[]);
@@ -12800,7 +12907,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF10'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -15028,9 +15135,9 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:{serverTime:now(),version:db.meta?.version||BUILD_VERSION,adminActive:adminPanelActive(),requiresAdminLogin:false,offlineSalesEnabled:!!db.settings.offlineSalesEnabled,device:device||null,authorized:device?device.authorized&&!device.blocked&&device.linked!==false:!db.settings.requireAuthorizedDevice,onlineDevices:onlineSinceMinutes,wsClients:wsStats().total,lastSyncAt:db.settings.lastSyncAt||null,forceLogout:false,wsEnabled:true,wsPath:'/ws',dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),timeSync:timeSyncPayload(db,req,{}),legacyDeviceFallback:!!legacyFallback,resultSync:resultSyncStatus(db)}});
   }
 
-  if(url.pathname==='/api/sync/revision' && req.method==='GET'){
+  if(url.pathname==='/api/sync/watch' && req.method==='GET'){
     const auth=getAuth(req,db);
-    if(!auth) return send(res,401,{ok:false,message:'Sin sesión'});
+    if(!auth)return send(res,401,{ok:false,message:'Sin sesión'});
 
     const resolved=resolveSyncDeviceV189(
       db,
@@ -15039,51 +15146,172 @@ const coreRequestHandler=async(req,res)=>{
         ||url.searchParams.get('device')
         ||''
     );
-    const device=resolved.device;
     const code=resolved.code;
-
-    const block=sessionBlockReason(
+    const hardwareId=req.headers['x-hardware-id']||'';
+    const initialBlock=sessionBlockReason(
       db,
       auth,
       code,
-      req.headers['x-hardware-id']||''
+      hardwareId
     );
-    if(block){
+    if(initialBlock){
       return send(res,403,{
         ok:false,
         forceLogout:true,
-        ...block
+        ...initialBlock
       });
     }
 
-    const snapshot=buildSyncPayloadV189(
+    const clientData=Number(url.searchParams.get('dataRevision')||0);
+    const clientSettings=Number(url.searchParams.get('settingsRevision')||0);
+    const clientResults=Number(url.searchParams.get('resultRevision')||0);
+    const waitMs=Math.max(5000,Math.min(25000,
+      Number(url.searchParams.get('waitMs')||20000)
+    ));
+    const tokenHash=String(auth.session?.tokenHash||'');
+    let finished=false;
+    let timeout=null;
+
+    const cleanup=()=>{
+      if(timeout){clearTimeout(timeout);timeout=null}
+      liveSyncWatchersHF11.delete(listener);
+    };
+    const finish=(status,body)=>{
+      if(finished||res.writableEnded)return;
+      finished=true;
+      cleanup();
+      send(res,status,body);
+    };
+    const inspect=(live,allowUnchanged)=>{
+      if(finished)return;
+      const liveAuth=runtimeWatchAuthHF11(live,tokenHash);
+      if(!liveAuth){
+        return finish(401,{ok:false,message:'Sesión inválida o vencida'});
+      }
+      const block=sessionBlockReason(
+        live,
+        liveAuth,
+        code,
+        hardwareId
+      );
+      if(block){
+        return finish(403,{ok:false,forceLogout:true,...block});
+      }
+      const dataRevision=dataRevisionOf(live);
+      const settingsRevision=settingsRevisionOf(live);
+      const resultRevision=resultRevisionOf(live);
+      const dataChanged=dataRevision!==clientData;
+      const settingsChanged=settingsRevision!==clientSettings;
+      const resultChanged=resultRevision!==clientResults;
+      const changed=dataChanged||settingsChanged||resultChanged;
+      if(!changed&&!allowUnchanged)return;
+      finish(200,{ok:true,data:{
+        changed,
+        dataChanged,
+        settingsChanged,
+        resultChanged,
+        dataRevision,
+        settingsRevision,
+        resultRevision,
+        syncToken:`${dataRevision}-${settingsRevision}-${resultRevision}`,
+        serverTime:now(),
+        serverTimeEpochMs:Date.now(),
+        runtimeSync:'HF11'
+      }});
+    };
+    const listener=live=>inspect(live,false);
+
+    const currentData=dataRevisionOf(db);
+    const currentSettings=settingsRevisionOf(db);
+    const currentResults=resultRevisionOf(db);
+    if(
+      currentData!==clientData
+      ||currentSettings!==clientSettings
+      ||currentResults!==clientResults
+    ){
+      inspect(db,true);
+      return;
+    }
+
+    liveSyncWatchersHF11.add(listener);
+    // Cierra la carrera entre la comprobación inicial y el registro.
+    try{inspect(readDb(),false)}
+    catch(error){finish(503,{ok:false,message:'No se pudo comprobar la sincronización.'})}
+    if(finished)return;
+    timeout=setTimeout(()=>{
+      try{inspect(readDb(),true)}
+      catch(error){finish(503,{ok:false,message:'No se pudo comprobar la sincronización.'})}
+    },waitMs);
+    req.on('close',()=>{
+      if(!finished){finished=true;cleanup()}
+    });
+    return;
+  }
+
+  if(url.pathname==='/api/sync/runtime-config' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sin sesión'});
+    const resolved=resolveSyncDeviceV189(
+      db,
+      req,
+      url.searchParams.get('deviceCode')
+        ||url.searchParams.get('device')
+        ||''
+    );
+    const block=sessionBlockReason(
       db,
       auth,
-      device,
-      req,
-      {
-        resultDays:120,
-        resultLimit:5000,
-        ticketLimit:1000
-      }
+      resolved.code,
+      req.headers['x-hardware-id']||''
     );
-
+    if(block){
+      return send(res,403,{ok:false,forceLogout:true,...block});
+    }
     return send(res,200,{
       ok:true,
-      data:{
-        dataRevision:snapshot.dataRevision,
-        settingsRevision:snapshot.settingsRevision,
-        resultRevision:snapshot.resultRevision,
-        syncToken:snapshot.syncToken,
-        syncDigest:snapshot.syncDigest,
-        syncSchemaVersion:snapshot.syncSchemaVersion,
-        snapshotComplete:true,
-        scopeCounts:snapshot.scopeCounts,
-        capabilities:snapshot.capabilities,
-        posUiVersion:snapshot.posUiVersion,
-        serverTime:snapshot.serverTime
-      }
+      data:buildRuntimeConfigPayloadHF11(
+        db,
+        auth,
+        resolved.device,
+        req
+      )
     });
+  }
+
+  if(url.pathname==='/api/sync/revision' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sin sesión'});
+    const resolved=resolveSyncDeviceV189(
+      db,
+      req,
+      url.searchParams.get('deviceCode')
+        ||url.searchParams.get('device')
+        ||''
+    );
+    const block=sessionBlockReason(
+      db,
+      auth,
+      resolved.code,
+      req.headers['x-hardware-id']||''
+    );
+    if(block){
+      return send(res,403,{ok:false,forceLogout:true,...block});
+    }
+    const dataRevision=dataRevisionOf(db);
+    const settingsRevision=settingsRevisionOf(db);
+    const resultRevision=resultRevisionOf(db);
+    return send(res,200,{ok:true,data:{
+      dataRevision,
+      settingsRevision,
+      resultRevision,
+      syncToken:`${dataRevision}-${settingsRevision}-${resultRevision}`,
+      syncSchemaVersion:'LIZSYNC2',
+      snapshotComplete:false,
+      capabilities:{...syncCapabilitiesV218(),liveRuntimeSync:true},
+      serverTime:now(),
+      serverTimeEpochMs:Date.now(),
+      runtimeSync:'HF11'
+    }});
   }
 
   if(url.pathname==='/api/sync/admin-apk' && req.method==='GET'){
