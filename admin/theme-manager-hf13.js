@@ -135,10 +135,15 @@
   function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
   function readable(bg,preferred){const p=hex(preferred,'#111827');if(ratio(bg,p)>=4.5)return p;return ratio(bg,'#FFFFFF')>=ratio(bg,'#111827')?'#FFFFFF':'#111827'}
   function set(name,value){document.documentElement.style.setProperty('--liz-'+name,value)}
-  function ensureCssLast(){const link=document.getElementById(CSS_ID);if(link&&link.parentNode===document.head)document.head.appendChild(link)}
+  let cssOrderConfirmed=false;
+  function ensureCssLast(){if(cssOrderConfirmed)return;const link=document.getElementById(CSS_ID);if(link&&link.parentNode===document.head&&document.head.lastElementChild!==link)document.head.appendChild(link);cssOrderConfirmed=true}
 
+  let lastAppliedSignature='';
   function applyTheme(){
     const d=currentDesign();
+    const signature=JSON.stringify([d.id,d.main,d.card,d.side,d.accent,d.accent2,d.text,d.soft,d.border,d.buttonText,d.borderRadius,d.buttonRadius,d.uiScale,d.navWidth]);
+    if(signature===lastAppliedSignature&&document.body?.classList.contains('liz-theme-complete'))return;
+    lastAppliedSignature=signature;
     const page=hex(d.main,'#F4F7F9');
     const card=hex(d.card,'#FFFFFF');
     const side=hex(d.side,'#EAF2F6');
@@ -334,7 +339,6 @@
     if(mutationPending)return;mutationPending=true;
     requestAnimationFrame(()=>{
       mutationPending=false;
-      applyTheme();
       mountDesignManager();
       if(window.state?.tab==='diseno')ensureDesignDataFromServer(false);
     });

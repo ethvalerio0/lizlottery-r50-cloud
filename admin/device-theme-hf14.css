@@ -1,0 +1,33 @@
+/* LIZLOTTERY_DEVICE_THEME_MANAGER_HF14 */
+.liz14-device-manager{display:grid;gap:16px;min-width:0}
+.liz14-device-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.liz14-device-hero h1{margin:0 0 6px}
+.liz14-device-hero p{margin:0;color:var(--liz-muted)!important}
+.liz14-device-status{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.liz14-device-status span,.liz14-badge{border:1px solid var(--liz-line);background:var(--liz-surface);color:var(--liz-card-text);padding:5px 8px;border-radius:999px;font-size:11px;font-weight:800}
+.liz14-preview-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.liz14-device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}
+.liz14-device-card{min-width:0}
+.liz14-device-card.is-active{border:2px solid var(--liz-accent)!important}
+.liz14-device-card.is-archived{opacity:.7}
+.liz14-device-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.liz14-device-card h3{margin:0 0 4px}
+.liz14-swatches{display:grid;grid-template-columns:repeat(6,1fr);height:34px;border:1px solid var(--liz-line);border-radius:10px;overflow:hidden;margin:12px 0}
+.liz14-swatches i{display:block}
+.liz14-device-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.liz14-preview-sticky{position:sticky;top:12px}
+.liz14-device-preview{background:var(--d-bg);color:var(--d-text);border:1px solid var(--d-line);border-radius:16px;padding:10px;box-shadow:none;min-height:510px}
+.liz14-device-top{display:flex;justify-content:space-between;background:var(--d-panel2);padding:10px;border-radius:10px}
+.liz14-device-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--d-panel);padding:9px;border-radius:10px;margin-top:8px}
+.liz14-device-fields span,.liz14-device-ticket small{color:var(--d-muted)}
+.liz14-device-fields b{background:var(--d-panel2);padding:8px;border-radius:7px}
+.liz14-device-ticket{display:grid;gap:6px;background:var(--d-panel);padding:10px;border-radius:10px;margin-top:8px;min-height:105px}
+.liz14-device-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.liz14-device-keys button{min-height:44px;background:var(--d-key);color:var(--d-text);border:1px solid var(--d-line);border-radius:8px;box-shadow:none!important;transform:none!important;animation:none!important;transition:none!important}
+.liz14-device-keys button.primary{background:var(--d-primary);color:#fff}
+.liz14-device-keys button.danger{background:var(--d-danger);color:#fff}
+.liz14-assignment-grid,.liz14-form-grid{display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:10px;align-items:end}
+.liz14-form-grid{grid-template-columns:repeat(4,minmax(145px,1fr))}
+.liz14-loading{text-align:center}
+@media(max-width:900px){.liz14-preview-layout{grid-template-columns:1fr}.liz14-preview-sticky{position:static}.liz14-device-preview{max-width:340px}.liz14-assignment-grid,.liz14-form-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.liz14-device-hero{display:block}.liz14-device-status{justify-content:flex-start;margin-top:10px}.liz14-assignment-grid,.liz14-form-grid{grid-template-columns:1fr}.liz14-device-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.liz14-device-card{min-width:84vw;scroll-snap-align:start}}

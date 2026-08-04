@@ -101,7 +101,7 @@ body.liz-theme-complete .vf184-nav button{
   background:transparent!important;
   color:var(--liz-side-text)!important;
   box-shadow:none!important;
-  transition:background .12s ease,border-color .12s ease,transform .12s ease!important;
+  transition:background-color .08s linear,border-color .08s linear,color .08s linear!important;
 }
 body.liz-theme-complete .nav button *,
 body.liz-theme-complete .vf184-nav button *{color:inherit!important}
@@ -110,7 +110,7 @@ body.liz-theme-complete .vf184-nav button:hover{
   background:var(--liz-hover)!important;
   border-color:var(--liz-line)!important;
   color:var(--liz-side-text)!important;
-  transform:translateX(1px);
+  transform:none!important;
 }
 body.liz-theme-complete .nav button.on,
 body.liz-theme-complete .vf184-nav button.active,
@@ -210,10 +210,10 @@ body.liz-theme-complete button.btn{
   border-radius:var(--liz-button-radius)!important;
   font-weight:780!important;
   box-shadow:none!important;
-  transition:filter .12s ease,transform .12s ease!important;
+  transition:background-color .08s linear,border-color .08s linear,color .08s linear!important;
 }
-body.liz-theme-complete .btn:hover:not(:disabled){filter:brightness(1.035);transform:translateY(-1px)}
-body.liz-theme-complete .btn:active:not(:disabled){transform:translateY(0)}
+body.liz-theme-complete .btn:hover:not(:disabled){filter:none!important;transform:none!important}
+body.liz-theme-complete .btn:active:not(:disabled){filter:none!important;transform:none!important}
 body.liz-theme-complete .btn:not(.ghost):not(.danger),
 body.liz-theme-complete button.btn:not(.ghost):not(.danger){
   background:linear-gradient(135deg,var(--liz-accent-2),var(--liz-accent))!important;
@@ -484,4 +484,31 @@ body.liz-v2-admin-mode.liz-theme-complete .tab-diseno .liz-v2-page-scroll{
   .liz13-manager .liz13-toolbar>.btn{
     flex:1 1 190px;
   }
+}
+
+/* LIZLOTTERY_HOVER_PULSE_FIX_HF14 */
+body.liz-theme-complete button,
+body.liz-theme-complete .btn,
+body.liz-theme-complete .card,
+body.liz-theme-complete .nav button,
+body.liz-theme-complete .vf184-nav button,
+body.liz-theme-complete tr,
+body.liz-theme-complete td,
+body.liz-theme-complete input,
+body.liz-theme-complete select,
+body.liz-theme-complete textarea{
+  animation:none!important;
+  transform:none!important;
+  translate:none!important;
+  scale:none!important;
+  filter:none!important;
+}
+body.liz-theme-complete button:hover,
+body.liz-theme-complete .btn:hover,
+body.liz-theme-complete .card:hover,
+body.liz-theme-complete .nav button:hover,
+body.liz-theme-complete .vf184-nav button:hover{
+  animation:none!important;
+  transform:none!important;
+  filter:none!important;
 }

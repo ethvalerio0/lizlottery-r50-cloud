@@ -1032,7 +1032,7 @@ function ensureDb() {
     if (legacyBrandValues.has(String(db.settings.ticketHeaderTitle||''))) db.settings.ticketHeaderTitle = 'LOTERIAS DOMINICANAS';
     if (legacyBrandValues.has(String(db.settings.ticketLogoText||''))) db.settings.ticketLogoText = 'LOTERIAS DOMINICANAS';
     if (/ValerioFix/i.test(String(db.settings.ticketFooter||''))) db.settings.ticketFooter = 'GRACIAS POR PREFERIRNOS';
- db.settings.showCompactMode = false; db.settings.presetName ??= 'Sunmi'; db.settings.apkLayoutMode = 'clasico'; db.settings.salesPermissions ||= {multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}; db.settings.salesPermissions.multiLottery ??= true; db.settings.salesPermissions.multiTypes ??= true; db.settings.salesPermissions.applyLimits ??= true; db.settings.salesPermissions.showDirecto ??= true; db.settings.salesPermissions.showPale ??= true; db.settings.salesPermissions.showSuperpale ??= true; db.settings.salesPermissions.showTripleta ??= true; db.settings.salesPermissions.showPega4 ??= true; db.settings.modulePermissions ||= {ventas:true,monitoreo:true,reportes:true,resultados:true,premios:true,caja:true,configuracion:true}; ['ventas','monitoreo','reportes','resultados','premios','caja','configuracion'].forEach(k=>{ if(db.settings.modulePermissions[k]===undefined) db.settings.modulePermissions[k]=true }); db.specialLimits ||= [];
+ db.settings.showCompactMode = false; db.settings.presetName ??= 'Sunmi'; db.settings.apkLayoutMode = 'clasico'; ensureDeviceThemeSystemHF14(db); db.settings.salesPermissions ||= {multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}; db.settings.salesPermissions.multiLottery ??= true; db.settings.salesPermissions.multiTypes ??= true; db.settings.salesPermissions.applyLimits ??= true; db.settings.salesPermissions.showDirecto ??= true; db.settings.salesPermissions.showPale ??= true; db.settings.salesPermissions.showSuperpale ??= true; db.settings.salesPermissions.showTripleta ??= true; db.settings.salesPermissions.showPega4 ??= true; db.settings.modulePermissions ||= {ventas:true,monitoreo:true,reportes:true,resultados:true,premios:true,caja:true,configuracion:true}; ['ventas','monitoreo','reportes','resultados','premios','caja','configuracion'].forEach(k=>{ if(db.settings.modulePermissions[k]===undefined) db.settings.modulePermissions[k]=true }); db.specialLimits ||= [];
     db.permissions ||= [];
     const perms=['devices:read','devices:create','devices:update','devices:repair','schedules:read','schedules:update','printers:read','printers:update','sync:admin','apk:remote-block'];
     perms.forEach(p=>{ if(!db.permissions.includes(p)) db.permissions.push(p) });
@@ -1930,9 +1930,128 @@ function wsNotifyDevice(deviceCode, type, payload){
   if(!deviceCode) return;
   wsBroadcast(type, payload, c=>String(c.deviceCode).toLowerCase()===String(deviceCode).toLowerCase());
 }
+
+// LIZLOTTERY_DEVICE_THEMES_HF14
+const DEVICE_THEME_SAFE_ID_HF14='apk-safe-base';
+function deviceThemeBuiltinsHF14(){
+  return [
+    {id:DEVICE_THEME_SAFE_ID_HF14,name:'BASE APK SEGURA',builtIn:true,protected:true,enabled:true,archived:false,bg:'#07131F',panel:'#102638',panel2:'#17384E',primary:'#19A7CE',text:'#F7FBFD',muted:'#A8BBC8',key:'#1B4058',danger:'#B73B4D',line:'#36586E',radius:12,buttonRadius:10},
+    {id:'apk-claro-terminal',name:'LIZ · Claro Terminal',builtIn:true,enabled:true,archived:false,bg:'#EEF4F7',panel:'#FFFFFF',panel2:'#DDEAF0',primary:'#176B87',text:'#13242C',muted:'#536A75',key:'#D2E3EA',danger:'#B63A4A',line:'#A9C2CD',radius:11,buttonRadius:9},
+    {id:'apk-oscuro-nitido',name:'LIZ · Oscuro Nítido',builtIn:true,enabled:true,archived:false,bg:'#071018',panel:'#101E29',panel2:'#173040',primary:'#2AB7D6',text:'#F4FAFC',muted:'#A5BBC5',key:'#19384A',danger:'#D85462',line:'#355466',radius:11,buttonRadius:9},
+    {id:'apk-azul-tecnico',name:'LIZ · Azul Técnico',builtIn:true,enabled:true,archived:false,bg:'#07182E',panel:'#102B4A',panel2:'#173B63',primary:'#4EA1FF',text:'#F3F8FF',muted:'#AFC3DD',key:'#1B446F',danger:'#C84B5E',line:'#3F6690',radius:10,buttonRadius:8},
+    {id:'apk-verde-operativo',name:'LIZ · Verde Operativo',builtIn:true,enabled:true,archived:false,bg:'#081A18',panel:'#102C28',panel2:'#174038',primary:'#35C28C',text:'#F2FBF7',muted:'#A7C7BC',key:'#1B4B41',danger:'#C34B59',line:'#3C6B60',radius:11,buttonRadius:9}
+  ];
+}
+function deviceThemeColorHF14(value,fallback){
+  const raw=String(value||'').trim().toUpperCase();
+  return /^#[0-9A-F]{6}$/.test(raw)?raw:fallback;
+}
+function normalizeDeviceThemeHF14(value,{builtIn=false}={}){
+  const source=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+  const id=String(source.id||'').trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);
+  return {
+    id,
+    name:String(source.name||'Diseño de dispositivo').trim().slice(0,90)||'Diseño de dispositivo',
+    builtIn:builtIn||source.builtIn===true,
+    protected:source.protected===true,
+    enabled:source.enabled!==false,
+    archived:source.archived===true,
+    bg:deviceThemeColorHF14(source.bg,'#07131F'),
+    panel:deviceThemeColorHF14(source.panel,'#102638'),
+    panel2:deviceThemeColorHF14(source.panel2,'#17384E'),
+    primary:deviceThemeColorHF14(source.primary,'#19A7CE'),
+    text:deviceThemeColorHF14(source.text,'#F7FBFD'),
+    muted:deviceThemeColorHF14(source.muted,'#A8BBC8'),
+    key:deviceThemeColorHF14(source.key,'#1B4058'),
+    danger:deviceThemeColorHF14(source.danger,'#B73B4D'),
+    line:deviceThemeColorHF14(source.line,'#36586E'),
+    radius:Math.round(clampNumber(source.radius,4,24,12)),
+    buttonRadius:Math.round(clampNumber(source.buttonRadius,3,22,10)),
+    createdAt:source.createdAt||now(),
+    updatedAt:source.updatedAt||now(),
+    createdBy:String(source.createdBy||'system').slice(0,80),
+    updatedBy:String(source.updatedBy||source.createdBy||'system').slice(0,80)
+  };
+}
+function ensureDeviceThemeSystemHF14(db){
+  db.settings ||= {};
+  const builtins=deviceThemeBuiltinsHF14();
+  const existing=Array.isArray(db.settings.deviceDesigns)?db.settings.deviceDesigns:[];
+  const byId=new Map();
+  for(const item of existing){
+    const normalized=normalizeDeviceThemeHF14(item,{builtIn:item?.builtIn===true});
+    if(normalized.id)byId.set(normalized.id,normalized);
+  }
+  for(const builtin of builtins){
+    const current=byId.get(builtin.id);
+    byId.set(builtin.id,normalizeDeviceThemeHF14({...builtin,...(current||{}),id:builtin.id,name:builtin.name,builtIn:true,protected:!!builtin.protected},{builtIn:true}));
+  }
+  db.settings.deviceDesigns=[...byId.values()];
+  const a=db.settings.deviceDesignAssignments&&typeof db.settings.deviceDesignAssignments==='object'&&!Array.isArray(db.settings.deviceDesignAssignments)
+    ?db.settings.deviceDesignAssignments:{};
+  a.defaultDesignId=String(a.defaultDesignId||db.settings.activeDeviceDesignId||DEVICE_THEME_SAFE_ID_HF14);
+  a.byDeviceCode=a.byDeviceCode&&typeof a.byDeviceCode==='object'&&!Array.isArray(a.byDeviceCode)?a.byDeviceCode:{};
+  a.byBranchId=a.byBranchId&&typeof a.byBranchId==='object'&&!Array.isArray(a.byBranchId)?a.byBranchId:{};
+  a.bySubadminId=a.bySubadminId&&typeof a.bySubadminId==='object'&&!Array.isArray(a.bySubadminId)?a.bySubadminId:{};
+  db.settings.deviceDesignAssignments=a;
+  db.settings.activeDeviceDesignId=a.defaultDesignId;
+  db.settings.deviceThemeSystemVersion='HF14';
+  db.settings.legacyDeviceThemesRemoved=true;
+  db.settings.posTheme='hf14-managed';
+  return db.settings.deviceDesigns;
+}
+function deviceThemeByIdHF14(db,id,{includeArchived=false}={}){
+  ensureDeviceThemeSystemHF14(db);
+  return (db.settings.deviceDesigns||[]).find(item=>String(item.id)===String(id)&&(includeArchived||(!item.archived&&item.enabled!==false)))||null;
+}
+function deviceThemeAssignedIdsHF14(db){
+  ensureDeviceThemeSystemHF14(db);
+  const a=db.settings.deviceDesignAssignments||{};
+  const values=[a.defaultDesignId,...Object.values(a.byDeviceCode||{}),...Object.values(a.byBranchId||{}),...Object.values(a.bySubadminId||{})];
+  return new Set(values.map(String).filter(Boolean));
+}
+function deviceThemeOwnerIdHF14(db,auth,device){
+  const owner=device?subAdminOwnerForDevice(db,device):(auth?subAdminOwnerForUser(db,auth.user):null);
+  return Number(owner?.id||0);
+}
+function resolveDeviceDesignHF14(db,auth,device){
+  ensureDeviceThemeSystemHF14(db);
+  const a=db.settings.deviceDesignAssignments||{};
+  let id=String(a.defaultDesignId||DEVICE_THEME_SAFE_ID_HF14);
+  const ownerId=deviceThemeOwnerIdHF14(db,auth,device);
+  if(ownerId&&a.bySubadminId?.[String(ownerId)])id=String(a.bySubadminId[String(ownerId)]);
+  const branchId=Number(device?.branchId||auth?.user?.branchId||0);
+  if(branchId&&a.byBranchId?.[String(branchId)])id=String(a.byBranchId[String(branchId)]);
+  const code=String(device?.code||device?.deviceCode||'').trim();
+  if(code){
+    id=String(a.byDeviceCode?.[code]||a.byDeviceCode?.[code.toLowerCase()]||id);
+  }
+  return deviceThemeByIdHF14(db,id)||deviceThemeByIdHF14(db,DEVICE_THEME_SAFE_ID_HF14,{includeArchived:true})||normalizeDeviceThemeHF14(deviceThemeBuiltinsHF14()[0],{builtIn:true});
+}
+function deviceThemePublicHF14(item){
+  if(!item)return null;
+  const out={};
+  for(const key of ['id','name','builtIn','protected','enabled','archived','bg','panel','panel2','primary','text','muted','key','danger','line','radius','buttonRadius','createdAt','updatedAt','createdBy','updatedBy'])out[key]=item[key];
+  return out;
+}
+function validateDeviceThemeAssignmentHF14(db,id){
+  const theme=deviceThemeByIdHF14(db,id);
+  return theme&&!theme.archived&&theme.enabled!==false?theme:null;
+}
+function deviceThemesPayloadHF14(db){
+  ensureDeviceThemeSystemHF14(db);
+  return {
+    designs:(db.settings.deviceDesigns||[]).map(deviceThemePublicHF14),
+    assignments:JSON.parse(JSON.stringify(db.settings.deviceDesignAssignments||{})),
+    legacyRemoved:db.settings.legacyDeviceThemesRemoved===true,
+    safeDesignId:DEVICE_THEME_SAFE_ID_HF14,
+    version:'HF14'
+  };
+}
+
 function posDesignWsPayload(settings){
   const s=settings||{};
-  return {posTheme:s.posTheme,presetName:s.presetName,apkLayoutMode:s.apkLayoutMode,brandTitle:s.brandTitle,ticketFooter:s.ticketFooter,primaryColor:s.primaryColor,bgColor:s.bgColor,cardColor:s.cardColor,textColor:s.textColor,keyColor:s.keyColor,uiScale:s.uiScale,keyboardHeight:s.keyboardHeight,keyboardFontSize:s.keyboardFontSize,buttonSpacing:s.buttonSpacing,previewHeight:s.previewHeight,borderRadius:s.borderRadius,inputHeight:s.inputHeight,maxWidth:s.maxWidth,lotteryColumns:s.lotteryColumns,buttonFontSize:s.buttonFontSize,keyRoundness:s.keyRoundness,showSubTitle:s.showSubTitle,ticketPrintFontSize:s.ticketPrintFontSize};
+  return {posTheme:s.posTheme,presetName:s.presetName,apkLayoutMode:s.apkLayoutMode,brandTitle:s.brandTitle,ticketFooter:s.ticketFooter,primaryColor:s.primaryColor,bgColor:s.bgColor,cardColor:s.cardColor,textColor:s.textColor,keyColor:s.keyColor,uiScale:s.uiScale,keyboardHeight:s.keyboardHeight,keyboardFontSize:s.keyboardFontSize,buttonSpacing:s.buttonSpacing,previewHeight:s.previewHeight,borderRadius:s.borderRadius,inputHeight:s.inputHeight,maxWidth:s.maxWidth,lotteryColumns:s.lotteryColumns,buttonFontSize:s.buttonFontSize,keyRoundness:s.keyRoundness,showSubTitle:s.showSubTitle,ticketPrintFontSize:s.ticketPrintFontSize,deviceThemeSystemVersion:s.deviceThemeSystemVersion||'HF14',activeDeviceDesignId:s.activeDeviceDesignId||DEVICE_THEME_SAFE_ID_HF14};
 }
 function wsNotifyPos(type, payload, branchId){
   wsBroadcast(type, payload, c=>isPosLikeClientType(c.clientType) && (!branchId || Number(c.branchId)===Number(branchId)));
@@ -9161,6 +9280,7 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
     syncToken:`${dataRevisionOf(db)}-${settingsRevisionOf(db)}-${resultRevisionOf(db)}`,
 
     settings,
+    deviceDesign:resolveDeviceDesignHF14(db,auth,device),
     limits:settings?.limits||{},
     specialLimits,
     specialLimitUsage,
@@ -12954,7 +13074,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4',deviceThemeManager:'HF14',deviceThemeNative:'HF14',hoverPulseFix:'HF14'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -14974,6 +15094,98 @@ const coreRequestHandler=async(req,res)=>{
     if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede consultar ubicaciones'});
     const limit=Math.round(clampNumber(url.searchParams.get('limit'),1,500,100));
     return send(res,200,{ok:true,data:(db.locationAudit||[]).slice(0,limit),policy:geoPolicy(db.settings)});
+  }
+
+
+  // HF14: gestor independiente de diseños nativos para APK/dispositivos.
+  if(url.pathname==='/api/device-designs' && req.method==='GET'){
+    const auth=getAuth(req,db);
+    if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    ensureDeviceThemeSystemHF14(db);
+    return send(res,200,{ok:true,data:deviceThemesPayloadHF14(db)});
+  }
+  if(url.pathname==='/api/device-designs' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede crear diseños de dispositivos'});
+    const b=await readBody(req);
+    ensureDeviceThemeSystemHF14(db);
+    const id='apk-custom-'+crypto.randomBytes(6).toString('hex');
+    const item=normalizeDeviceThemeHF14({...b,id,builtIn:false,protected:false,createdAt:now(),updatedAt:now(),createdBy:auth.user.username,updatedBy:auth.user.username});
+    db.settings.deviceDesigns.push(item);
+    bumpSettingsRevision(db);audit(db,'DEVICE_THEME_CREATE',item.name,auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,201,{ok:true,data:deviceThemePublicHF14(item),settingsRevision:settingsRevisionOf(db)});
+  }
+  const deviceThemeItemHF14=url.pathname.match(/^\/api\/device-designs\/([a-zA-Z0-9_-]+)$/);
+  if(deviceThemeItemHF14 && req.method==='PATCH'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede editar diseños de dispositivos'});
+    ensureDeviceThemeSystemHF14(db);
+    const item=deviceThemeByIdHF14(db,deviceThemeItemHF14[1],{includeArchived:true});
+    if(!item)return send(res,404,{ok:false,message:'Diseño de dispositivo no encontrado'});
+    if(item.builtIn||item.protected)return send(res,409,{ok:false,message:'Los diseños incluidos no se editan. Duplíquelo para personalizarlo.'});
+    const b=await readBody(req);
+    const next=normalizeDeviceThemeHF14({...item,...b,id:item.id,builtIn:false,protected:false,createdAt:item.createdAt,createdBy:item.createdBy,updatedAt:now(),updatedBy:auth.user.username});
+    Object.assign(item,next);
+    bumpSettingsRevision(db);audit(db,'DEVICE_THEME_UPDATE',item.name,auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,data:deviceThemePublicHF14(item),settingsRevision:settingsRevisionOf(db)});
+  }
+  if(deviceThemeItemHF14 && req.method==='DELETE'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede eliminar diseños de dispositivos'});
+    ensureDeviceThemeSystemHF14(db);
+    const item=deviceThemeByIdHF14(db,deviceThemeItemHF14[1],{includeArchived:true});
+    if(!item)return send(res,404,{ok:false,message:'Diseño de dispositivo no encontrado'});
+    if(item.builtIn||item.protected)return send(res,409,{ok:false,message:'Los diseños incluidos se retiran; la Base APK Segura no puede eliminarse'});
+    if(deviceThemeAssignedIdsHF14(db).has(String(item.id)))return send(res,409,{ok:false,message:'Desasigne este diseño antes de eliminarlo'});
+    db.settings.deviceDesigns=db.settings.deviceDesigns.filter(row=>String(row.id)!==String(item.id));
+    bumpSettingsRevision(db);audit(db,'DEVICE_THEME_DELETE',item.name,auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,deleted:true,settingsRevision:settingsRevisionOf(db)});
+  }
+  const deviceThemeStateHF14=url.pathname.match(/^\/api\/device-designs\/([a-zA-Z0-9_-]+)\/(archive|restore)$/);
+  if(deviceThemeStateHF14 && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede retirar o restaurar diseños'});
+    ensureDeviceThemeSystemHF14(db);
+    const item=deviceThemeByIdHF14(db,deviceThemeStateHF14[1],{includeArchived:true});
+    if(!item)return send(res,404,{ok:false,message:'Diseño de dispositivo no encontrado'});
+    if(item.protected)return send(res,409,{ok:false,message:'La Base APK Segura está protegida'});
+    const archive=deviceThemeStateHF14[2]==='archive';
+    if(archive&&deviceThemeAssignedIdsHF14(db).has(String(item.id)))return send(res,409,{ok:false,message:'Desasigne este diseño antes de retirarlo'});
+    item.archived=archive;item.enabled=!archive;item.updatedAt=now();item.updatedBy=auth.user.username;
+    bumpSettingsRevision(db);audit(db,archive?'DEVICE_THEME_ARCHIVE':'DEVICE_THEME_RESTORE',item.name,auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,data:deviceThemePublicHF14(item),settingsRevision:settingsRevisionOf(db)});
+  }
+  const deviceThemeAssignHF14=url.pathname.match(/^\/api\/device-designs\/([a-zA-Z0-9_-]+)\/assign$/);
+  if(deviceThemeAssignHF14 && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede asignar diseños de dispositivos'});
+    ensureDeviceThemeSystemHF14(db);
+    const item=validateDeviceThemeAssignmentHF14(db,deviceThemeAssignHF14[1]);
+    if(!item)return send(res,404,{ok:false,message:'Diseño no disponible'});
+    const b=await readBody(req);const target=String(b.target||'default');
+    const a=db.settings.deviceDesignAssignments;
+    if(target==='default'){a.defaultDesignId=item.id;db.settings.activeDeviceDesignId=item.id}
+    else if(target==='device'){
+      const code=String(b.deviceCode||'').trim();if(!code)return send(res,400,{ok:false,message:'Dispositivo requerido'});
+      a.byDeviceCode[code]=item.id;a.byDeviceCode[code.toLowerCase()]=item.id;
+    }else if(target==='branch'){
+      const id=Number(b.branchId||0);if(!id)return send(res,400,{ok:false,message:'Banca requerida'});
+      a.byBranchId[String(id)]=item.id;
+    }else if(target==='subadmin'){
+      const id=Number(b.subadminId||0);if(!id)return send(res,400,{ok:false,message:'Subadministrador requerido'});
+      a.bySubadminId[String(id)]=item.id;
+    }else return send(res,400,{ok:false,message:'Destino de asignación inválido'});
+    bumpSettingsRevision(db);audit(db,'DEVICE_THEME_ASSIGN',`${item.name} → ${target}`,auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,data:deviceThemesPayloadHF14(db),settingsRevision:settingsRevisionOf(db)});
+  }
+  if(url.pathname==='/api/device-designs/legacy/remove' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,message:'Solo el Master puede eliminar los diseños APK anteriores'});
+    ensureDeviceThemeSystemHF14(db);
+    for(const key of ['presetName','primaryColor','bgColor','cardColor','textColor','keyColor','apkLayoutMode'])delete db.settings[key];
+    db.settings.posTheme='hf14-managed';db.settings.legacyDeviceThemesRemoved=true;
+    bumpSettingsRevision(db);audit(db,'DEVICE_THEME_LEGACY_REMOVE','Diseños APK anteriores retirados',auth.user.username);writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,legacyRemoved:true,data:deviceThemesPayloadHF14(db),settingsRevision:settingsRevisionOf(db)});
   }
 
   if(url.pathname==='/api/settings' && req.method==='PATCH'){
