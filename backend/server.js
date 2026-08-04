@@ -60,6 +60,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { initializePostgres, closePostgres, postgresStatus } = require('./postgres');
 
 const PORT = process.env.PORT || 3000;
+// LIZLOTTERY_SESSION_EDIT_FLUIDITY_HF8
 const BUILD_VERSION = '1.0.240';
 const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
 const ROOT = path.join(__dirname, '..');
@@ -90,9 +91,11 @@ const HTTPS_KEY_FILE = String(process.env.VF_HTTPS_KEY||'').trim();
 const HTTPS_CERT_FILE = String(process.env.VF_HTTPS_CERT||'').trim();
 const ALLOWED_ORIGINS = new Set(String(process.env.VF_ALLOWED_ORIGINS||'').split(',').map(x=>x.trim().replace(/\/$/,'')).filter(Boolean));
 const WEB_SESSION_TTL_MS = envMs('VF_WEB_SESSION_TTL_MS',1000*60*60*2);
-const APK_SESSION_TTL_MS = envMs('VF_APK_SESSION_TTL_MS',1000*60*60*12);
+const APK_SESSION_TTL_MS = envMs('VF_APK_SESSION_TTL_MS',1000*60*60*24*7);
 const WEB_SESSION_IDLE_MS = envMs('VF_WEB_SESSION_IDLE_MS',1000*60*30);
-const APK_SESSION_IDLE_MS = envMs('VF_APK_SESSION_IDLE_MS',1000*60*60*2);
+const APK_SESSION_IDLE_MS = envMs('VF_APK_SESSION_IDLE_MS',1000*60*60*24);
+const APK_REFRESH_TTL_MS = envMs('VF_APK_REFRESH_TTL_MS',1000*60*60*24*90);
+const APK_LEGACY_RENEW_GRACE_MS = envMs('VF_APK_LEGACY_RENEW_GRACE_MS',1000*60*60*24*30);
 const SESSION_TOUCH_INTERVAL_MS = envMs('VF_SESSION_TOUCH_INTERVAL_MS',1000*60);
 const USER_CREATE_INTENT_TTL_MS = 60 * 1000;
 const userCreateIntents = new Map();
@@ -333,6 +336,13 @@ function sessionMatchesToken(session,token){
   if(session.tokenHash) return timingSafeStringEqual(String(session.tokenHash),sessionTokenHash(raw));
   return timingSafeStringEqual(String(session.token||''),raw); // compatibilidad V171 y anteriores
 }
+function refreshMatchesToken(session,token){
+  const raw=String(token||''); if(!raw||!session?.refreshTokenHash) return false;
+  return timingSafeStringEqual(String(session.refreshTokenHash),sessionTokenHash(raw));
+}
+function isApkSession(session){
+  return ['apk','android','sunmi','pos'].includes(String(session?.clientType||'').toLowerCase());
+}
 function sessionPolicyFor(clientType){
   const apk=['apk','android','sunmi','pos'].includes(String(clientType||'').toLowerCase());
   return {absoluteMs:apk?APK_SESSION_TTL_MS:WEB_SESSION_TTL_MS,idleMs:apk?APK_SESSION_IDLE_MS:WEB_SESSION_IDLE_MS};
@@ -343,6 +353,16 @@ function sessionIsAlive(session,at=Date.now()){
   const idle=new Date(session.idleExpiresAt||session.expiresAt||0).getTime();
   return Number.isFinite(absolute)&&absolute>at&&Number.isFinite(idle)&&idle>at;
 }
+function sessionRefreshAlive(session,at=Date.now()){
+  if(!session||!isApkSession(session)||!session.refreshTokenHash) return false;
+  const expires=new Date(session.refreshExpiresAt||0).getTime();
+  return Number.isFinite(expires)&&expires>at;
+}
+function legacyApkSessionRenewable(session,at=Date.now()){
+  if(!session||!isApkSession(session)) return false;
+  const created=new Date(session.createdAt||0).getTime();
+  return Number.isFinite(created)&&created+APK_LEGACY_RENEW_GRACE_MS>at;
+}
 function migrateStoredSessions(db){
   let changed=false; db.sessions ||= [];
   db.sessions=db.sessions.filter(s=>{
@@ -350,7 +370,7 @@ function migrateStoredSessions(db){
     if(!s.lastSeenAt){s.lastSeenAt=s.createdAt||now();changed=true;}
     const policy=sessionPolicyFor(s.clientType);
     if(!s.idleExpiresAt){s.idleExpiresAt=new Date(Math.min(new Date(s.expiresAt||Date.now()+policy.absoluteMs).getTime(),Date.now()+policy.idleMs)).toISOString();changed=true;}
-    return sessionIsAlive(s);
+    return sessionIsAlive(s)||sessionRefreshAlive(s)||legacyApkSessionRenewable(s);
   });
   return changed;
 }
@@ -359,15 +379,20 @@ function touchSession(db,session){
   const nowMs=Date.now();
   const last=new Date(session.lastSeenAt||0).getTime();
   session.lastSeenAt=new Date(nowMs).toISOString();
-  const absolute=new Date(session.expiresAt||0).getTime();
-  session.idleExpiresAt=new Date(Math.min(absolute,nowMs+policy.idleMs)).toISOString();
+  if(isApkSession(session)){
+    session.expiresAt=new Date(nowMs+policy.absoluteMs).toISOString();
+    session.idleExpiresAt=new Date(nowMs+policy.idleMs).toISOString();
+  }else{
+    const absolute=new Date(session.expiresAt||0).getTime();
+    session.idleExpiresAt=new Date(Math.min(absolute,nowMs+policy.idleMs)).toISOString();
+  }
   if(!Number.isFinite(last)||nowMs-last>=SESSION_TOUCH_INTERVAL_MS){
     writeDb(db,{bumpRevision:false});
   }
 }
 function sessionPublicInfo(session){
   if(!session) return null;
-  const {token,tokenHash,...safe}=session;
+  const {token,tokenHash,refreshTokenHash,...safe}=session;
   return safe;
 }
 function latestBackupState(){
@@ -961,7 +986,7 @@ function ensureDb() {
     }
     const db = {
       meta: { name: 'LOTERIAS DOMINICANAS', version: '1.0.132', deviceSeq: 0, createdAt: now() },
-      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:30, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
+      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:5, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
       permissions: [
         'dashboard:read','users:read','users:create','users:update','roles:read',
         'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update','devices:repair',
@@ -997,7 +1022,7 @@ function ensureDb() {
   } else {
     const db = JSON.parse(fs.readFileSync(DB_FILE,'utf8'));
     db.meta ||= { name:'LOTERIAS DOMINICANAS', createdAt:now()}; db.meta.version = BUILD_VERSION; db.meta.buildId = BUILD_ID; db.meta.uiNote = 'v179: huella de código, detección de drift, APK estricta y rollback planificado.'; db.meta.deviceSeq = Number(db.meta.deviceSeq||0);
-    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, blockClosedLotteries: true }; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 30; db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
+    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, blockClosedLotteries: true }; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 5; if(db.settings.ticketCancelPolicyVersion!=='HF8'){db.settings.cancelLimitMinutes=5;db.settings.ticketCancelPolicyVersion='HF8';} db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
     // Rebranding seguro: solo migra valores exactos de la marca anterior.
     const legacyBrandValues = new Set(['ValerioFix','VALERIO FIX','VALERIOFIX','ValerioFix POS','ValerioFix POS/APK','ValerioFix Lotería Pro','VALERIOFIX LOTERIA']);
     if (legacyBrandValues.has(String(db.settings.companyName||''))) db.settings.companyName = 'LOTERIAS DOMINICANAS';
@@ -8290,10 +8315,11 @@ function createSession(db,user,req,extra={}){
   const policy=sessionPolicyFor(clientType);
   const createdMs=Date.now();
   const offlineUntil=computeOfflineUntil(db.settings, clientType);
-  const session={ id:uid(), tokenHash:sessionTokenHash(token), userId:user.id, username:user.username, deviceCode:extra.deviceCode||'', hardwareId:extra.hardwareId||'', clientType, offlineUntil, createdAt:new Date(createdMs).toISOString(), lastSeenAt:new Date(createdMs).toISOString(), expiresAt:new Date(createdMs+policy.absoluteMs).toISOString(), idleExpiresAt:new Date(createdMs+Math.min(policy.idleMs,policy.absoluteMs)).toISOString(), ip:requestIp(req)};
+  const refreshToken=isPosLikeClientType(clientType)?crypto.randomBytes(40).toString('hex'):'';
+  const session={ id:uid(), tokenHash:sessionTokenHash(token), refreshTokenHash:refreshToken?sessionTokenHash(refreshToken):'', refreshExpiresAt:refreshToken?new Date(createdMs+APK_REFRESH_TTL_MS).toISOString():null, userId:user.id, username:user.username, deviceCode:extra.deviceCode||'', hardwareId:extra.hardwareId||'', clientType, offlineUntil, createdAt:new Date(createdMs).toISOString(), lastSeenAt:new Date(createdMs).toISOString(), expiresAt:new Date(createdMs+policy.absoluteMs).toISOString(), idleExpiresAt:new Date(createdMs+Math.min(policy.idleMs,policy.absoluteMs)).toISOString(), ip:requestIp(req)};
   db.sessions.unshift(session);
-  db.sessions=db.sessions.filter(s=>sessionIsAlive(s)).slice(0,200);
-  return {...session,token};
+  db.sessions=db.sessions.filter(s=>sessionIsAlive(s)||sessionRefreshAlive(s)||legacyApkSessionRenewable(s)).slice(0,200);
+  return {...session,token,refreshToken};
 }
 function offlinePolicyMinutes(settings){
   const p=String(settings?.offlinePolicy||'never').toLowerCase();
@@ -8413,7 +8439,7 @@ const SUBADMIN_WORKSPACE_SETTING_KEYS=new Set([
   'ticketShowQrText','ticketCopies','ticketCompactFormat','primaryColor','bgColor','cardColor','textColor','keyColor',
   'uiScale','keyboardHeight','keyboardFontSize','previewHeight','borderRadius','maxWidth','lotteryColumns','buttonFontSize',
   'showSubTitle','keyRoundness','ticketFontSize','ticketPrintFontSize','ticketFontSizes','brandTitle','buttonSpacing','inputHeight',
-  'salesPermissions','limits','screenPermissions','modulePermissions','payoutMultipliers','superPalePairs','superPaleBlockedPairs'
+  'salesPermissions','limits','screenPermissions','modulePermissions','payoutMultipliers','superPalePairs','superPaleBlockedPairs','cancelLimitMinutes'
 ]);
 function cloneJsonObject(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return {};
@@ -8424,6 +8450,10 @@ function normalizeSubAdminWorkspaceSettings(value){
   const out={};
   for(const [key,val] of Object.entries(source)){
     if(!SUBADMIN_WORKSPACE_SETTING_KEYS.has(key)) continue;
+    if(key==='cancelLimitMinutes'){
+      out[key]=Math.max(0,Math.min(1440,Math.round(Number(val)||0)));
+      continue;
+    }
     out[key]=val;
   }
   return out;
@@ -8843,6 +8873,37 @@ function effectiveSettingsForAuth(db,auth){
   const owner=isSubAdmin(auth)?auth.user:subAdminOwnerForUser(db,auth.user);
   return owner?effectiveSettingsForSubAdmin(db,owner):mergeSettingsObjects(db.settings||{},{});
 }
+function ticketCancelLimitForAuth(db,auth){
+  const settings=effectiveSettingsForAuth(db,auth);
+  const value=Math.round(Number(settings.cancelLimitMinutes));
+  return Number.isFinite(value)?Math.max(0,Math.min(1440,value)):5;
+}
+function ticketCancellationInfo(db,auth,ticket){
+  const limitMinutes=ticketCancelLimitForAuth(db,auth);
+  const createdMs=new Date(ticket?.createdAt||0).getTime();
+  const expiresAt=Number.isFinite(createdMs)&&createdMs>0
+    ? new Date(createdMs+limitMinutes*60000).toISOString()
+    : null;
+  const expired=!!expiresAt&&Date.now()>=new Date(expiresAt).getTime();
+  const status=String(ticket?.status||'').toUpperCase();
+  const terminal=['ANULADO','CANCELADO','PAGADO','FRAUDE'].includes(status);
+  const paid=Number(ticket?.paidAmount||0)>0;
+  const vendor=Number(auth?.user?.roleId||0)===2;
+  const timeAllowed=!vendor||limitMinutes<=0||!expired;
+  const canCancel=!terminal&&timeAllowed;
+  const canEdit=!terminal&&!paid&&status==='PENDIENTE'&&timeAllowed;
+  return {
+    limitMinutes,
+    expiresAt,
+    expired,
+    text:expired?'ESTE TICKET YA VENCIÓ':`ESTE TICKET VENCE EN ${limitMinutes} MIN`,
+    canCancel,
+    canEdit,
+    serverTime:now(),
+    serverTimeEpochMs:Date.now()
+  };
+}
+
 function effectiveSettingsForBranch(db,branchId){
   const owner=subAdminOwnerForBranch(db,branchId);
   return owner?effectiveSettingsForSubAdmin(db,owner):mergeSettingsObjects(db.settings||{},{});
@@ -12486,7 +12547,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF8',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',lowResourceOptimization:'HF8'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -12494,7 +12555,7 @@ const coreRequestHandler=async(req,res)=>{
     if(!runtimeAuth||!isSuperAdmin(runtimeAuth)) return send(res,404,{ok:false,message:'No encontrado'});
     return send(res,200,{ok:true,data:runtimeInfo(req)});
   }
-  const timeGateExempt=new Set(['/api/health','/api/runtime','/api/auth/login','/api/auth/device-enroll','/api/auth/device-status','/api/auth/logout']);
+  const timeGateExempt=new Set(['/api/health','/api/runtime','/api/auth/login','/api/auth/refresh','/api/auth/session-refresh-token','/api/auth/device-enroll','/api/auth/device-status','/api/auth/logout']);
   if(url.pathname.startsWith('/api/')&&!timeGateExempt.has(url.pathname)){
     const gateAuth=getAuth(req,db);
     // LIZLOTTERY_R47_H1_APK_AUTH_ME_GLOBAL_COMPAT
@@ -12508,6 +12569,94 @@ const coreRequestHandler=async(req,res)=>{
     const serviceGate=serviceGateForRequest(url.pathname,req.method);
     if(gateAuth&&isSubAdmin(gateAuth)&&serviceGate&&!subAdminHasAnyService(gateAuth,serviceGate)) return subAdminDenied(res,serviceGate[0]);
   }
+  // LIZLOTTERY_SESSION_CONTINUITY_HF8
+  // Las operaciones nativas renuevan la sesión y repiten una sola vez la solicitud.
+  // El token de renovación está ligado al usuario, dispositivo, hardware y prueba criptográfica.
+  if(url.pathname==='/api/auth/refresh' && req.method==='POST'){
+    const body=await readBody(req);
+    const refreshToken=String(body.refreshToken||'').trim();
+    const legacyAccessToken=String(body.legacyAccessToken||'').trim();
+    if(!refreshToken&&!legacyAccessToken) return send(res,401,{ok:false,code:'SESSION_REFRESH_REQUIRED',message:'La sesión debe renovarse.'});
+
+    migrateStoredSessions(db);
+    let session=null;
+    if(refreshToken){
+      session=(db.sessions||[]).find(item=>refreshMatchesToken(item,refreshToken)&&sessionRefreshAlive(item));
+    }else{
+      session=(db.sessions||[]).find(item=>sessionMatchesToken(item,legacyAccessToken)&&legacyApkSessionRenewable(item));
+    }
+    if(!session||!isApkSession(session)) return send(res,401,{ok:false,code:'SESSION_REFRESH_INVALID',message:'La sesión venció. Inicie sesión una vez para renovarla.'});
+
+    const user=(db.users||[]).find(item=>Number(item.id)===Number(session.userId)&&item.active!==false&&!item.blocked);
+    if(!user) return send(res,401,{ok:false,code:'SESSION_USER_INVALID',message:'El usuario ya no está disponible.'});
+    const role=(db.roles||[]).find(item=>Number(item.id)===Number(user.roleId));
+    const auth={session,user,role};
+    const block=sessionBlockReason(
+      db,
+      auth,
+      req.headers['x-device-code']||body.deviceCode||'',
+      req.headers['x-hardware-id']||body.hardwareId||body.androidId||'',
+      {requirePresentedHardware:true}
+    );
+    if(block) return send(res,403,{ok:false,forceLogout:true,...block});
+
+    const device=findDeviceByCode(db,session.deviceCode);
+    if(!device) return send(res,403,{ok:false,forceLogout:true,code:'DEVICE_NOT_FOUND',message:'El dispositivo de esta sesión ya no existe.'});
+    const proofGate=validateDeviceProofWithCompatibility(db,req,body,'REFRESH',device,{allowBind:false});
+    if(!proofGate.ok){
+      const proof=proofGate.proof||{};
+      return send(res,401,deviceProofErrorBody(proof.missing?'DEVICE_PROOF_REQUIRED':proof.code));
+    }
+
+    const nowMs=Date.now();
+    const policy=sessionPolicyFor(session.clientType);
+    const accessToken=crypto.randomBytes(32).toString('hex');
+    let issuedRefresh=refreshToken;
+    if(!issuedRefresh||!sessionRefreshAlive(session)){
+      issuedRefresh=crypto.randomBytes(40).toString('hex');
+      session.refreshTokenHash=sessionTokenHash(issuedRefresh);
+      session.refreshExpiresAt=new Date(nowMs+APK_REFRESH_TTL_MS).toISOString();
+    }
+    session.tokenHash=sessionTokenHash(accessToken);
+    session.lastSeenAt=new Date(nowMs).toISOString();
+    session.expiresAt=new Date(nowMs+policy.absoluteMs).toISOString();
+    session.idleExpiresAt=new Date(nowMs+policy.idleMs).toISOString();
+    session.ip=requestIp(req);
+    audit(db,'APK_SESSION_REFRESH',`${user.username} · ${session.deviceCode||'APK'}`,user.username);
+    writeDb(db,{bumpRevision:false});
+    return send(res,200,{
+      ok:true,
+      token:accessToken,
+      refreshToken:issuedRefresh,
+      user:safeUser(user),
+      role,
+      expiresAt:session.expiresAt,
+      refreshExpiresAt:session.refreshExpiresAt,
+      serverTime:now(),
+      serverTimeEpochMs:Date.now()
+    });
+  }
+
+  if(url.pathname==='/api/auth/session-refresh-token' && req.method==='POST'){
+    const auth=getAuth(req,db);
+    if(!auth) return send(res,401,{ok:false,code:'SESSION_INVALID',message:'Sesión inválida o vencida'});
+    if(!isApkSession(auth.session)) return send(res,400,{ok:false,code:'APK_SESSION_REQUIRED',message:'Esta renovación corresponde únicamente a la APK.'});
+    if(rejectBlockedAuth(req,res,db,auth)) return;
+    const refreshToken=crypto.randomBytes(40).toString('hex');
+    auth.session.refreshTokenHash=sessionTokenHash(refreshToken);
+    auth.session.refreshExpiresAt=new Date(Date.now()+APK_REFRESH_TTL_MS).toISOString();
+    touchSession(db,auth.session);
+    writeDb(db,{bumpRevision:false});
+    return send(res,200,{
+      ok:true,
+      refreshToken,
+      expiresAt:auth.session.expiresAt,
+      refreshExpiresAt:auth.session.refreshExpiresAt,
+      serverTime:now(),
+      serverTimeEpochMs:Date.now()
+    });
+  }
+
   if(url.pathname==='/api/auth/login' && req.method==='POST'){
     const body=await readBody(req);
     const clientType=String(body.clientType||body.origin||'web').toLowerCase();
@@ -12648,7 +12797,7 @@ const coreRequestHandler=async(req,res)=>{
     const session=createSession(db,user,req,{deviceCode:device?.code||'',hardwareId:device?normalizeHardwareId(device.androidId||device.imei||hardwareFromRequest(req,body)):hardwareFromRequest(req,body),clientType});
     user.lastLoginAt=now();
     audit(db,'LOGIN',`Inicio de sesión seguro ${user.username}${device?' desde '+device.code:''}`,user.username); writeDb(db);
-    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,token:session.token,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-idle-v172',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,locationRequired:true,locationMode:'NATIVE_SIGNED_GEO1',locationPolicy:geoPolicy(db.settings),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),timeSync:timeSyncPayload(db,req,body)}); }
+    { const safe=safeUser(user); if(device) safe.modulePermissions=effectiveDeviceModulePermissions(db,{user,role,session},device); return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,token:session.token,refreshToken:session.refreshToken||'',sessionExpiresAt:session.expiresAt,refreshExpiresAt:session.refreshExpiresAt||null,user:safe,role,device,modulePermissions:safe.modulePermissions,policy:{secureLogin:true,sessionSecurity:'hashed-refresh-hf8',minVersion:db.settings.minimumApkVersion,requireHardwareBinding:!!db.settings.requireHardwareBinding,deviceProofBound:!!device?.devicePublicKey,deviceProofCompatibility,allowLegacyDeviceProofFallback:db.settings.allowLegacyDeviceProofFallback!==false,requireTimeSync:db.settings.requireTimeSync!==false,requireMatchingTimeZone:false,clockSource:'SERVER_ONLY',deviceClockIgnored:true,locationRequired:true,locationMode:'NATIVE_SIGNED_GEO1',locationPolicy:geoPolicy(db.settings),systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),activationUi:apkActivationUiPolicy(),...apkActivationUiPolicy()},serverTime:now(),serverTimeEpochMs:Date.now(),timeSync:timeSyncPayload(db,req,body)}); }
   }
   if(url.pathname==='/api/auth/device-enroll' && req.method==='POST'){
     const body=await readBody(req);
@@ -13864,7 +14013,8 @@ const coreRequestHandler=async(req,res)=>{
     if(!filterByBranchScope(auth,[ticket]).length) return send(res,403,{ok:false,message:'Ticket fuera de tu banca o alcance'});
     const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
     const paymentVerification=ticketPaymentVerification(db,ticket);
-    const data={...ticket,thermal:ticketThermal(ticket,db),pendingPrize:paymentVerification.pendingPrize,paymentVerification};
+    const cancellation=ticketCancellationInfo(db,auth,ticket);
+    const data={...ticket,thermal:ticketThermal(ticket,db),pendingPrize:paymentVerification.pendingPrize,paymentVerification,cancellation};
     return send(res,200,{ok:true,data});
   }
 
@@ -13877,7 +14027,8 @@ const coreRequestHandler=async(req,res)=>{
     const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
     ticket.thermal=ticketThermal(ticket,db);
     const paymentVerification=ticketPaymentVerification(db,ticket);
-    return send(res,200,{ok:true,data:{...ticket,paymentVerification}});
+    const cancellation=ticketCancellationInfo(db,auth,ticket);
+    return send(res,200,{ok:true,data:{...ticket,paymentVerification,cancellation}});
   }
   if(ticketMatch && req.method==='DELETE'){
     const auth=getAuth(req,db); if(!auth) return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
@@ -13908,12 +14059,8 @@ const coreRequestHandler=async(req,res)=>{
     if(!ticket) return send(res,404,{ok:false,message:'Ticket no encontrado'});
     if(!filterByBranchScope(auth,[ticket]).length) return send(res,403,{ok:false,message:'Ticket fuera de tu banca o alcance'});
     if(ticket.status==='ANULADO') return send(res,400,{ok:false,message:'Este ticket ya está anulado'});
-    const isAdmin=(auth.role?.permissions||[]).includes('*');
-    const cancelLimit=Number(db.settings.cancelLimitMinutes||0);
-    if(!isAdmin && cancelLimit>0 && ticket.createdAt){
-      const ageMin=(Date.now()-new Date(ticket.createdAt).getTime())/60000;
-      if(ageMin>cancelLimit) return send(res,400,{ok:false,message:`Tiempo límite vencido. Solo podía anularse durante ${cancelLimit} minuto(s) después de la venta.`});
-    }
+    const cancellation=ticketCancellationInfo(db,auth,ticket);
+    if(!cancellation.canCancel) return send(res,400,{ok:false,code:'TICKET_CANCEL_WINDOW_EXPIRED',message:cancellation.text,cancellation});
     const reversed=reverseTicketPayments(db,ticket,auth.user);
     ticket.status='ANULADO';
     ticket.prize=0;
@@ -13926,6 +14073,89 @@ const coreRequestHandler=async(req,res)=>{
     wsEmitTicket('cancelled', ticket);
     return send(res,200,{ok:true,data:ticket,reversedPayment:reversed});
   }
+  const ticketReplace=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/replace$/);
+  if(ticketReplace && req.method==='PATCH'){
+    const auth=requirePermModule(req,res,db,'tickets:cancel','modificarTicket','No tienes permiso para editar tickets'); if(!auth) return;
+    const body=await readBody(req);
+    const code=decodeURIComponent(ticketReplace[1]);
+    const original=(db.tickets||[]).find(t=>String(t.id)===code||String(t.code)===code);
+    if(!original) return send(res,404,{ok:false,message:'Ticket no encontrado'});
+    if(!filterByBranchScope(auth,[original]).length) return send(res,403,{ok:false,message:'Ticket fuera de tu banca o alcance'});
+
+    const cancellation=ticketCancellationInfo(db,auth,original);
+    if(!cancellation.canEdit) return send(res,400,{ok:false,code:'TICKET_EDIT_NOT_ALLOWED',message:cancellation.expired?'ESTE TICKET YA VENCIÓ':'Este ticket ya no puede editarse.',cancellation});
+    if(Number(original.paidAmount||0)>0) return send(res,409,{ok:false,code:'TICKET_ALREADY_PAID',message:'No se puede editar un ticket con premios pagados.'});
+
+    const tx=clientTxInfo(req,body);
+    if(!tx.ok) return send(res,400,{ok:false,code:tx.code,message:tx.message});
+    const clientTxId=tx.value;
+    const existing=(db.tickets||[]).find(t=>String(t.replacementClientTxId||'').toLowerCase()===clientTxId);
+    if(existing){
+      return send(res,200,{ok:true,data:{...existing,displayPlays:collapseTicketPlaysForDisplay(existing.plays||[])},idempotent:true,recovered:true,message:'El reemplazo ya había sido creado.'});
+    }
+
+    const device=h43LocalDevice(db,auth,req);
+    const nativeRequest=['apk','android','sunmi'].includes(String(body.clientType||'').trim().toLowerCase())||/LizLotteryAndroid\//i.test(String(req.headers['user-agent']||''));
+    const geoGate=nativeRequest
+      ?validateNativeGeo(db,body,device,'SALE',hardwareFromRequest(req,body)||device?.androidId||device?.imei||'')
+      :{ok:true,location:null};
+    if(!geoGate.ok) return send(res,geoGate.status,geoGate.body);
+
+    const serverAcceptedAtEpochMs=Date.now();
+    const validation=validateTicketPlays(db,auth,body,{strictSchedule:true,atEpochMs:serverAcceptedAtEpochMs});
+    if(validation.error) return send(res,validation.error.status,{...validation.error.body,code:validation.error.body.code||'TICKET_REPLACE_VALIDATION_FAILED'});
+    const {plays,total}=validation;
+    const workspaceOwner=subAdminOwnerForUser(db,auth.user);
+    const customer=upsertCustomer(db,body);
+    const replacement={
+      id:uid(),
+      code:generateTicketCode(db),
+      clientTxId,
+      client_tx_id:clientTxId,
+      clientSaleId:clientTxId,
+      replacementClientTxId:clientTxId,
+      replacedFrom:original.code,
+      replacedFromId:original.id,
+      branchId:Number(auth.user.branchId||original.branchId||1),
+      userId:auth.user.id,
+      deviceId:device?.id||null,
+      deviceCode:device?.code||auth.session?.deviceCode||'',
+      managedByUserId:workspaceOwner?Number(workspaceOwner.id):null,
+      customerId:customer?.id||original.customerId||null,
+      customerName:body.customerName||body.customer||customer?.name||original.customerName||'',
+      customerPhone:body.customerPhone||body.phone||customer?.phone||original.customerPhone||'',
+      plays,
+      total,
+      location:geoGate.location,
+      status:'PENDIENTE',
+      prize:0,
+      paidAmount:0,
+      cancelReason:'',
+      createdAt:now(),
+      updatedAt:now(),
+      serverAcceptedAtEpochMs,
+      clockSource:'SERVER'
+    };
+    replacement.thermal=ticketThermal(replacement,db);
+
+    original.status='ANULADO';
+    original.prize=0;
+    original.paidAmount=0;
+    original.cancelReason=`Reemplazado por ${replacement.code}`;
+    original.replacedBy=replacement.code;
+    original.replacedById=replacement.id;
+    original.updatedAt=now();
+
+    db.tickets.unshift(replacement);
+    refreshCustomerTotals(db);
+    recordGeoAudit(db,{purpose:'SALE',user:auth.user,device,branchId:replacement.branchId,location:geoGate.location,ticketCode:replacement.code});
+    audit(db,'TICKET_REPLACE',`${original.code} -> ${replacement.code} · RD$ ${replacement.total}`,auth.user.username,{originalCode:original.code,replacementCode:replacement.code,clientTxId});
+    writeDb(db);
+    wsEmitTicket('cancelled',original);
+    wsEmitTicket('created',replacement);
+    return send(res,201,{ok:true,message:`Ticket ${original.code} anulado y reemplazado por ${replacement.code}.`,data:{...replacement,displayPlays:collapseTicketPlaysForDisplay(replacement.plays||[])},original:{...original,cancellation:ticketCancellationInfo(db,auth,original)},replacement:true});
+  }
+
   const ticketDup=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/duplicate$/);
   if(ticketDup && req.method==='POST'){
     const auth=requirePerm(req,res,db,'tickets:duplicate'); if(!auth) return;
@@ -14037,9 +14267,11 @@ const coreRequestHandler=async(req,res)=>{
     if(!payScope.ok) return send(res,403,{ok:false,code:'PAYMENT_BRANCH_SCOPE',message:'Este ticket pertenece a otra banca y la banca actual no permite pagos externos'});
     const changed=recalcTicketWithAllResults(db,ticket); if(changed) writeDb(db);
     const verification=ticketPaymentVerification(db,ticket);
+    const cancellation=ticketCancellationInfo(db,auth,ticket);
     return send(res,200,{ok:true,data:{
-      ticket:{...ticket,paymentVerification:verification},
+      ticket:{...ticket,paymentVerification:verification,cancellation},
       verification,
+      cancellation,
       code:ticket.code,
       status:ticket.status,
       total:Number(ticket.total||0),
