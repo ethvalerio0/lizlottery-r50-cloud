@@ -1,5 +1,5 @@
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1
-// LIZLOTTERY_TICKET_PAYMENT_VERIFICATION_HF6
+// LIZLOTTERY_PARTIAL_PRIZE_PAYMENT_HF7
 // LIZLOTTERY_SUBADMIN_DEVICE_QUOTA_HF2_V3
 // LIZLOTTERY_MASTER_USER_QUOTA_FINAL_HF4
 // LIZLOTTERY_ROLE_ISOLATION_HF5
@@ -2146,7 +2146,9 @@ function sameResultNumbers(a,b){
 function paidTicketsDependingOnResult(db,result){
   const lid=Number(result?.lotteryId||0), date=String(result?.date||'');
   return (db.tickets||[]).filter(t=>{
-    if(String(t.status||'').toUpperCase()!=='PAGADO') return false;
+    // HF7: un resultado queda protegido desde el primer pago parcial,
+    // aunque el ticket todavía espere otras loterías.
+    if(Number(t?.paidAmount||0)<=0) return false;
     if(ticketDateKey(t,db)!==date) return false;
     return (t.plays||[]).some(p=>Number(p.lotteryId)===lid || Number(p.linkedLotteryId||p.lotteryId2||0)===lid);
   });
@@ -9576,7 +9578,7 @@ function financialMonitoringSnapshot(db,auth,query={}){
     if(paid-prize>0.009) paidOverPrize.push({code:t.code,prize,paidAmount:paid,excess:paid-prize,status:t.status});
     if(['ANULADO','CANCELADO'].includes(String(t.status||'').toUpperCase())&&sum>0) canceledWithPayments.push({code:t.code,status:t.status,paymentSum:sum});
     const pending=Math.max(0,prize-paid);
-    if(String(t.status||'').toUpperCase()==='GANADOR'&&pending>0) winnerPending.push({code:t.code,prize,paidAmount:paid,pending});
+    if(['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())&&pending>0) winnerPending.push({code:t.code,prize,paidAmount:paid,pending});
   }
   const clientGroups=new Map();
   for(const t of tickets){
@@ -11708,28 +11710,70 @@ function playWins(play, result){
   if(play.type==='tripleta') return nums.length>=3 && nums[0]===win[0] && nums[1]===win[1] && nums[2]===win[2];
   return false;
 }
+function winningPlayKey(play,index=0){
+  const stored=String(play?.id||'').trim();
+  if(stored) return stored;
+  return [
+    Number(play?.lotteryId||0),
+    Number(play?.linkedLotteryId||play?.lotteryId2||0),
+    String(play?.type||'directo').toLowerCase(),
+    cleanNumber(play?.number||play?.rawNumber||''),
+    Number(Number(play?.amount||0).toFixed(2)),
+    Number(index||0)
+  ].join('|');
+}
+function groupWinningDetails(wins){
+  const groups=new Map();
+  for(const win of (wins||[])){
+    const key=`${String(win.number||'')}|${String(win.type||'').toLowerCase()}`;
+    let group=groups.get(key);
+    if(!group){
+      group={number:String(win.number||''),type:String(win.type||'directo').toLowerCase(),totalPrize:0,lotteries:[],wins:[]};
+      groups.set(key,group);
+    }
+    group.totalPrize=Number((group.totalPrize+Number(win.prize||0)).toFixed(2));
+    if(win.lottery&&!group.lotteries.includes(win.lottery))group.lotteries.push(win.lottery);
+    group.wins.push(win);
+  }
+  return [...groups.values()];
+}
 function ticketWinningDetail(db, ticket){
   const multipliers=db.settings.payoutMultipliers||{directo:70,pale:1000,superpale:1000,tripleta:60000};
   const ticketDate=ticketDateKey(ticket,db);
   const lotName=(id)=>(db.lotteries.find(l=>Number(l.id)===Number(id))?.name)||('Lotería '+id);
   const wins=[];
-  (ticket.plays||[]).forEach(p=>{
-    const isLinkedSuper=String(p.type||'').toLowerCase()==='superpale' && Number(p.linkedLotteryId||p.lotteryId2||0);
+  (ticket.plays||[]).forEach((p,index)=>{
+    const type=String(p.type||'').toLowerCase();
+    const playKey=winningPlayKey(p,index);
+    const isLinkedSuper=type==='superpale' && Number(p.linkedLotteryId||p.lotteryId2||0);
     if(isLinkedSuper){
       const lid1=Number(p.lotteryId), lid2=Number(p.linkedLotteryId||p.lotteryId2);
       const r1=(db.results||[]).find(r=>Number(r.lotteryId)===lid1 && r.date===ticketDate);
       const r2=(db.results||[]).find(r=>Number(r.lotteryId)===lid2 && r.date===ticketDate);
       if(r1 && r2 && superPaleCrossWins(p,r1,r2)){
-        wins.push({lottery:lotName(lid1)+' + '+lotName(lid2),type:p.type,number:p.number,amount:Number(p.amount||0),prize:Number(p.amount||0)*Number(multipliers.superpale||0),winningNumbers:[r1.first,r2.first].filter(Boolean)});
+        wins.push({
+          playKey,lotteryId:lid1,linkedLotteryId:lid2,
+          lottery:lotName(lid1)+' + '+lotName(lid2),type:p.type,number:p.number,
+          amount:Number(p.amount||0),prize:Number(p.amount||0)*Number(multipliers.superpale||0),
+          winningNumbers:[r1.first,r2.first].filter(Boolean),
+          resultIds:[r1.id,r2.id].filter(Boolean)
+        });
       }
       return;
     }
     const result=(db.results||[]).find(r=>Number(r.lotteryId)===Number(p.lotteryId) && r.date===ticketDate);
     if(result && playWins(p,result)){
-      wins.push({lottery:lotName(p.lotteryId),type:p.type,number:p.number,amount:Number(p.amount||0),prize:Number(p.amount||0)*Number(multipliers[p.type]||0),winningNumbers:[result.first,result.second,result.third].filter(Boolean)});
+      wins.push({
+        playKey,lotteryId:Number(p.lotteryId||0),linkedLotteryId:0,
+        lottery:lotName(p.lotteryId),type:p.type,number:p.number,
+        amount:Number(p.amount||0),prize:Number(p.amount||0)*Number(multipliers[p.type]||0),
+        winningNumbers:[result.first,result.second,result.third].filter(Boolean),
+        resultIds:[result.id].filter(Boolean)
+      });
     }
   });
-  return {wins,totalPrize:wins.reduce((a,w)=>a+w.prize,0)};
+  const totalPrize=Number(wins.reduce((a,w)=>a+Number(w.prize||0),0).toFixed(2));
+  return {wins,totalPrize,winningGroups:groupWinningDetails(wins)};
 }
 function ticketResultEvaluation(db, ticket){
   const multipliers=db.settings.payoutMultipliers||{directo:70,pale:1000,superpale:1000,tripleta:60000};
@@ -11785,6 +11829,7 @@ function ticketResultEvaluation(db, ticket){
 function ticketPaymentVerification(db,ticket){
   const status=String(ticket?.status||'').toUpperCase();
   const evaluation=ticketResultEvaluation(db,ticket||{});
+  const winning=ticketWinningDetail(db,ticket||{});
   const ticketDate=ticketDateKey(ticket,db);
   const required=new Map();
   const resultExists=(lotteryId)=>(db.results||[]).some(r=>Number(r.lotteryId)===Number(lotteryId)&&String(r.date||'')===String(ticketDate||''));
@@ -11803,9 +11848,11 @@ function ticketPaymentVerification(db,ticket){
   }
 
   const paidAmount=Math.max(0,Number(ticket?.paidAmount||0));
-  const finalPrize=evaluation.complete?Math.max(0,Number(evaluation.prize||0)):0;
-  const provisionalPrize=Math.max(0,Number(evaluation.prize||0));
-  const pendingPrize=Math.max(0,finalPrize-paidAmount);
+  const provisionalPrize=Math.max(0,Number(winning.totalPrize||evaluation.prize||0));
+  const finalPrize=evaluation.complete?provisionalPrize:0;
+  // HF7: se paga únicamente la diferencia confirmada por resultados ya publicados.
+  // Si luego sale otra lotería ganadora, solo se habilita el premio nuevo.
+  const pendingPrize=Math.max(0,Number((provisionalPrize-paidAmount).toFixed(2)));
   let stateCode='RESULTADOS_PENDIENTES';
   let label='RESULTADOS PENDIENTES';
   let message='Todavía no han salido resultados para las loterías de este ticket.';
@@ -11814,33 +11861,43 @@ function ticketPaymentVerification(db,ticket){
     stateCode='ANULADO';
     label='TICKET ANULADO';
     message='Este ticket está anulado y no puede pagarse.';
-  }else if(status==='FRAUDE'){
+  }else if(ticket?.prizeCanceled===true){
+    stateCode='PREMIO_CANCELADO';
+    label='PREMIO CANCELADO';
+    message=ticket?.prizeCancelReason||'El premio de este ticket fue cancelado y no puede pagarse nuevamente.';
+  }else if(status==='FRAUDE'||evaluation.createdAfterWinningDraw){
     stateCode='FRAUDE';
     label='TICKET EN FRAUDE';
     message=ticket?.fraudReason||'Este ticket fue bloqueado por validación antifraude.';
-  }else if(status==='PAGADO'||(evaluation.complete&&finalPrize>0&&paidAmount>=finalPrize)){
+  }else if(evaluation.complete&&provisionalPrize>0&&paidAmount>=provisionalPrize){
     stateCode='PAGADO';
     label='TICKET PAGADO';
-    message='Este premio ya fue pagado.';
-  }else if(!evaluation.complete&&provisionalPrize>0){
+    message='Todos los premios confirmados de este ticket ya fueron pagados.';
+  }else if(!evaluation.complete&&pendingPrize>0){
     stateCode='PREMIADO_PARCIAL';
-    label='PREMIADO PARCIAL — FALTAN LOTERÍAS';
-    message='Se detectó un premio provisional, pero todavía faltan resultados. No se puede pagar hasta completar todas las loterías.';
+    label='PREMIO CONFIRMADO — FALTAN LOTERÍAS';
+    message=`Hay RD$ ${pendingPrize.toFixed(2)} confirmados y disponibles para pagar ahora. Las demás loterías continúan pendientes.`;
+  }else if(!evaluation.complete&&paidAmount>0){
+    stateCode='PAGO_PARCIAL_PENDIENTE';
+    label='PAGO PARCIAL — ESPERANDO RESULTADOS';
+    message='El premio confirmado hasta ahora ya fue pagado. Las demás loterías continúan pendientes.';
   }else if(!evaluation.complete&&evaluation.hasAnyResult){
     stateCode='FALTAN_LOTERIAS';
     label='FALTAN LOTERÍAS';
-    message='Ya salieron algunos resultados, pero todavía faltan loterías. El ticket aún no puede pagarse.';
-  }else if(evaluation.complete&&finalPrize>0){
+    message='Ya salieron algunos resultados, pero todavía faltan loterías. No hay un premio nuevo confirmado para pagar.';
+  }else if(evaluation.complete&&pendingPrize>0){
     stateCode='PREMIADO';
     label='TICKET PREMIADO';
-    message='Todos los resultados están completos y el ticket tiene premio.';
-  }else if(evaluation.complete){
+    message='Todos los resultados están completos y existe un premio pendiente de pago.';
+  }else if(evaluation.complete&&provisionalPrize<=0){
     stateCode='PELADO';
     label='TICKET PELADO — NO PREMIADO';
     message='Todos los resultados están completos y este ticket no obtuvo premio.';
   }
 
-  const canPay=stateCode==='PREMIADO'&&pendingPrize>0;
+  const blocked=['ANULADO','PREMIO_CANCELADO','FRAUDE','PAGADO','PELADO'];
+  const canPay=pendingPrize>0&&!blocked.includes(stateCode);
+  const canPayPartial=canPay&&!evaluation.complete;
 
   return {
     stateCode,
@@ -11853,33 +11910,77 @@ function ticketPaymentVerification(db,ticket){
     missingLotteries,
     requiredLotteries:required.size,
     provisionalPrize,
+    confirmedPrize:provisionalPrize,
     prize:finalPrize,
     paidAmount,
     pendingPrize,
+    payableNow:pendingPrize,
     canPay,
+    canPayPartial,
+    paymentMode:canPayPartial?'PARCIAL':'FINAL',
     ticketStatus:status||'PENDIENTE',
     ticketDate,
-    wins:ticketWinningDetail(db,ticket||{}).wins
+    wins:winning.wins,
+    winningGroups:winning.winningGroups
   };
 }
 
+function applyTicketPrizePayment(db,ticket,auth,payScope,verification,source='standard'){
+  if(!verification?.canPay||Number(verification.pendingPrize||0)<=0){
+    return {ok:false,code:'TICKET_NOT_PAYABLE',message:verification?.message||'Este ticket no tiene un premio disponible para pagar.'};
+  }
+  const amount=Number(Number(verification.pendingPrize||0).toFixed(2));
+  const partial=!verification.complete;
+  const payment={
+    id:uid(),ticketId:ticket.id,code:ticket.code,branchId:ticket.branchId,
+    ticketBranchId:ticket.branchId,paidAtBranchId:payScope.payerBranchId,
+    crossBranch:payScope.crossBranch,userId:auth.user.id,amount,createdAt:now(),
+    paymentMode:partial?'PARCIAL_RESULTADOS':'FINAL',partial,
+    confirmedPrizeAtPayment:Number(verification.provisionalPrize||0),
+    paidBefore:Number(verification.paidAmount||0),
+    paidAfter:Number((Number(verification.paidAmount||0)+amount).toFixed(2)),
+    missingLotteries:(verification.missingLotteries||[]).map(x=>({lotteryId:x.lotteryId,name:x.name})),
+    winsSnapshot:(verification.wins||[]).map(x=>({...x})),
+    source
+  };
+  db.payments ||= [];
+  db.payments.unshift(payment);
+  db.cashMovements ||= [];
+  db.cashMovements.unshift({
+    id:uid(),type:'egreso',amount,
+    concept:(partial?'Pago parcial premio ':'Pago premio ')+ticket.code,
+    branchId:payScope.payerBranchId,userId:auth.user.id,createdAt:now(),
+    ticketId:ticket.id,paymentId:payment.id,partial
+  });
+  ticket.paidAmount=payment.paidAfter;
+  ticket.prize=Math.max(Number(ticket.prize||0),Number(verification.provisionalPrize||0));
+  ticket.status=partial?'PAGO_PARCIAL':'PAGADO';
+  ticket.updatedAt=now();
+  ticket.lastPaymentBranchId=payScope.payerBranchId;
+  ticket.lastPaymentMode=payment.paymentMode;
+  return {ok:true,payment,amount,partial};
+}
+
 function applyTicketResultStatus(db, ticket){
-  if(!ticket || ticket.status==='ANULADO' || ticket.status==='CANCELADO' || ticket.status==='PAGADO' || ticket.status==='FRAUDE' || ticket.prizeCanceled===true) return false;
+  if(!ticket || ticket.status==='ANULADO' || ticket.status==='CANCELADO' || ticket.status==='FRAUDE' || ticket.prizeCanceled===true) return false;
   const beforeStatus=String(ticket.status||'');
   const beforePrize=Number(ticket.prize||0);
   const ev=ticketResultEvaluation(db,ticket);
   if(!ev.hasAnyResult && !ev.complete) return false;
-  if(ev.prize>0 && ev.createdAfterWinningDraw){
+  const paid=Math.max(0,Number(ticket.paidAmount||0));
+  const confirmed=Math.max(0,Number(ev.prize||0));
+  if(confirmed>0 && ev.createdAfterWinningDraw){
     ticket.prize=0;
     ticket.status='FRAUDE';
     ticket.fraudReason=ticket.fraudReason||'Ticket creado después del sorteo con jugada ganadora';
   }else if(!ev.complete){
-    // Nunca declarar GANADOR ni contabilizar un premio mientras falte una lotería.
-    ticket.prize=0;
-    ticket.status='PENDIENTE';
-  }else if(ev.prize>0){
-    ticket.prize=Number(ev.prize||0);
-    ticket.status='GANADOR';
+    ticket.prize=confirmed;
+    if(paid>0) ticket.status='PAGO_PARCIAL';
+    else if(confirmed>0) ticket.status='GANADOR_PARCIAL';
+    else ticket.status='PENDIENTE';
+  }else if(confirmed>0){
+    ticket.prize=confirmed;
+    ticket.status=paid>=confirmed?'PAGADO':'GANADOR';
   }else{
     ticket.prize=0;
     ticket.status='PERDEDOR';
@@ -12385,7 +12486,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF6'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -12900,7 +13001,7 @@ const coreRequestHandler=async(req,res)=>{
     const visibleServices=isSuperAdmin(auth)?ADMIN_SERVICE_DEFS:ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly);
     const syncStatus=resultSyncStatus(db);
     if(isSubAdmin(auth)){syncStatus.wsClients=wsStatsForAuth(db,auth).total;syncStatus.activeSourceCount=undefined;syncStatus.lastSourceUsed='';}
-    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>t.status==='GANADOR').length, pending:tickets.filter(t=>t.status==='PENDIENTE').length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,localDeviceOnly:!!scope?.localDeviceOnly,localDevice:scope?.localDevice||null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
+    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, pending:tickets.filter(t=>['PENDIENTE','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,localDeviceOnly:!!scope?.localDeviceOnly,localDevice:scope?.localDevice||null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
   }
   if(url.pathname==='/api/master/subadmins' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -13879,7 +13980,7 @@ const coreRequestHandler=async(req,res)=>{
     }
     if(!verifyPassword(String(b.masterPassword||''),auth.user.password))return send(res,401,{ok:false,code:'MASTER_PASSWORD_INVALID',message:'Contraseña Master incorrecta'});
     const expected=String(item.key||'');if(String(b.confirmationCode||'').trim()!==expected)return send(res,400,{ok:false,code:'RESULT_CONFIRMATION_MISMATCH',message:'Confirme exactamente: '+expected});
-    const candidate={...(item.candidate||{})};const paid=paidTicketsDependingOnResult(db,candidate);if(paid.length&&b.confirmPaidImpact!==true)return send(res,409,{ok:false,code:'RESULT_PAID_IMPACT_CONFIRM_REQUIRED',message:`${paid.length} ticket(s) pagado(s) dependen del resultado actual. Confirme el impacto para continuar.`,paidTickets:paid.slice(0,20).map(t=>t.code)});
+    const candidate={...(item.candidate||{})};const paid=paidTicketsDependingOnResult(db,candidate);if(paid.length)return send(res,409,{ok:false,code:'RESULT_CORRECTION_BLOCKED_PAID_TICKETS',message:`No se puede reemplazar este resultado: ${paid.length} ticket(s) ya tienen pagos dependientes. Primero debe revertirse el premio correspondiente.`,paidTickets:paid.slice(0,20).map(t=>t.code)});
     const lid=Number(candidate.lotteryId),date=String(candidate.date||'');candidate.drawTime=normalizeDrawTime(candidate.drawTime||'');const previous=(db.results||[]).filter(x=>Number(x.lotteryId)===lid&&String(x.date||'')===date&&sameResultDraw(x,candidate));previous.forEach(x=>pushResultHistory(db,x,'RESULT_REPLACED_BY_MASTER_REVIEW',auth.user.username));db.results=(db.results||[]).filter(x=>!(Number(x.lotteryId)===lid&&String(x.date||'')===date&&sameResultDraw(x,candidate)));
     candidate.id=previous[0]?.id||candidate.id||uid();candidate.requiresMasterReview=false;candidate.reviewApprovedAt=now();candidate.reviewApprovedBy=auth.user.username;candidate.revision=Number(previous[0]?.revision||0)+1;candidate.createdAt=candidate.createdAt||now();candidate.registeredAt=previous[0]?.registeredAt||candidate.registeredAt||candidate.createdAt;candidate.registeredDate=previous[0]?.registeredDate||systemDateKey(candidate.registeredAt,db);candidate.publishedAt=candidate.publishedAt||now();candidate.lastSeenAt=now();candidate.drawKey=resultDrawIdentity(candidate);db.results.unshift(candidate);appendResultLedger(db,candidate,'MASTER_APPROVED',auth.user.username,{conflictId:item.id,replaced:previous.length});bumpResultRevision(db);const touched=recalcTickets(db,candidate);
     item.status='APROBADO';item.resolvedAt=now();item.resolvedBy=auth.user.username;item.resolutionNote=adminDesignText(b.note||'Resultado aprobado por Master',500);item.approvedResultId=candidate.id;item.touchedTickets=touched;auditAuth(db,'RESULT_CONFLICT_APPROVE',`${item.key} · tickets ${touched} · pagados afectados ${paid.length}`,auth,{target:String(item.id)});writeDb(db);wsNotifyPos('results:update',{reviewApproved:true,date,drawTime:candidate.drawTime||'',lottery:candidate.lottery,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db)});wsEmitSyncRefresh(null,db,{source:'result-review',action:'approved',conflictId:item.id,touched});return send(res,200,{ok:true,data:item,result:candidate,touched,paidAffected:paid.length});
@@ -13918,7 +14019,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
     const id=Number(resultDelete[1]); const item=(db.results||[]).find(r=>Number(r.id)===id); if(!item) return send(res,404,{ok:false,message:'Resultado no encontrado'});
     if(String(item.source||'manual').toLowerCase()!=='manual') return send(res,400,{ok:false,code:'ONLY_MANUAL_RESULT_DELETE',message:'Solo los resultados introducidos manualmente pueden eliminarse desde esta opción'});
-    const paidAffected=(db.tickets||[]).filter(t=>ticketDateKey(t,db)===String(item.date||'')&&String(t.status||'').toUpperCase()==='PAGADO'&&(t.plays||[]).some(p=>Number(p.lotteryId)===Number(item.lotteryId)||Number(p.linkedLotteryId||p.lotteryId2||0)===Number(item.lotteryId)));
+    const paidAffected=(db.tickets||[]).filter(t=>ticketDateKey(t,db)===String(item.date||'')&&Number(t.paidAmount||0)>0&&(t.plays||[]).some(p=>Number(p.lotteryId)===Number(item.lotteryId)||Number(p.linkedLotteryId||p.lotteryId2||0)===Number(item.lotteryId)));
     if(paidAffected.length) return send(res,409,{ok:false,code:'RESULT_HAS_PAID_TICKETS',message:`No se puede eliminar: ${paidAffected.length} ticket(s) pagado(s) dependen de este resultado`});
     db.results=(db.results||[]).filter(r=>Number(r.id)!==id);appendResultLedger(db,item,'REMOVED',auth.user.username,{reason:'Resultado manual eliminado'});bumpResultRevision(db);
     const recalc=resetTicketsAfterResultRemoval(db,item);
@@ -13948,9 +14049,12 @@ const coreRequestHandler=async(req,res)=>{
       pending:verification.pendingPrize,
       pendingPrize:verification.pendingPrize,
       canPay:verification.canPay,
+      canPayPartial:verification.canPayPartial,
+      paymentMode:verification.paymentMode,
       complete:verification.complete,
       missingLotteries:verification.missingLotteries,
-      wins:verification.wins
+      wins:verification.wins,
+      winningGroups:verification.winningGroups
     }});
   }
   const ticketPay=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/pay$/);
@@ -13964,14 +14068,6 @@ const coreRequestHandler=async(req,res)=>{
     recalcTicketWithAllResults(db,ticket);
     const verification=ticketPaymentVerification(db,ticket);
 
-    if(!verification.complete){
-      return send(res,409,{
-        ok:false,
-        code:'TICKET_RESULTS_INCOMPLETE',
-        message:verification.message,
-        data:{ticket:{...ticket,paymentVerification:verification},verification}
-      });
-    }
     if(verification.stateCode==='FRAUDE'){
       return send(res,403,{
         ok:false,
@@ -13989,20 +14085,13 @@ const coreRequestHandler=async(req,res)=>{
       });
     }
 
-    const pending=verification.pendingPrize;
-    const payment={id:uid(),ticketId:ticket.id,code:ticket.code,branchId:ticket.branchId,ticketBranchId:ticket.branchId,paidAtBranchId:payScope.payerBranchId,crossBranch:payScope.crossBranch,userId:auth.user.id,amount:pending,createdAt:now()};
-    db.payments.unshift(payment);
-    db.cashMovements ||= [];
-    db.cashMovements.unshift({id:uid(),type:'egreso',amount:pending,concept:'Pago premio '+ticket.code,branchId:payScope.payerBranchId,userId:auth.user.id,createdAt:now()});
-    ticket.paidAmount=Number(ticket.paidAmount||0)+pending;
-    ticket.status='PAGADO';
-    ticket.updatedAt=now();
-    ticket.lastPaymentBranchId=payScope.payerBranchId;
+    const applied=applyTicketPrizePayment(db,ticket,auth,payScope,verification,'apk-pay');
+    if(!applied.ok) return send(res,400,{ok:false,code:applied.code,message:applied.message});
     const paidVerification=ticketPaymentVerification(db,ticket);
-    audit(db,'TICKET_PAY',`${ticket.code} RD$ ${pending}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username);
+    audit(db,applied.partial?'TICKET_PAY_PARTIAL':'TICKET_PAY',`${ticket.code} RD$ ${applied.amount}${applied.partial?' · faltan loterías':''}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username);
     writeDb(db);
-    wsEmitTicket('paid', ticket);
-    return send(res,200,{ok:true,data:{ticket:{...ticket,paymentVerification:paidVerification},payment,verification:paidVerification}});
+    wsEmitTicket(applied.partial?'partial-paid':'paid', ticket);
+    return send(res,200,{ok:true,message:applied.partial?'Premio confirmado pagado. Las demás loterías continúan pendientes.':'Premio pagado correctamente.',data:{ticket:{...ticket,paymentVerification:paidVerification},payment:applied.payment,verification:paidVerification,partial:applied.partial}});
   }
 
   const ticketCancelPrize=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/cancel-prize$/);
@@ -14060,7 +14149,7 @@ const coreRequestHandler=async(req,res)=>{
     const paid=tickets.reduce((a,t)=>a+ticketPaidOnTicket(t),0);
     const pending=Math.max(0,prizes-paid);
     const net=sold-paid;
-    return send(res,200,{ok:true,date:date||'todos',data:{sold,prizes,paid,pending,net,tickets:tickets.length,winners:tickets.filter(t=>t.status==='GANADOR').length,paidTickets:tickets.filter(t=>t.status==='PAGADO').length,pendingTickets:tickets.filter(t=>t.status==='PENDIENTE').length}});
+    return send(res,200,{ok:true,date:date||'todos',data:{sold,prizes,paid,pending,net,tickets:tickets.length,winners:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length,paidTickets:tickets.filter(t=>t.status==='PAGADO').length,pendingTickets:tickets.filter(t=>['PENDIENTE','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length}});
   }
 
   if(url.pathname==='/api/dashboard/advanced' && req.method==='GET'){
@@ -14661,7 +14750,7 @@ const coreRequestHandler=async(req,res)=>{
       paid:tickets.reduce((a,t)=>a+ticketPaidOnTicket(t),0),
       pendingPrize:tickets.reduce((a,t)=>a+(isCanceledTicket(t)?0:Math.max(0,Number(t.prize||0)-Number(t.paidAmount||0))),0),
       canceled:tickets.filter(t=>['ANULADO','CANCELADO'].includes(t.status)).length,
-      winners:tickets.filter(t=>t.status==='GANADOR').length,
+      winners:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length,
       paidTickets:tickets.filter(t=>t.status==='PAGADO').length,
       net:0
     };
@@ -15351,10 +15440,10 @@ const coreRequestHandler=async(req,res)=>{
     for(const t of tickets.filter(t=>!isCanceledTicket(t)&&Number(t.prize||0)>0)){ const k=(t.plays&&t.plays[0]&&(t.plays[0].lottery||t.plays[0].lotteryId))||'Premios'; byLottery[k] ||= {loteria:k, venta:0, premios:0, neto:0}; byLottery[k].premios+=Number(t.prize||0); }
     Object.values(byLottery).forEach(x=>x.neto=x.venta-x.premios);
     const results=(db.results||[]).filter(r=>dates.includes(r.date));
-    const winners=tickets.filter(t=>['GANADOR','PAGADO'].includes(t.status));
+    const winners=tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL','PAGADO'].includes(String(t.status||'').toUpperCase()));
     const branch=db.branches.find(b=>String(b.id)===String(branchId)) || db.branches[0] || {};
     const dateLabel=dates.length===1?dates[0]:dates[0]+' … '+dates[dates.length-1]+' ('+dates.length+' días)';
-    return send(res,200,{ok:true,data:{date:dateLabel,dates,branch,summary:{fondo:0,vendido:sold,sacado:prizes,pagado:paid,neto:sold-paid,balanceMasVentas:sold-paid},metrics:{ticketsPendientes:tickets.filter(t=>t.status==='PENDIENTE').length,ticketsGanadores:tickets.filter(t=>t.status==='GANADOR').length,ticketsPerdedores:tickets.filter(t=>t.status==='PERDEDOR').length,ventasTotales:sold,premiosNetos:prizes,balance:sold-paid},byLottery:Object.values(byLottery),results,winners}});
+    return send(res,200,{ok:true,data:{date:dateLabel,dates,branch,summary:{fondo:0,vendido:sold,sacado:prizes,pagado:paid,neto:sold-paid,balanceMasVentas:sold-paid},metrics:{ticketsPendientes:tickets.filter(t=>['PENDIENTE','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length,ticketsGanadores:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length,ticketsPerdedores:tickets.filter(t=>t.status==='PERDEDOR').length,ventasTotales:sold,premiosNetos:prizes,balance:sold-paid},byLottery:Object.values(byLottery),results,winners}});
   }
 
   const securePay=url.pathname.match(/^\/api\/tickets\/([^\/]+)\/secure-pay$/);
@@ -15365,15 +15454,17 @@ const coreRequestHandler=async(req,res)=>{
     if(!ticket) return send(res,404,{ok:false,message:'Ticket Inválido'});
     const payScope=paymentScopeDecision(auth,db,ticket);
     if(!payScope.ok) return send(res,403,{ok:false,code:'PAYMENT_BRANCH_SCOPE',message:'Este ticket pertenece a otra banca y la banca actual no permite pagos externos'});
-    const ticketDate=ticketDateKey(ticket,db);
-    const hasOfficial=(ticket.plays||[]).some(p=>(db.results||[]).some(r=>String(r.lotteryId)===String(p.lotteryId) && r.date===ticketDate));
-    if(!hasOfficial) return send(res,400,{ok:false,message:'Ticket Inválido: no existen resultados oficiales para ese sorteo'});
     recalcTicketWithAllResults(db,ticket);
-    if(ticket.status!=='GANADOR') return send(res,400,{ok:false,message:'Ticket Inválido'});
-    const pending=Number(ticket.prize||0)-Number(ticket.paidAmount||0);
-    if(pending<=0) return send(res,400,{ok:false,message:'Ticket Inválido'});
-    const payment={id:uid(),ticketId:ticket.id,code:ticket.code,branchId:ticket.branchId,ticketBranchId:ticket.branchId,paidAtBranchId:payScope.payerBranchId,crossBranch:payScope.crossBranch,userId:auth.user.id,amount:pending,createdAt:now()};
-    db.payments.unshift(payment); db.cashMovements ||= []; db.cashMovements.unshift({id:uid(),type:'egreso',amount:pending,concept:'Pago seguro premio '+ticket.code,branchId:payScope.payerBranchId,userId:auth.user.id,createdAt:now()}); ticket.paidAmount=Number(ticket.paidAmount||0)+pending; ticket.status='PAGADO'; ticket.updatedAt=now(); ticket.lastPaymentBranchId=payScope.payerBranchId; audit(db,'TICKET_SECURE_PAY',`${ticket.code} RD$ ${pending}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username); writeDb(db); return send(res,200,{ok:true,data:{ticket,payment}});
+    const verification=ticketPaymentVerification(db,ticket);
+    if(verification.stateCode==='FRAUDE') return send(res,403,{ok:false,code:'FRAUD',message:verification.message,data:{ticket:{...ticket,paymentVerification:verification},verification}});
+    if(!verification.canPay) return send(res,400,{ok:false,code:'TICKET_NOT_PAYABLE',message:verification.message,data:{ticket:{...ticket,paymentVerification:verification},verification}});
+    const applied=applyTicketPrizePayment(db,ticket,auth,payScope,verification,'secure-pay');
+    if(!applied.ok) return send(res,400,{ok:false,code:applied.code,message:applied.message});
+    const paidVerification=ticketPaymentVerification(db,ticket);
+    audit(db,applied.partial?'TICKET_SECURE_PAY_PARTIAL':'TICKET_SECURE_PAY',`${ticket.code} RD$ ${applied.amount}${applied.partial?' · faltan loterías':''}${payScope.crossBranch?' · pago cruzado':''}`,auth.user.username);
+    writeDb(db);
+    wsEmitTicket(applied.partial?'partial-paid':'paid',ticket);
+    return send(res,200,{ok:true,message:applied.partial?'Premio confirmado pagado. Las demás loterías continúan pendientes.':'Premio pagado correctamente.',data:{ticket:{...ticket,paymentVerification:paidVerification},payment:applied.payment,verification:paidVerification,partial:applied.partial}});
   }
 
   if(url.pathname==='/api/settings/offline' && req.method==='PATCH'){
