@@ -10011,6 +10011,7 @@ const ADMIN_SERVICE_DEFS=[
 
 const ADMIN_DESIGN_TEMPLATE_VERSION=3;
 const DEFAULT_ADMIN_DESIGN_TEMPLATES=[
+  {id:'sistema-base-estable',name:'LIZ · Base Estable',scope:'both',builtIn:true,protectedBase:true,enabled:true,archived:false,accent:'#176B93',accent2:'#124D6B',side:'#EAF1F6',main:'#F3F6F9',card:'#FFFFFF',soft:'#5F7180',text:'#172A3A',border:'#D6E0E8',buttonText:'#FFFFFF',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245},
   {id:'master-noche',name:'Master Noche Azul',scope:'master',builtIn:true,accent:'#38bdf8',accent2:'#2563eb',side:'#071426',main:'#07111f',card:'#101d34',soft:'#dbeafe',text:'#eef6ff',border:'#28415f',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:245},
   {id:'master-claro',name:'Master Ejecutivo Claro',scope:'master',builtIn:true,accent:'#2563eb',accent2:'#1d4ed8',side:'#eaf1ff',main:'#f5f8ff',card:'#ffffff',soft:'#0f172a',text:'#0f172a',border:'#bfdbfe',buttonText:'#ffffff',logoText:'LIZLOTTERY MASTER',logoUrl:'',backgroundImage:'',borderRadius:14,buttonRadius:10,uiScale:100,navWidth:245},
   {id:'sub-violeta',name:'Subadministrador Violeta',scope:'subadmin',builtIn:true,accent:'#a855f7',accent2:'#7c3aed',side:'#1b1030',main:'#120b22',card:'#21143a',soft:'#ede9fe',text:'#f8f5ff',border:'#6d28d9',buttonText:'#ffffff',logoText:'LIZLOTTERY',logoUrl:'',backgroundImage:'',borderRadius:16,buttonRadius:12,uiScale:100,navWidth:238},
@@ -10040,6 +10041,7 @@ function normalizeAdminDesignTemplate(value={},fallback={}){
   return {
     id:adminDesignText(base.id||fallback.id||'',80).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,''),
     name:adminDesignText(base.name||fallback.name||'Diseño',80)||'Diseño',scope,builtIn:base.builtIn===true,
+    protectedBase:base.protectedBase===true,enabled:base.enabled!==false,archived:base.archived===true,
     accent:adminDesignColor(base.accent,fallback.accent||'#38bdf8'),accent2:adminDesignColor(base.accent2,fallback.accent2||'#2563eb'),
     side:adminDesignColor(base.side,fallback.side||'#071426'),main:adminDesignColor(base.main,fallback.main||'#07111f'),card:adminDesignColor(base.card,fallback.card||'#101d34'),
     soft:adminDesignColor(base.soft,fallback.soft||'#dbeafe'),text:adminDesignColor(base.text,fallback.text||'#eef6ff'),border:adminDesignColor(base.border,fallback.border||'#28415f'),buttonText:adminDesignColor(base.buttonText,fallback.buttonText||'#ffffff'),
@@ -10054,25 +10056,28 @@ function ensureAdminDesignSettings(db){
   const incoming=Array.isArray(db.settings.adminDesignTemplates)?db.settings.adminDesignTemplates:[];
   const byId=new Map();
   for(const def of DEFAULT_ADMIN_DESIGN_TEMPLATES) byId.set(def.id,normalizeAdminDesignTemplate(def,def));
-  for(const raw of incoming){const id=String(raw?.id||'');const builtIn=DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id===id);const fallback=byId.get(id)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES[2];const source=builtIn&&Number(raw?.version||0)<ADMIN_DESIGN_TEMPLATE_VERSION?{...raw,...builtIn,id:builtIn.id,builtIn:true,createdAt:raw?.createdAt||builtIn.createdAt||null,createdBy:raw?.createdBy||builtIn.createdBy||''}:raw;const item=normalizeAdminDesignTemplate(source,fallback);if(item.id)byId.set(item.id,item)}
+  for(const raw of incoming){const id=String(raw?.id||'');const builtIn=DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id===id);const fallback=byId.get(id)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===raw?.scope)||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id==='sistema-base-estable');const source=builtIn&&Number(raw?.version||0)<ADMIN_DESIGN_TEMPLATE_VERSION?{...raw,...builtIn,id:builtIn.id,builtIn:true,createdAt:raw?.createdAt||builtIn.createdAt||null,createdBy:raw?.createdBy||builtIn.createdBy||''}:raw;const item=normalizeAdminDesignTemplate(source,fallback);if(item.id)byId.set(item.id,item)}
   db.settings.adminDesignTemplates=[...byId.values()];
-  const masterId=String(db.settings.masterAdminDesignId||'master-noche');
-  db.settings.masterAdminDesignId=db.settings.adminDesignTemplates.some(x=>x.id===masterId)?masterId:'master-noche';
+  const available=(id,scopes)=>db.settings.adminDesignTemplates.some(x=>x.id===id&&x.archived!==true&&x.enabled!==false&&(!scopes||scopes.includes(x.scope)));
+  const masterId=String(db.settings.masterAdminDesignId||'sistema-base-estable');
+  db.settings.masterAdminDesignId=available(masterId,['master','both'])?masterId:'sistema-base-estable';
   for(const user of (db.users||[])){
     if(isSubAdminRole(db,user.roleId)){
       const legacy=LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(user.adminTheme)]||'sub-violeta';
       const wanted=String(user.adminDesignId||legacy);
-      user.adminDesignId=db.settings.adminDesignTemplates.some(x=>x.id===wanted&&['subadmin','both'].includes(x.scope))?wanted:legacy;
+      user.adminDesignId=available(wanted,['subadmin','both'])?wanted:(available(legacy,['subadmin','both'])?legacy:'sistema-base-estable');
     }else if(isSuperAdminRole(db,user.roleId)) user.adminDesignId=db.settings.masterAdminDesignId;
   }
   return db.settings.adminDesignTemplates;
 }
 function adminDesignById(db,id){ensureAdminDesignSettings(db);return (db.settings.adminDesignTemplates||[]).find(x=>String(x.id)===String(id))||null}
+function adminDesignAvailable(design,scope){return !!design&&design.archived!==true&&design.enabled!==false&&(!scope||design.scope===scope||design.scope==='both')}
 function effectiveAdminDesign(db,user){
   ensureAdminDesignSettings(db);
   const master=user&&isSuperAdminRole(db,user.roleId);
   const wanted=master?db.settings.masterAdminDesignId:(user?.adminDesignId||LEGACY_ADMIN_THEME_DESIGN[normalizeSubAdminTheme(user?.adminTheme)]||'sub-violeta');
-  const design=adminDesignById(db,wanted)||adminDesignById(db,master?'master-noche':'sub-violeta');
+  const selected=adminDesignById(db,wanted);
+  const design=adminDesignAvailable(selected,master?'master':'subadmin')?selected:adminDesignById(db,'sistema-base-estable');
   return design?{...design}:null;
 }
 function uniqueAdminDesignId(db,name){const base=(adminDesignText(name,50)||'diseno').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'diseno';let id=base,n=2;while(adminDesignById(db,id)){id=`${base}-${n++}`}return id}
@@ -12907,7 +12912,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF12',adminVisualBase:'HF12',adminDesignArchive:'HF12'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -13454,28 +13459,50 @@ const coreRequestHandler=async(req,res)=>{
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
     if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear diseños'});
     const b=await readBody(req);ensureAdminDesignSettings(db);const id=uniqueAdminDesignId(db,b.name||b.id);
-    const item=normalizeAdminDesignTemplate({...b,id,builtIn:false,createdAt:now(),createdBy:auth.user.username},DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===(b.scope||'subadmin'))||DEFAULT_ADMIN_DESIGN_TEMPLATES[2]);
-    db.settings.adminDesignTemplates.push(item);bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_CREATE',item.name,auth,{target:item.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true});
+    const item=normalizeAdminDesignTemplate({...b,id,builtIn:false,protectedBase:false,enabled:true,archived:false,createdAt:now(),createdBy:auth.user.username},DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.scope===(b.scope||'subadmin'))||DEFAULT_ADMIN_DESIGN_TEMPLATES.find(x=>x.id==='sistema-base-estable'));
+    db.settings.adminDesignTemplates.push(item);bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_CREATE',item.name,auth,{target:item.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true});wsEmitSyncRefresh();
     return send(res,201,{ok:true,data:item,settingsRevision:settingsRevisionOf(db)});
   }
+  const adminDesignArchive=url.pathname.match(/^\/api\/admin-designs\/([a-zA-Z0-9_-]+)\/(archive|restore)$/);
+  if(adminDesignArchive && req.method==='POST'){
+    const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});
+    if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede administrar diseños'});
+    ensureAdminDesignSettings(db);const current=adminDesignById(db,adminDesignArchive[1]);if(!current)return send(res,404,{ok:false,message:'Diseño no encontrado'});
+    const action=String(adminDesignArchive[2]);
+    if(action==='archive'){
+      if(current.protectedBase)return send(res,400,{ok:false,code:'DESIGN_BASE_PROTECTED',message:'La base visual estable no se puede retirar'});
+      const assigned=(db.users||[]).filter(u=>String(u.adminDesignId||'')===current.id);
+      if(db.settings.masterAdminDesignId===current.id||assigned.length)return send(res,409,{ok:false,code:'DESIGN_ASSIGNED',message:'Cambie primero el diseño activo o asignado antes de retirarlo',assigned:assigned.map(safeUser)});
+      current.archived=true;current.enabled=false;current.updatedAt=now();current.updatedBy=auth.user.username;
+      bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_ARCHIVE',current.name,auth,{target:current.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:current.id,archived:true});wsEmitSyncRefresh();
+      return send(res,200,{ok:true,data:current,settingsRevision:settingsRevisionOf(db)});
+    }
+    current.archived=false;current.enabled=true;current.updatedAt=now();current.updatedBy=auth.user.username;
+    bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_RESTORE',current.name,auth,{target:current.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:current.id,restored:true});wsEmitSyncRefresh();
+    return send(res,200,{ok:true,data:current,settingsRevision:settingsRevisionOf(db)});
+  }
+
   const adminDesignPatch=url.pathname.match(/^\/api\/admin-designs\/([a-zA-Z0-9_-]+)$/);
   if(adminDesignPatch && req.method==='PATCH'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede modificar diseños'});
     const current=adminDesignById(db,adminDesignPatch[1]);if(!current)return send(res,404,{ok:false,message:'Diseño no encontrado'});const b=await readBody(req);
-    const updated=normalizeAdminDesignTemplate({...current,...b,id:current.id,builtIn:current.builtIn,updatedAt:now(),updatedBy:auth.user.username},current);const index=db.settings.adminDesignTemplates.findIndex(x=>x.id===current.id);db.settings.adminDesignTemplates[index]=updated;
-    bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_UPDATE',updated.name,auth,{target:updated.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:updated.id});return send(res,200,{ok:true,data:updated});
+    if(current.protectedBase)return send(res,400,{ok:false,code:'DESIGN_BASE_PROTECTED',message:'La base visual estable está protegida y no se edita'});
+    const updated=normalizeAdminDesignTemplate({...current,...b,id:current.id,builtIn:current.builtIn,protectedBase:current.protectedBase,enabled:current.enabled,archived:current.archived,updatedAt:now(),updatedBy:auth.user.username},current);const index=db.settings.adminDesignTemplates.findIndex(x=>x.id===current.id);db.settings.adminDesignTemplates[index]=updated;
+    bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_UPDATE',updated.name,auth,{target:updated.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:updated.id});wsEmitSyncRefresh();return send(res,200,{ok:true,data:updated});
   }
   if(adminDesignPatch && req.method==='DELETE'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede eliminar diseños'});
-    const current=adminDesignById(db,adminDesignPatch[1]);if(!current)return send(res,404,{ok:false,message:'Diseño no encontrado'});if(current.builtIn)return send(res,400,{ok:false,message:'Las plantillas incluidas no se eliminan; puede modificarlas o duplicarlas'});
+    const current=adminDesignById(db,adminDesignPatch[1]);if(!current)return send(res,404,{ok:false,message:'Diseño no encontrado'});if(current.protectedBase)return send(res,400,{ok:false,message:'La base visual estable no se puede eliminar'});if(current.builtIn)return send(res,400,{ok:false,message:'Los diseños incluidos se retiran y pueden restaurarse; no se eliminan físicamente'});
     const assigned=(db.users||[]).filter(u=>String(u.adminDesignId||'')===current.id);if(assigned.length||db.settings.masterAdminDesignId===current.id)return send(res,409,{ok:false,message:'No se puede eliminar: el diseño está asignado',assigned:assigned.map(safeUser)});
-    db.settings.adminDesignTemplates=db.settings.adminDesignTemplates.filter(x=>x.id!==current.id);bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_DELETE',current.name,auth,{target:current.id});writeDb(db);return send(res,200,{ok:true,data:current});
+    db.settings.adminDesignTemplates=db.settings.adminDesignTemplates.filter(x=>x.id!==current.id);bumpSettingsRevision(db);auditAuth(db,'ADMIN_DESIGN_DELETE',current.name,auth,{target:current.id});writeDb(db);wsNotifyAdmins('settings:update',{adminDesignChanged:true,designId:current.id,deleted:true});wsEmitSyncRefresh();return send(res,200,{ok:true,data:current});
   }
   const adminDesignAssign=url.pathname.match(/^\/api\/admin-designs\/([a-zA-Z0-9_-]+)\/assign$/);
   if(adminDesignAssign && req.method==='POST'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede asignar diseños'});
     const design=adminDesignById(db,adminDesignAssign[1]);if(!design)return send(res,404,{ok:false,message:'Diseño no encontrado'});const b=await readBody(req);
+    if(design.archived===true||design.enabled===false)return send(res,409,{ok:false,code:'DESIGN_ARCHIVED',message:'Este diseño está retirado. Restáurelo antes de aplicarlo'});
     if(String(b.target||'').toLowerCase()==='master'){
+      if(!['master','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para el Master'});
       db.settings.masterAdminDesignId=design.id;auth.user.adminDesignId=design.id;
     }else{
       const user=(db.users||[]).find(u=>Number(u.id)===Number(b.userId));if(!user||!isSubAdminRole(db,user.roleId))return send(res,404,{ok:false,message:'Subadministrador no encontrado'});if(!['subadmin','both'].includes(design.scope))return send(res,400,{ok:false,message:'Este diseño no está disponible para subadministradores'});user.adminDesignId=design.id;
