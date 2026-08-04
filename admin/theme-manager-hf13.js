@@ -1,4 +1,5 @@
-/* LIZLOTTERY · HF13.1 · VISIBILIDAD DE TEMAS + SCROLL ESTABLE */
+/* LIZLOTTERY · HF19 · EDICIÓN DE DISEÑOS INMEDIATA SIN RECARGAR */
+// HF19_LIVE_DESIGN_EDIT
 (function(){
   'use strict';
   if(window.__LIZ_PHASES_234_HF13__) return;
@@ -75,7 +76,7 @@
     if(designLoadPromise)return designLoadPromise;
     designLoadPromise=(async()=>{
       try{
-        const response=await window.api('/api/admin-designs');
+        const response=await window.api('/api/admin-designs?_='+Date.now());
         if(response?.ok&&Array.isArray(response.data)){
           window.state.data=window.state.data||{};
           window.state.data.adminDesigns=response.data;
@@ -298,32 +299,120 @@
     }
   }
 
+  function adminDesignArray(){
+    window.state.data=window.state.data||{};
+    if(!Array.isArray(window.state.data.adminDesigns))window.state.data.adminDesigns=[];
+    return window.state.data.adminDesigns;
+  }
+  function upsertAdminDesignLocal(item){
+    if(!item||!item.id)return;
+    const list=adminDesignArray();
+    const index=list.findIndex(row=>String(row?.id||'')===String(item.id));
+    if(index>=0)list[index]={...list[index],...item};
+    else list.push({...item});
+    const activeId=String(window.state?.data?.adminDesign?.id||'');
+    if(activeId&&activeId===String(item.id))window.state.data.adminDesign={...(window.state.data.adminDesign||{}),...item};
+  }
+  function removeAdminDesignLocal(id){
+    const value=String(id||'');
+    window.state.data=window.state.data||{};
+    window.state.data.adminDesigns=adminDesignArray().filter(row=>String(row?.id||'')!==value);
+    if(String(window.state.data.adminDesign?.id||'')===value)window.state.data.adminDesign=null;
+  }
+  function renderAdminDesignsImmediate(options={}){
+    const scrollY=window.scrollY;
+    if(window.state?.tab==='diseno'){
+      if(typeof window.render==='function')window.render();
+      queueMicrotask(()=>{
+        mountDesignManager();
+        if(options.scrollToForm){
+          const form=document.getElementById('vf183DesignName');
+          if(form){
+            form.scrollIntoView({block:'center',behavior:'auto'});
+            if(options.focus!==false)form.focus({preventScroll:true});
+          }
+        }else{
+          window.scrollTo(0,scrollY);
+        }
+      });
+    }
+  }
+  async function syncAdminDesignsBackground(){
+    designLoadCompleted=false;
+    try{
+      await ensureDesignDataFromServer(true);
+      renderAdminDesignsImmediate();
+    }catch(error){
+      console.warn('HF19: no se pudo confirmar la lista de diseños',error);
+    }
+  }
+  function setDesignActionBusy(button,busy,label){
+    if(!button)return;
+    if(busy){
+      button.dataset.liz19Text=button.textContent||'';
+      button.disabled=true;
+      button.textContent=label||'Guardando…';
+    }else{
+      button.disabled=false;
+      if(button.dataset.liz19Text)button.textContent=button.dataset.liz19Text;
+      delete button.dataset.liz19Text;
+    }
+  }
+
   window.liz13ReloadDesigns=async function(){
     designLoadCompleted=false;
     await ensureDesignDataFromServer(true);
-    mountDesignManager();
+    renderAdminDesignsImmediate();
   };
 
   window.liz13Preview=function(id){const d=byId(id);if(!d||d.archived===true)return;window.state.liz13PreviewDesignId=String(id);applyTheme();window.render?.()};
   window.liz13CancelPreview=function(){window.state.liz13PreviewDesignId='';window.state.liz13FormPreview=null;applyTheme();window.render?.()};
-  window.liz13Edit=function(id){window.state.vf183DesignEditId=String(id);window.render?.()};
-  window.liz13New=function(){window.state.vf183DesignEditId='';window.render?.()};
+  window.liz13Edit=function(id){window.state.vf183DesignEditId=String(id);renderAdminDesignsImmediate({scrollToForm:true})};
+  window.liz13New=function(){window.state.vf183DesignEditId='';renderAdminDesignsImmediate({scrollToForm:true})};
   window.liz13PreviewForm=function(){
     if(typeof window.vf183ReadDesignForm!=='function')return;
     const d=window.vf183ReadDesignForm();window.state.liz13FormPreview={...d,id:'__form_preview__',name:d.name||'Vista previa'};window.state.liz13PreviewDesignId='__form_preview__';applyTheme();window.render?.();
   };
+  window.vf183SaveDesign=async function(id){
+    if(typeof window.isSuperAdmin==='function'&&!window.isSuperAdmin())return alert('Solo el Master');
+    if(typeof window.vf183ReadDesignForm!=='function')return alert('No se pudo leer el formulario');
+    const body=window.vf183ReadDesignForm();
+    if(!body.name)return alert('Escriba el nombre del diseño');
+    const button=document.activeElement instanceof HTMLButtonElement?document.activeElement:null;
+    setDesignActionBusy(button,true,id?'Guardando…':'Creando…');
+    try{
+      const path=id?'/api/admin-designs/'+encodeURIComponent(id):'/api/admin-designs';
+      const r=await window.api(path,{method:id?'PATCH':'POST',body:JSON.stringify(body)});
+      if(!r?.ok)return alert(r?.message||'No se pudo guardar');
+      const item=r.data||{...body,id:id||('local-'+Date.now())};
+      upsertAdminDesignLocal(item);
+      window.state.vf183DesignEditId=String(item.id||id||'');
+      window.state.liz13FormPreview=null;
+      if(String(window.state?.data?.adminDesign?.id||'')===String(item.id||'')){
+        window.state.data.adminDesign={...(window.state.data.adminDesign||{}),...item};
+        lastAppliedSignature='';
+        applyTheme();
+      }
+      renderAdminDesignsImmediate({scrollToForm:true,focus:false});
+      queueMicrotask(syncAdminDesignsBackground);
+      alert(id?'Diseño actualizado inmediatamente.':'Diseño creado inmediatamente.');
+    }finally{
+      setDesignActionBusy(button,false);
+    }
+  };
+
   async function post(path,body){return window.api(path,{method:'POST',body:JSON.stringify(body||{})})}
-  window.liz13ApplyMaster=async function(id){if(!confirm('¿Aplicar este diseño al Administrador Master?'))return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{target:'master'});if(!r.ok)return alert(r.message||'No se pudo aplicar');window.state.liz13PreviewDesignId='';await window.refresh();alert('Diseño aplicado al Master.')};
+  window.liz13ApplyMaster=async function(id){if(!confirm('¿Aplicar este diseño al Administrador Master?'))return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{target:'master'});if(!r.ok)return alert(r.message||'No se pudo aplicar');const item=byId(id);window.state.data=window.state.data||{};if(item)window.state.data.adminDesign={...item};window.state.liz13PreviewDesignId='';lastAppliedSignature='';applyTheme();renderAdminDesignsImmediate();queueMicrotask(syncAdminDesignsBackground);alert('Diseño aplicado inmediatamente al Master.')};
   window.liz13AssignUser=async function(userId){const id=document.getElementById('liz13-user-design-'+userId)?.value;if(!id)return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{target:'subadmin',userId});if(!r.ok)return alert(r.message||'No se pudo asignar');await window.refresh();alert('Diseño aplicado al subadministrador.')};
   window.liz13AssignAll=async function(){const id=document.getElementById('liz13AllSubDesign')?.value;if(!id||!confirm('¿Aplicar este diseño a todos los subadministradores?'))return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{target:'all-subadmins'});if(!r.ok)return alert(r.message||'No se pudo aplicar');await window.refresh();alert(`Diseño aplicado a ${Number(r.assigned||0)} subadministrador(es).`)};
   window.liz13SetDefault=async function(){const id=document.getElementById('liz13DefaultSubDesign')?.value;if(!id)return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{target:'subadmin-default'});if(!r.ok)return alert(r.message||'No se pudo guardar');await window.refresh();alert('Diseño predeterminado actualizado.')};
-  window.liz13Duplicate=async function(id){const d=byId(id);if(!d)return;const r=await window.api('/api/admin-designs',{method:'POST',body:JSON.stringify(designBody(d,true))});if(!r.ok)return alert(r.message||'No se pudo duplicar');window.state.vf183DesignEditId=String(r.data?.id||'');await window.refresh();alert('Copia creada.')};
-  window.liz13Archive=async function(id){const d=byId(id);if(!d||!confirm(`¿Retirar “${d.name}”?`))return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/archive',{});if(!r.ok)return alert(r.message||'No se pudo retirar');await window.refresh()};
-  window.liz13Restore=async function(id){const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/restore',{});if(!r.ok)return alert(r.message||'No se pudo restaurar');await window.refresh()};
-  window.liz13Delete=async function(id){if(!confirm('¿Eliminar definitivamente este diseño personalizado?'))return;const r=await window.api('/api/admin-designs/'+encodeURIComponent(id),{method:'DELETE'});if(!r.ok)return alert(r.message||'No se pudo eliminar');await window.refresh()};
+  window.liz13Duplicate=async function(id){const d=byId(id);if(!d)return;const r=await window.api('/api/admin-designs',{method:'POST',body:JSON.stringify(designBody(d,true))});if(!r.ok)return alert(r.message||'No se pudo duplicar');if(r.data)upsertAdminDesignLocal(r.data);window.state.vf183DesignEditId=String(r.data?.id||'');renderAdminDesignsImmediate({scrollToForm:true,focus:false});queueMicrotask(syncAdminDesignsBackground);alert('Copia creada inmediatamente.')};
+  window.liz13Archive=async function(id){const d=byId(id);if(!d||!confirm(`¿Retirar “${d.name}”?`))return;const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/archive',{});if(!r.ok)return alert(r.message||'No se pudo retirar');upsertAdminDesignLocal(r.data||{...d,archived:true,enabled:false});renderAdminDesignsImmediate();queueMicrotask(syncAdminDesignsBackground)};
+  window.liz13Restore=async function(id){const r=await post('/api/admin-designs/'+encodeURIComponent(id)+'/restore',{});if(!r.ok)return alert(r.message||'No se pudo restaurar');const previous=byId(id)||{};upsertAdminDesignLocal(r.data||{...previous,id,archived:false,enabled:true});renderAdminDesignsImmediate();queueMicrotask(syncAdminDesignsBackground)};
+  window.liz13Delete=async function(id){if(!confirm('¿Eliminar definitivamente este diseño personalizado?'))return;const r=await window.api('/api/admin-designs/'+encodeURIComponent(id),{method:'DELETE'});if(!r.ok)return alert(r.message||'No se pudo eliminar');removeAdminDesignLocal(id);if(String(window.state.vf183DesignEditId||'')===String(id))window.state.vf183DesignEditId='';renderAdminDesignsImmediate();queueMicrotask(syncAdminDesignsBackground)};
   window.liz13RetireLegacy=async function(){if(!confirm('Se retirarán los diseños anteriores y cualquier asignación antigua pasará a LIZ · Claro Elegante. Podrá restaurarlos después.'))return;const r=await post('/api/admin-designs/phase234/complete',{retireLegacy:true});if(!r.ok)return alert(r.message||'No se pudo completar la limpieza');await window.refresh();alert(`Proceso completado. Diseños anteriores retirados: ${Number(r.retired||0)}.`)};
   window.liz13ExportActive=function(){const d=currentDesign();const data=designBody(d,false);const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(String(d.name||'diseno').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')||'diseno')+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},0)};
-  window.liz13ImportDesign=async function(){let body;try{body=JSON.parse(document.getElementById('liz13ImportJson')?.value||'')}catch{return alert('El JSON no es válido.')};const r=await window.api('/api/admin-designs',{method:'POST',body:JSON.stringify({...body,name:String(body.name||'Diseño importado')+' · Importado'})});if(!r.ok)return alert(r.message||'No se pudo importar');await window.refresh();alert('Diseño importado correctamente.')};
+  window.liz13ImportDesign=async function(){let body;try{body=JSON.parse(document.getElementById('liz13ImportJson')?.value||'')}catch{return alert('El JSON no es válido.')};const r=await window.api('/api/admin-designs',{method:'POST',body:JSON.stringify({...body,name:String(body.name||'Diseño importado')+' · Importado'})});if(!r.ok)return alert(r.message||'No se pudo importar');if(r.data)upsertAdminDesignLocal(r.data);window.state.vf183DesignEditId=String(r.data?.id||'');renderAdminDesignsImmediate({scrollToForm:true,focus:false});queueMicrotask(syncAdminDesignsBackground);alert('Diseño importado y disponible inmediatamente.')};
 
   async function completeMigration(){
     if(!window.state?.user||typeof window.isSuperAdmin!=='function'||!window.isSuperAdmin())return;

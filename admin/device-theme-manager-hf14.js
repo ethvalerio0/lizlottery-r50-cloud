@@ -1,4 +1,5 @@
-// LIZLOTTERY_DEVICE_THEME_MANAGER_HF14
+// LIZLOTTERY_DEVICE_THEME_MANAGER_HF19
+// HF19_LIVE_DEVICE_DESIGN_EDIT
 (()=>{
   'use strict';
   const SAFE_ID='apk-safe-base';
@@ -119,6 +120,47 @@
     const val=id=>document.getElementById(id)?.value||'';
     return {name:val('liz14Name'),bg:val('liz14Bg'),panel:val('liz14Panel'),panel2:val('liz14Panel2'),primary:val('liz14Primary'),text:val('liz14Text'),muted:val('liz14Muted'),key:val('liz14Key'),danger:val('liz14Danger'),line:val('liz14Line'),radius:Number(val('liz14Radius')||12),buttonRadius:Number(val('liz14ButtonRadius')||10)};
   }
+  function upsertDeviceDesignLocal(item){
+    if(!item||!item.id)return;
+    state.data=state.data||{};
+    const list=Array.isArray(state.data.designs)?state.data.designs:[];
+    const index=list.findIndex(row=>String(row?.id||'')===String(item.id));
+    if(index>=0)list[index]={...list[index],...item};
+    else list.push({...item});
+    state.data.designs=list;
+    state.loaded=true;
+  }
+  function removeDeviceDesignLocal(id){
+    state.data=state.data||{};
+    state.data.designs=designs().filter(row=>String(row?.id||'')!==String(id||''));
+    state.loaded=true;
+  }
+  function renderDeviceManagerImmediate(options={}){
+    const current=document.querySelector('.liz14-device-manager');
+    const loading=document.querySelector('.liz14-loading');
+    const markup=html();
+    if(current)current.outerHTML=markup;
+    else if(loading)loading.outerHTML=markup;
+    else if(window.state?.tab==='diseno')rerender();
+    queueMicrotask(()=>{
+      if(options.scrollToForm){
+        const form=document.getElementById('liz14Name');
+        if(form){
+          form.scrollIntoView({block:'center',behavior:'auto'});
+          if(options.focus!==false)form.focus({preventScroll:true});
+        }
+      }
+    });
+  }
+  async function confirmDeviceStateInBackground(){
+    try{
+      await load(true);
+      renderDeviceManagerImmediate();
+    }catch(error){
+      console.warn('HF19: no se pudo confirmar diseños APK',error);
+    }
+  }
+
   async function load(force=false){
     if(state.loading)return;
     if(state.loaded&&!force)return;
@@ -133,34 +175,44 @@
   }
   window.vf183PosDesignTemplate=function(){queueMicrotask(()=>load(false).then(rerender));return html()};
   try{vf183PosDesignTemplate=window.vf183PosDesignTemplate}catch{}
-  window.liz14Reload=async()=>{state.loaded=false;await load(true);rerender()};
-  window.liz14Preview=id=>{state.previewId=String(id);rerender()};
-  window.liz14Edit=id=>{state.editId=String(id);rerender()};
-  window.liz14New=()=>{state.editId='';rerender()};
+  window.liz14Reload=async()=>{await load(true);renderDeviceManagerImmediate()};
+  window.liz14Preview=id=>{state.previewId=String(id);renderDeviceManagerImmediate()};
+  window.liz14Edit=id=>{state.editId=String(id);renderDeviceManagerImmediate({scrollToForm:true})};
+  window.liz14New=()=>{state.editId='';renderDeviceManagerImmediate({scrollToForm:true})};
   window.liz14PreviewForm=()=>{const temp={id:'preview',...readForm()};state.data={...(state.data||{}),designs:[...designs().filter(d=>d.id!=='__preview__'),{...temp,id:'__preview__'}]};state.previewId='__preview__';rerender()};
   window.liz14Save=async id=>{
     const body=readForm();
     const r=await api(id?'/api/device-designs/'+encodeURIComponent(id):'/api/device-designs',{method:id?'PATCH':'POST',body:JSON.stringify(body)});
     if(!r?.ok)return alert(r?.message||'No se pudo guardar');
-    state.editId='';await window.liz14Reload();alert('Diseño APK guardado.');
+    const item=r.data||{...body,id:id||('local-'+Date.now())};
+    upsertDeviceDesignLocal(item);
+    state.editId=String(item.id||id||'');
+    state.previewId=String(item.id||id||'');
+    renderDeviceManagerImmediate({scrollToForm:true,focus:false});
+    queueMicrotask(confirmDeviceStateInBackground);
+    alert('Diseño APK guardado inmediatamente.');
   };
   window.liz14Duplicate=async id=>{
     const item=byId(id);if(!item)return;
     const body={...item,name:item.name+' · Copia'};delete body.id;delete body.builtIn;delete body.protected;delete body.archived;
     const r=await api('/api/device-designs',{method:'POST',body:JSON.stringify(body)});
     if(!r?.ok)return alert(r?.message||'No se pudo duplicar');
-    await window.liz14Reload();
+    if(r.data)upsertDeviceDesignLocal(r.data);
+    state.editId=String(r.data?.id||'');
+    state.previewId=String(r.data?.id||'');
+    renderDeviceManagerImmediate({scrollToForm:true,focus:false});
+    queueMicrotask(confirmDeviceStateInBackground);
   };
-  window.liz14Archive=async id=>{if(!confirm('¿Retirar este diseño de dispositivos?'))return;const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/archive',{});if(!r?.ok)return alert(r?.message||'No se pudo retirar');await window.liz14Reload()};
-  window.liz14Restore=async id=>{const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/restore',{});if(!r?.ok)return alert(r?.message||'No se pudo restaurar');await window.liz14Reload()};
-  window.liz14Delete=async id=>{if(!confirm('¿Eliminar definitivamente este diseño APK?'))return;const r=await api('/api/device-designs/'+encodeURIComponent(id),{method:'DELETE'});if(!r?.ok)return alert(r?.message||'No se pudo eliminar');await window.liz14Reload()};
-  window.liz14AssignDefault=async id=>{if(!confirm('¿Aplicar este diseño a todos los dispositivos sin asignación individual?'))return;const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/assign',{target:'default'});if(!r?.ok)return alert(r?.message||'No se pudo aplicar');await window.liz14Reload();alert('Diseño enviado a los dispositivos.')};
+  window.liz14Archive=async id=>{if(!confirm('¿Retirar este diseño de dispositivos?'))return;const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/archive',{});if(!r?.ok)return alert(r?.message||'No se pudo retirar');const previous=byId(id)||{};upsertDeviceDesignLocal(r.data||{...previous,id,archived:true,enabled:false});renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground)};
+  window.liz14Restore=async id=>{const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/restore',{});if(!r?.ok)return alert(r?.message||'No se pudo restaurar');const previous=byId(id)||{};upsertDeviceDesignLocal(r.data||{...previous,id,archived:false,enabled:true});renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground)};
+  window.liz14Delete=async id=>{if(!confirm('¿Eliminar definitivamente este diseño APK?'))return;const r=await api('/api/device-designs/'+encodeURIComponent(id),{method:'DELETE'});if(!r?.ok)return alert(r?.message||'No se pudo eliminar');removeDeviceDesignLocal(id);if(String(state.editId)===String(id))state.editId='';if(String(state.previewId)===String(id))state.previewId='';renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground)};
+  window.liz14AssignDefault=async id=>{if(!confirm('¿Aplicar este diseño a todos los dispositivos sin asignación individual?'))return;const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/assign',{target:'default'});if(!r?.ok)return alert(r?.message||'No se pudo aplicar');if(r.data)state.data=r.data;else{state.data=state.data||{};state.data.assignments={...assignments(),defaultDesignId:id}}state.previewId=String(id);state.loaded=true;renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground);alert('Diseño enviado inmediatamente a los dispositivos.')};
   window.liz14AssignTarget=async target=>{
     const map={device:['liz14DeviceTheme',{target:'device',deviceCode:document.getElementById('liz14Device')?.value}],branch:['liz14BranchTheme',{target:'branch',branchId:Number(document.getElementById('liz14Branch')?.value||0)}],subadmin:['liz14SubadminTheme',{target:'subadmin',subadminId:Number(document.getElementById('liz14Subadmin')?.value||0)}]};
     const row=map[target];if(!row)return;const id=document.getElementById(row[0])?.value;if(!id)return;
-    const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/assign',row[1]);if(!r?.ok)return alert(r?.message||'No se pudo asignar');await window.liz14Reload();alert('Asignación guardada y enviada.');
+    const r=await post('/api/device-designs/'+encodeURIComponent(id)+'/assign',row[1]);if(!r?.ok)return alert(r?.message||'No se pudo asignar');if(r.data)state.data=r.data;state.loaded=true;renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground);alert('Asignación guardada y enviada inmediatamente.');
   };
-  window.liz14RemoveLegacy=async()=>{if(!confirm('¿Eliminar los diseños APK anteriores y conservar solamente el nuevo gestor y la Base APK Segura?'))return;const r=await post('/api/device-designs/legacy/remove',{});if(!r?.ok)return alert(r?.message||'No se pudieron eliminar');await window.liz14Reload();alert('Diseños APK anteriores eliminados.')};
+  window.liz14RemoveLegacy=async()=>{if(!confirm('¿Eliminar los diseños APK anteriores y conservar solamente el nuevo gestor y la Base APK Segura?'))return;const r=await post('/api/device-designs/legacy/remove',{});if(!r?.ok)return alert(r?.message||'No se pudieron eliminar');if(r.data)state.data=r.data;state.loaded=true;renderDeviceManagerImmediate();queueMicrotask(confirmDeviceStateInBackground);alert('Diseños APK anteriores eliminados inmediatamente.')};
 
   const originalAfter=window.vf157AfterContentRender;
   if(typeof originalAfter==='function'){
