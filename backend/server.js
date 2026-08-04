@@ -62,6 +62,7 @@ const { initializePostgres, closePostgres, postgresStatus } = require('./postgre
 const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_EDIT_FLUIDITY_HF8
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
+// LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
 const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
 const ROOT = path.join(__dirname, '..');
@@ -987,7 +988,7 @@ function ensureDb() {
     }
     const db = {
       meta: { name: 'LOTERIAS DOMINICANAS', version: '1.0.132', deviceSeq: 0, createdAt: now() },
-      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:5, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
+      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:5, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
       permissions: [
         'dashboard:read','users:read','users:create','users:update','roles:read',
         'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update','devices:repair',
@@ -1023,7 +1024,7 @@ function ensureDb() {
   } else {
     const db = JSON.parse(fs.readFileSync(DB_FILE,'utf8'));
     db.meta ||= { name:'LOTERIAS DOMINICANAS', createdAt:now()}; db.meta.version = BUILD_VERSION; db.meta.buildId = BUILD_ID; db.meta.uiNote = 'v179: huella de código, detección de drift, APK estricta y rollback planificado.'; db.meta.deviceSeq = Number(db.meta.deviceSeq||0);
-    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, blockClosedLotteries: true }; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 5; if(db.settings.ticketCancelPolicyVersion!=='HF8'){db.settings.cancelLimitMinutes=5;db.settings.ticketCancelPolicyVersion='HF8';} db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
+    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, maxPega4: 100, blockClosedLotteries: true }; db.settings.limits.maxTicketAmount ??= 5000; db.settings.limits.maxPlayAmount ??= 1000; db.settings.limits.maxDirecto ??= 1000; db.settings.limits.maxPale ??= 500; db.settings.limits.maxSuperpale ??= 500; db.settings.limits.maxTripleta ??= 200; db.settings.limits.maxPega4 ??= 100; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 5; if(db.settings.ticketCancelPolicyVersion!=='HF8'){db.settings.cancelLimitMinutes=5;db.settings.ticketCancelPolicyVersion='HF8';} db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
     // Rebranding seguro: solo migra valores exactos de la marca anterior.
     const legacyBrandValues = new Set(['ValerioFix','VALERIO FIX','VALERIOFIX','ValerioFix POS','ValerioFix POS/APK','ValerioFix Lotería Pro','VALERIOFIX LOTERIA']);
     if (legacyBrandValues.has(String(db.settings.companyName||''))) db.settings.companyName = 'LOTERIAS DOMINICANAS';
@@ -1031,7 +1032,7 @@ function ensureDb() {
     if (legacyBrandValues.has(String(db.settings.ticketHeaderTitle||''))) db.settings.ticketHeaderTitle = 'LOTERIAS DOMINICANAS';
     if (legacyBrandValues.has(String(db.settings.ticketLogoText||''))) db.settings.ticketLogoText = 'LOTERIAS DOMINICANAS';
     if (/ValerioFix/i.test(String(db.settings.ticketFooter||''))) db.settings.ticketFooter = 'GRACIAS POR PREFERIRNOS';
- db.settings.showCompactMode = false; db.settings.presetName ??= 'Sunmi'; db.settings.apkLayoutMode = 'clasico'; db.settings.salesPermissions ||= {multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true}; db.settings.salesPermissions.multiLottery ??= true; db.settings.salesPermissions.multiTypes ??= true; db.settings.salesPermissions.applyLimits ??= true; db.settings.salesPermissions.showDirecto ??= true; db.settings.salesPermissions.showPale ??= true; db.settings.salesPermissions.showSuperpale ??= true; db.settings.salesPermissions.showTripleta ??= true; db.settings.modulePermissions ||= {ventas:true,monitoreo:true,reportes:true,resultados:true,premios:true,caja:true,configuracion:true}; ['ventas','monitoreo','reportes','resultados','premios','caja','configuracion'].forEach(k=>{ if(db.settings.modulePermissions[k]===undefined) db.settings.modulePermissions[k]=true }); db.specialLimits ||= [];
+ db.settings.showCompactMode = false; db.settings.presetName ??= 'Sunmi'; db.settings.apkLayoutMode = 'clasico'; db.settings.salesPermissions ||= {multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}; db.settings.salesPermissions.multiLottery ??= true; db.settings.salesPermissions.multiTypes ??= true; db.settings.salesPermissions.applyLimits ??= true; db.settings.salesPermissions.showDirecto ??= true; db.settings.salesPermissions.showPale ??= true; db.settings.salesPermissions.showSuperpale ??= true; db.settings.salesPermissions.showTripleta ??= true; db.settings.salesPermissions.showPega4 ??= true; db.settings.modulePermissions ||= {ventas:true,monitoreo:true,reportes:true,resultados:true,premios:true,caja:true,configuracion:true}; ['ventas','monitoreo','reportes','resultados','premios','caja','configuracion'].forEach(k=>{ if(db.settings.modulePermissions[k]===undefined) db.settings.modulePermissions[k]=true }); db.specialLimits ||= [];
     db.permissions ||= [];
     const perms=['devices:read','devices:create','devices:update','devices:repair','schedules:read','schedules:update','printers:read','printers:update','sync:admin','apk:remote-block'];
     perms.forEach(p=>{ if(!db.permissions.includes(p)) db.permissions.push(p) });
@@ -2638,6 +2639,7 @@ function resetTicketsAfterResultRemoval(db, removed){
 const POS_UNIQUE_PLAYS_RUNTIME_HF8 = String.raw`<script id="vf229-unique-plays-stable-hf8">
 (function(){
   'use strict';
+// LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
   if(window.__vf229UniquePlaysStable)return;
   window.__vf229UniquePlaysStable=true;
 
@@ -9126,6 +9128,7 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
       ||String(row.branchId||'')==='all'
       ||Number(row.branchId)===branchId
     );
+  const specialLimitUsage=specialLimitUsageForAuth(db,auth,specialLimits);
 
   const modulePermissions=auth
     ?effectiveDeviceModulePermissions(db,auth,device)
@@ -9150,6 +9153,7 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
     settings,
     limits:settings?.limits||{},
     specialLimits,
+    specialLimitUsage,
     screenPermissions:
       settings.screenPermissions
       ||db.settings.screenPermissions
@@ -9218,6 +9222,7 @@ function buildSyncPayloadV189(db,auth,device,req,options={}){
       tickets:tickets.length,
       results:results.length,
       specialLimits:specialLimits.length,
+      specialLimitUsage:specialLimitUsage.length,
       devices:device?1:0
     },
 
@@ -9234,13 +9239,79 @@ function scopedCustomerList(db,auth,tickets=null){
   const customerIds=new Set(scopedTickets.map(t=>Number(t.customerId||0)).filter(Boolean));
   return (db.customers||[]).filter(c=>ids.has(Number(c.branchId))||customerIds.has(Number(c.id))||Number(c.managedByUserId)===Number(auth.user.id));
 }
+function specialLimitWorkspaceOwnerId(db,auth){
+  if(!auth||isSuperAdmin(auth)) return null;
+  const owner=isSubAdmin(auth)
+    ?auth.user
+    :(subAdminOwnerForUser(db,auth.user)||subAdminOwnerForBranch(db,auth.user?.branchId));
+  return owner?Number(owner.id)||null:null;
+}
 function scopedSpecialLimits(db,auth){
   if(!auth||isSuperAdmin(auth)) return db.specialLimits||[];
-  const ids=new Set(scopedBranchIds(auth)||[]);
-  return (db.specialLimits||[]).filter(r=>
-    ids.has(Number(r.branchId)) ||
-    (String(r.branchId||'')==='all'&&Number(r.managedByUserId)===Number(auth.user.id))
-  );
+  const ids=new Set((scopedBranchIds(auth)||[]).map(Number));
+  const ownerId=specialLimitWorkspaceOwnerId(db,auth);
+  return (db.specialLimits||[]).filter(r=>{
+    if(!r) return false;
+    const branchText=String(r.branchId??'all').trim().toLowerCase();
+    if(branchText!=='all'&&ids.has(Number(r.branchId))) return true;
+    if(branchText!=='all') return false;
+    const managed=Number(r.managedByUserId||0);
+    // Los límites globales del Master aplican a todos. Los límites globales
+    // de un subadministrador aplican a sus vendedores, no solo al propio usuario.
+    return !managed || (!!ownerId&&managed===ownerId);
+  });
+}
+function specialLimitRuleTicketInScope(db,rule,ticket){
+  if(!rule||!ticket) return false;
+  const branchText=String(rule.branchId??'all').trim().toLowerCase();
+  if(branchText!=='all') return Number(ticket.branchId)===Number(rule.branchId);
+  const ownerId=Number(rule.managedByUserId||0);
+  if(!ownerId) return true;
+  const owner=subAdminOwnerById(db,ownerId);
+  if(!owner) return Number(ticket.managedByUserId||0)===ownerId;
+  const branchIds=new Set(subAdminOwnedBranches(db,owner).map(b=>Number(b.id)).filter(Boolean));
+  return branchIds.has(Number(ticket.branchId))
+    ||Number(ticket.managedByUserId||0)===ownerId;
+}
+function specialLimitMatchesPlay(rule,play){
+  if(!rule||!play) return false;
+  const lotteryText=String(rule.lotteryId??'all').trim().toLowerCase();
+  const lotteryMatches=lotteryText==='all'||lotteryText===''||
+    Number(rule.lotteryId)===Number(play.lotteryId)||
+    Number(rule.lotteryId)===Number(play.linkedLotteryId||play.lotteryId2||0);
+  if(!lotteryMatches) return false;
+  const type=String(rule.type||'all').trim().toLowerCase();
+  if(type&&type!=='all'&&type!==String(play.type||'').trim().toLowerCase()) return false;
+  const ruleNumber=String(rule.number||'').replace(/[^0-9]/g,'');
+  return !ruleNumber||ruleNumber===numberKeyForLimit(play);
+}
+function specialLimitSoldAmount(db,rule,dateKey,excludeTicketId=null){
+  let sold=0;
+  for(const ticket of (db.tickets||[])){
+    if(excludeTicketId!==null&&Number(ticket.id)===Number(excludeTicketId)) continue;
+    if(isCanceledTicket(ticket)||systemDateKey(ticket.createdAt,db)!==dateKey) continue;
+    if(!specialLimitRuleTicketInScope(db,rule,ticket)) continue;
+    for(const play of (ticket.plays||[])){
+      if(specialLimitMatchesPlay(rule,play)) sold+=Number(play.amount||0);
+    }
+  }
+  return Number(sold.toFixed(2));
+}
+function specialLimitUsageForAuth(db,auth,rules){
+  const dateKey=systemDateKey(now(),db);
+  return (rules||[]).filter(rule=>
+    rule&&rule.active!==false&&Number(rule.maxAmount)>0
+  ).map(rule=>{
+    const maximum=Number(rule.maxAmount||0);
+    const sold=specialLimitSoldAmount(db,rule,dateKey);
+    return {
+      ruleId:rule.id,
+      date:dateKey,
+      sold,
+      maxAmount:maximum,
+      remaining:Number(Math.max(0,maximum-sold).toFixed(2))
+    };
+  });
 }
 function subAdminTerritorySnapshot(db,subadmin){
   if(!subadmin||!isSubAdminRole(db,subadmin.roleId)) return null;
@@ -10766,36 +10837,161 @@ function collapseTicketPlaysForDisplay(plays){
 
 function numberKeyForLimit(p){ return String(p.number||'').replace(/[^0-9]/g,''); }
 function sameDay(a,b){ return String(a||'').slice(0,10)===String(b||'').slice(0,10); }
-function validateSpecialLimits(db, plays, branchId, auth){
-  const settings=effectiveSettingsForAuth(db,auth);
-  const perms=(settings&&settings.salesPermissions)||{};
-  if(perms.applyLimits===false) return null;
-  const owner=isSubAdmin(auth)?auth.user:subAdminOwnerForUser(db,auth?.user)||subAdminOwnerForBranch(db,branchId);
-  const rules=(db.specialLimits||[]).filter(r=>r && r.active!==false && Number(r.maxAmount)>0 && (String(r.branchId||'')!=='all' || !r.managedByUserId || Number(r.managedByUserId)===Number(owner?.id||0)));
-  if(!rules.length) return null;
-  const today=systemDateKey(now(),db);
-  for(const rule of rules){
-    const numRule=String(rule.number||'').replace(/[^0-9]/g,'');
-    const branchApplies=!rule.branchId || rule.branchId==='all' || Number(rule.branchId)===Number(branchId);
-    if(!branchApplies) continue;
-    const matchesPlay=p=>{
-      const lotOk=!rule.lotteryId || rule.lotteryId==='all' || Number(rule.lotteryId)===Number(p.lotteryId);
-      const typeOk=!rule.type || rule.type==='all' || String(rule.type).toLowerCase()===String(p.type).toLowerCase();
-      const numberOk=!numRule || numRule===numberKeyForLimit(p);
-      return lotOk && typeOk && numberOk;
-    };
-    const requested=(plays||[]).filter(matchesPlay).reduce((a,p)=>a+Number(p.amount||0),0);
-    if(requested<=0) continue;
-    let sold=0;
-    for(const t of (db.tickets||[])){
-      if(isCanceledTicket(t) || systemDateKey(t.createdAt,db)!==today) continue;
-      if(rule.branchId && rule.branchId!=='all' && Number(t.branchId)!==Number(rule.branchId)) continue;
-      for(const old of (t.plays||[])) if(matchesPlay(old)) sold += Number(old.amount||0);
+function salesTypeLabel(type){
+  const value=String(type||'').toLowerCase();
+  return value==='directo'?'Directo':
+    value==='pale'?'Palé':
+    value==='superpale'?'Súper Palé':
+    value==='tripleta'?'Tripleta':
+    value==='pega4'?'Pega 4':value;
+}
+function salesTypePermissionKey(type){
+  const value=String(type||'').toLowerCase();
+  return value==='directo'?'showDirecto':
+    value==='pale'?'showPale':
+    value==='superpale'?'showSuperpale':
+    value==='tripleta'?'showTripleta':
+    value==='pega4'?'showPega4':'';
+}
+function playLotteryIds(play){
+  const ids=[Number(play?.lotteryId||0)];
+  const linked=Number(play?.linkedLotteryId||play?.lotteryId2||0);
+  if(linked) ids.push(linked);
+  return ids.filter(Boolean);
+}
+function validatePosSalesPermissions(settings,plays){
+  const permissions=settings?.salesPermissions||{};
+  for(const play of (plays||[])){
+    const key=salesTypePermissionKey(play.type);
+    if(key&&permissions[key]===false){
+      return {
+        ok:false,
+        code:'POS_PLAY_TYPE_DISABLED',
+        message:`${salesTypeLabel(play.type)} no está permitido en este POS.`,
+        detail:{type:String(play.type||''),permission:key}
+      };
     }
-    if(sold + requested > Number(rule.maxAmount)){
-      const first=(plays||[]).find(matchesPlay);
-      const lot=(db.lotteries||[]).find(l=>Number(l.id)===Number(first?.lotteryId));
-      return {ok:false,code:'SPECIAL_LIMIT_EXCEEDED',message:'Límite superado: Máximo alcanzado para esta lotería o jugada.',detail:{rule,lottery:lot?lot.name:first?.lottery,sold,requested,max:Number(rule.maxAmount),remaining:Math.max(0,Number(rule.maxAmount)-sold)}};
+  }
+  const lotteryIds=new Set();
+  const types=new Set();
+  for(const play of (plays||[])){
+    for(const id of playLotteryIds(play)) lotteryIds.add(id);
+    types.add(String(play.type||'').toLowerCase());
+  }
+  if(permissions.multiLottery===false&&lotteryIds.size>1){
+    return {
+      ok:false,
+      code:'POS_MULTI_LOTTERY_DISABLED',
+      message:'Este POS permite jugar solamente una lotería por ticket.',
+      detail:{lotteryIds:[...lotteryIds]}
+    };
+  }
+  if(permissions.multiTypes===false&&types.size>1){
+    return {
+      ok:false,
+      code:'POS_MULTI_TYPES_DISABLED',
+      message:'Este POS permite solamente un tipo de jugada por ticket.',
+      detail:{types:[...types]}
+    };
+  }
+  return null;
+}
+function positiveLimit(value){
+  const number=Number(value||0);
+  return Number.isFinite(number)&&number>0?number:0;
+}
+function genericLimitForType(limits,type){
+  const map={
+    directo:'maxDirecto',
+    pale:'maxPale',
+    superpale:'maxSuperpale',
+    tripleta:'maxTripleta',
+    pega4:'maxPega4'
+  };
+  const key=map[String(type||'').toLowerCase()]||'';
+  return {key,value:key?positiveLimit(limits?.[key]):0};
+}
+function validateGenericTicketLimits(settings,plays){
+  const permissions=settings?.salesPermissions||{};
+  if(permissions.applyLimits===false) return null;
+  const limits=settings?.limits||{};
+  for(const play of (plays||[])){
+    const typeLimit=genericLimitForType(limits,play.type);
+    const perPlay=positiveLimit(limits.maxPlayAmount);
+    const maximum=typeLimit.value&&perPlay
+      ?Math.min(typeLimit.value,perPlay)
+      :(typeLimit.value||perPlay);
+    if(maximum&&Number(play.amount)>maximum+0.0001){
+      return {
+        ok:false,
+        code:'POS_PLAY_LIMIT_EXCEEDED',
+        message:`LÍMITE ALCANZADO: ${salesTypeLabel(play.type).toUpperCase()} · ${play.lottery||'Lotería'} · ${play.number}. Máximo RD$ ${maximum.toFixed(2)}.`,
+        detail:{
+          type:String(play.type||''),
+          number:String(play.number||''),
+          lotteryId:Number(play.lotteryId||0),
+          lottery:play.lottery||'',
+          requested:Number(play.amount||0),
+          max:maximum,
+          typeLimit:typeLimit.value||null,
+          maxPlayAmount:perPlay||null
+        }
+      };
+    }
+  }
+  const total=Number((plays||[]).reduce((sum,play)=>sum+Number(play.amount||0),0).toFixed(2));
+  const maxTicket=positiveLimit(limits.maxTicketAmount);
+  if(maxTicket&&total>maxTicket+0.0001){
+    return {
+      ok:false,
+      code:'POS_TICKET_LIMIT_EXCEEDED',
+      message:`LÍMITE MÁXIMO DEL TICKET: RD$ ${maxTicket.toFixed(2)}. Total solicitado RD$ ${total.toFixed(2)}.`,
+      detail:{requested:total,max:maxTicket,remaining:Math.max(0,maxTicket)}
+    };
+  }
+  return null;
+}
+function validateSpecialLimits(db,plays,branchId,auth,options={}){
+  const settings=effectiveSettingsForAuth(db,auth);
+  const permissions=settings?.salesPermissions||{};
+  if(permissions.applyLimits===false) return null;
+  const rules=(scopedSpecialLimits(db,auth)||[])
+    .filter(rule=>rule&&rule.active!==false&&Number(rule.maxAmount)>0);
+  if(!rules.length) return null;
+  const dateKey=systemDateKey(now(),db);
+  for(const rule of rules){
+    const branchText=String(rule.branchId??'all').trim().toLowerCase();
+    if(branchText!=='all'&&Number(rule.branchId)!==Number(branchId)) continue;
+    const matching=(plays||[]).filter(play=>specialLimitMatchesPlay(rule,play));
+    const requested=Number(matching.reduce((sum,play)=>sum+Number(play.amount||0),0).toFixed(2));
+    if(requested<=0) continue;
+    const sold=specialLimitSoldAmount(db,rule,dateKey,options.excludeTicketId??null);
+    const maximum=Number(rule.maxAmount||0);
+    if(sold+requested>maximum+0.0001){
+      const first=matching[0]||{};
+      const lottery=(db.lotteries||[]).find(l=>
+        Number(l.id)===Number(rule.lotteryId||first.lotteryId)
+      );
+      const remaining=Number(Math.max(0,maximum-sold).toFixed(2));
+      const ruleName=String(rule.name||'Límite especial').trim();
+      return {
+        ok:false,
+        code:'SPECIAL_LIMIT_EXCEEDED',
+        message:`LÍMITE ESPECIAL ALCANZADO: ${ruleName}. Disponible RD$ ${remaining.toFixed(2)}.`,
+        detail:{
+          rule,
+          ruleId:rule.id,
+          ruleName,
+          type:String(rule.type||first.type||'all'),
+          number:String(rule.number||first.number||''),
+          lotteryId:rule.lotteryId||first.lotteryId||'all',
+          lottery:lottery?.name||first.lottery||'Todas',
+          sold,
+          requested,
+          max:maximum,
+          remaining
+        }
+      };
     }
   }
   return null;
@@ -10918,7 +11114,11 @@ function validateTicketPlays(db, auth, b, options={}){
       return {error:{status:403,body:{ok:false,code:'LOTTERY_NOT_ASSIGNED',message:`No tienes asignada la lotería ${deniedLot?.name||('#'+deniedId)}`}}};
     }
   }
-  const limitError=validateSpecialLimits(db, plays, branchId, auth);
+  const permissionError=validatePosSalesPermissions(effectiveSettings,plays);
+  if(permissionError) return {error:{status:403,body:permissionError}};
+  const genericLimitError=validateGenericTicketLimits(effectiveSettings,plays);
+  if(genericLimitError) return {error:{status:400,body:genericLimitError}};
+  const limitError=validateSpecialLimits(db, plays, branchId, auth, options);
   if(limitError) return {error:{status:400,body:limitError}};
   const superPaleError=validateSuperPalePlays(db, plays, auth.user);
   if(superPaleError) return {error:{status:400,body:superPaleError}};
@@ -10939,12 +11139,8 @@ function validateTicketPlays(db, auth, b, options={}){
       }
     }
     if(lot.allowedTypes && !lot.allowedTypes.includes(p.type)) return {error:{status:400,body:{ok:false,message:`${lot.name} no permite jugadas tipo ${p.type}`}}};
-    const byType={directo:limits.maxDirecto,pale:limits.maxPale,superpale:limits.maxSuperpale,tripleta:limits.maxTripleta};
-    if(byType[p.type] && Number(p.amount)>Number(byType[p.type])) return {error:{status:400,body:{ok:false,message:`Monto máximo para ${p.type}: RD$ ${byType[p.type]}`}}};
-    if(limits.maxPlayAmount && Number(p.amount)>Number(limits.maxPlayAmount)) return {error:{status:400,body:{ok:false,message:`Monto máximo por jugada: RD$ ${limits.maxPlayAmount}`}}};
   }
   const total=plays.reduce((a,p)=>a+Number(p.amount||0),0);
-  if(limits.maxTicketAmount && total>Number(limits.maxTicketAmount)) return {error:{status:400,body:{ok:false,message:`Monto máximo por ticket: RD$ ${limits.maxTicketAmount}`}}};
   return {plays,total,serverValidatedAtEpochMs:validationEpochMs};
 }
 
@@ -12604,7 +12800,7 @@ const coreRequestHandler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',lowResourceOptimization:'HF8'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF10'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -14160,7 +14356,7 @@ const coreRequestHandler=async(req,res)=>{
     if(!geoGate.ok) return send(res,geoGate.status,geoGate.body);
 
     const serverAcceptedAtEpochMs=Date.now();
-    const validation=validateTicketPlays(db,auth,body,{strictSchedule:true,atEpochMs:serverAcceptedAtEpochMs});
+    const validation=validateTicketPlays(db,auth,body,{strictSchedule:true,atEpochMs:serverAcceptedAtEpochMs,excludeTicketId:original.id});
     if(validation.error) return send(res,validation.error.status,{...validation.error.body,code:validation.error.body.code||'TICKET_REPLACE_VALIDATION_FAILED'});
     const {plays,total}=validation;
     const workspaceOwner=subAdminOwnerForUser(db,auth.user);
@@ -14560,9 +14756,15 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/special-limits' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
     const b=await readBody(req); db.specialLimits ||= [];
-    let ruleBranchId=b.branchId||'all'; if(!isSuperAdmin(auth)){ if(String(ruleBranchId)==='all') ruleBranchId=Number((scopedBranchIds(auth)||[])[0]||auth.user.branchId||1); if(!assertBranchScope(auth,db,ruleBranchId,res)) return; }
+    let ruleBranchId=b.branchId||'all';
+    if(!isSuperAdmin(auth)){
+      if(String(ruleBranchId).toLowerCase()!=='all'&&!assertBranchScope(auth,db,ruleBranchId,res)) return;
+      if(String(ruleBranchId).toLowerCase()==='all'&&!(scopedBranchIds(auth)||[]).length){
+        return send(res,400,{ok:false,code:'LIMIT_SCOPE_EMPTY',message:'No tienes bancas asignadas para aplicar este límite.'});
+      }
+    }
     const rule={id:uid(),name:b.name||'Límite especial',lotteryId:b.lotteryId||'all',branchId:ruleBranchId,type:b.type||'all',number:String(b.number||'').replace(/[^0-9]/g,''),maxAmount:Number(b.maxAmount||0),active:b.active!==false,managedByUserId:isSubAdmin(auth)?auth.user.id:null,createdAt:now(),createdBy:auth.user.username};
-    db.specialLimits.unshift(rule); audit(db,'LIMIT_CREATE',JSON.stringify(rule),auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,201,{ok:true,data:rule});
+    db.specialLimits.unshift(rule); bumpSettingsRevision(db); audit(db,'LIMIT_CREATE',JSON.stringify(rule),auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,201,{ok:true,data:rule,settingsRevision:settingsRevisionOf(db)});
   }
   const specialLimitPatch=url.pathname.match(/^\/api\/special-limits\/(\d+)$/);
   if(specialLimitPatch && req.method==='PATCH'){
@@ -14570,8 +14772,8 @@ const coreRequestHandler=async(req,res)=>{
     const b=await readBody(req); const rule=(db.specialLimits||[]).find(x=>Number(x.id)===Number(specialLimitPatch[1]));
     if(!rule) return send(res,404,{ok:false,message:'Límite no encontrado'});
     if(!isSuperAdmin(auth)&&!scopedSpecialLimits(db,auth).some(x=>Number(x.id)===Number(rule.id))) return send(res,403,{ok:false,code:'LIMIT_OUT_OF_SCOPE',message:'Límite fuera de su territorio'});
-    if(b.branchId!==undefined&&!isSuperAdmin(auth)&&!assertBranchScope(auth,db,b.branchId,res)) return;
-    Object.assign(rule,b,{updatedAt:now(),updatedBy:auth.user.username}); audit(db,'LIMIT_UPDATE',JSON.stringify(rule),auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:rule});
+    if(b.branchId!==undefined&&!isSuperAdmin(auth)&&String(b.branchId).toLowerCase()!=='all'&&!assertBranchScope(auth,db,b.branchId,res)) return;
+    Object.assign(rule,b,{updatedAt:now(),updatedBy:auth.user.username}); bumpSettingsRevision(db); audit(db,'LIMIT_UPDATE',JSON.stringify(rule),auth.user.username); writeDb(db); wsEmitSyncRefresh(); return send(res,200,{ok:true,data:rule,settingsRevision:settingsRevisionOf(db)});
   }
 
   if(url.pathname==='/api/master/location-audit' && req.method==='GET'){
