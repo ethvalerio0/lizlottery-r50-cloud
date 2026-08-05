@@ -64,7 +64,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -13050,6 +13050,378 @@ function applySystemClean(db,selection,auth){
 }
 // ==================== FIN V185 HELPERS ====================
 
+/* LIZLOTTERY_HF45_WINNING_NUMBERS_PARSER_BEGIN */
+const HF45_WINNING_NUMBERS_MARKER = 'HF45-WINNING-NUMBERS-AUTO-PARSER';
+const hf45LegacyParseSourcePayload = parseSourcePayload;
+const hf45LegacyCollectDgiiPreviewCandidates = collectDgiiPreviewCandidates;
+let hf45WinningParserStats = {
+  marker: HF45_WINNING_NUMBERS_MARKER,
+  attempts: 0,
+  schemaDetections: 0,
+  totalRows: 0,
+  totalAccepted: 0,
+  totalExcludedGames: 0,
+  totalRejected: 0,
+  lastAt: null,
+  lastSource: '',
+  lastRows: 0,
+  lastAccepted: 0,
+  lastExcludedGames: 0,
+  lastRejected: 0,
+  lastContentType: ''
+};
+
+function hf45Fold(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hf45Prize(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const raw = String(value).trim();
+  if (!/^\d{1,2}$/.test(raw)) return '';
+  const number = Number(raw);
+  if (!Number.isInteger(number) || number < 0 || number > 99) return '';
+  return String(number).padStart(2, '0');
+}
+
+function hf45RowsFromJson(json) {
+  if (Array.isArray(json)) return json;
+  if (!json || typeof json !== 'object') return [];
+  for (const key of ['resultados', 'results', 'data', 'items', 'sorteos', 'draws']) {
+    if (Array.isArray(json[key])) return json[key];
+    if (json[key] && typeof json[key] === 'object') {
+      for (const nested of ['resultados', 'results', 'items', 'sorteos', 'draws']) {
+        if (Array.isArray(json[key][nested])) return json[key][nested];
+      }
+    }
+  }
+  return [];
+}
+
+function hf45NumbersFromRow(row) {
+  const arrays = [
+    row?.numeros, row?.numbers, row?.premios, row?.winning_numbers,
+    row?.winningNumbers, row?.ganadores, row?.winners
+  ];
+  let values = arrays.find(Array.isArray) || [];
+  if (!values.length) {
+    const first = row?.first ?? row?.primero ?? row?.primer_premio ?? row?.primerPremio ?? row?.first_prize;
+    const second = row?.second ?? row?.segundo ?? row?.segundo_premio ?? row?.segundoPremio ?? row?.second_prize;
+    const third = row?.third ?? row?.tercero ?? row?.tercer_premio ?? row?.tercerPremio ?? row?.third_prize;
+    values = [first, second, third];
+  }
+  if ((!values || values.filter(v => v !== null && v !== undefined && v !== '').length < 3)) {
+    const compact = String(row?.resultado ?? row?.result ?? row?.winning_result ?? '').trim();
+    if (compact) values = compact.match(/\b\d{1,2}\b/g) || [];
+  }
+  return {
+    first: hf45Prize(values[0]),
+    second: hf45Prize(values[1]),
+    third: hf45Prize(values[2]),
+    count: Array.isArray(values) ? values.length : 0
+  };
+}
+
+function hf45DateFromRow(row, db, source) {
+  const raw = String(
+    row?.fecha ?? row?.date ?? row?.draw_date ?? row?.drawDate ??
+    row?.fecha_sorteo ?? row?.fechaSorteo ?? ''
+  ).trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const latin = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+  if (latin) return `${latin[3]}-${String(latin[2]).padStart(2, '0')}-${String(latin[1]).padStart(2, '0')}`;
+  return source?.validation?.allowServerDateFallback ? systemDateKey(now(), db) : '';
+}
+
+function hf45TimeFromRow(row) {
+  const raw = row?.hora ?? row?.time ?? row?.draw_time ?? row?.drawTime ?? row?.sorteo_hora ?? row?.sorteoHora ?? '';
+  return normalizeDrawTime(raw);
+}
+
+function hf45RowIdentity(row) {
+  const slug = hf45Fold(row?.sorteo_slug ?? row?.slug ?? row?.draw_slug ?? row?.drawSlug ?? '');
+  const name = String(row?.sorteo_nombre ?? row?.name ?? row?.lottery ?? row?.loteria ?? row?.draw_name ?? row?.drawName ?? '').trim();
+  const company = String(row?.compania ?? row?.company ?? row?.operator ?? '').trim();
+  return { slug, name, company, folded: hf45Fold([slug, name, company].join(' ')) };
+}
+
+function hf45ExcludedGame(identity) {
+  const text = identity.folded;
+  return /(?:^| )(?:pega(?: 3| 4)?|loto|lotto|kino|mega chances?|mega lotto|powerball|super pale|pale|tripleta|pick 3|pick 4|pick 5)(?: |$)/.test(text);
+}
+
+function hf45KnownThreePrizeDraw(identity) {
+  const text = identity.folded;
+  return /(?:quiniela|gana mas|loteria nacional|nacional noche|anguila|new york|(?:^| )ny(?: |$)|florida|king lottery|la primera)/.test(text);
+}
+
+const HF45_DRAW_ALIASES = {
+  'anguila mananera': ['anguila mananera', 'anguila manana', 'anguila 9 am', 'anguila 10 am'],
+  'anguila tarde': ['anguila tarde', 'anguila 1 pm'],
+  'anguila noche': ['anguila noche', 'anguila 6 pm'],
+  'new york tarde': ['new york tarde', 'ny tarde', 'new york day'],
+  'new york noche': ['new york noche', 'ny noche', 'new york night'],
+  'ny tarde': ['new york tarde', 'ny tarde', 'new york day'],
+  'ny noche': ['new york noche', 'ny noche', 'new york night'],
+  'florida day': ['florida day', 'florida dia', 'florida tarde'],
+  'florida night': ['florida night', 'florida noche'],
+  'king lottery tarde': ['king lottery tarde', 'king tarde'],
+  'king lottery noche': ['king lottery noche', 'king noche'],
+  'loteria nacional noche': ['nacional', 'loteria nacional', 'nacional noche'],
+  'quiniela leidsa': ['leidsa', 'quiniela leidsa'],
+  'quiniela loteka': ['loteka', 'quiniela loteka'],
+  'gana mas': ['gana mas'],
+  'quiniela real': ['real', 'loteria real', 'quiniela real'],
+  'la primera dia': ['la primera', 'la primera dia', 'primera dia'],
+  'la primera noche': ['la primera noche', 'primera noche']
+};
+
+function hf45AliasesFor(identity) {
+  const keys = [identity.slug, hf45Fold(identity.name), hf45Fold(`${identity.company} ${identity.name}`)];
+  const aliases = new Set(keys.filter(Boolean));
+  for (const key of keys) {
+    for (const [known, values] of Object.entries(HF45_DRAW_ALIASES)) {
+      if (key === known || key.includes(known) || known.includes(key)) {
+        values.forEach(value => aliases.add(hf45Fold(value)));
+      }
+    }
+  }
+  return [...aliases].filter(Boolean);
+}
+
+function hf45TokenScore(a, b) {
+  const aa = new Set(hf45Fold(a).split(' ').filter(token => token.length > 1));
+  const bb = new Set(hf45Fold(b).split(' ').filter(token => token.length > 1));
+  if (!aa.size || !bb.size) return 0;
+  let common = 0;
+  aa.forEach(token => { if (bb.has(token)) common++; });
+  return common / Math.max(aa.size, bb.size);
+}
+
+function hf45Brand(value) {
+  const text = hf45Fold(value);
+  if (/anguila/.test(text)) return 'anguila';
+  if (/new york|(?:^| )ny(?: |$)/.test(text)) return 'new-york';
+  if (/florida/.test(text)) return 'florida';
+  if (/king lottery|(?:^| )king(?: |$)/.test(text)) return 'king';
+  if (/gana mas/.test(text)) return 'gana-mas';
+  if (/leidsa/.test(text)) return 'leidsa';
+  if (/loteka/.test(text)) return 'loteka';
+  if (/loteria real|quiniela real|(?:^| )real(?: |$)/.test(text)) return 'real';
+  if (/la primera|primera quiniela|quiniela primera/.test(text)) return 'primera';
+  if (/loteria nacional|nacional noche|(?:^| )nacional(?: |$)/.test(text)) return 'nacional';
+  return '';
+}
+
+function hf45Period(value, drawTime) {
+  const text = hf45Fold(value);
+  if (/mananera|manana|morning/.test(text)) return 'morning';
+  if (/tarde|(?:^| )day(?: |$)|(?:^| )dia(?: |$)/.test(text)) return 'afternoon';
+  if (/noche|night/.test(text)) return 'night';
+  let hour = null;
+  const clock = text.match(/(?:^| )(\d{1,2})(?::(\d{2}))? *(am|pm)(?: |$)/);
+  if (clock) {
+    hour = Number(clock[1]) % 12;
+    if (clock[3] === 'pm') hour += 12;
+  } else if (/^\d{2}:\d{2}$/.test(String(drawTime || ''))) {
+    hour = Number(String(drawTime).slice(0, 2));
+  }
+  if (hour === null || !Number.isFinite(hour)) return '';
+  if (hour < 12) return 'morning';
+  if (hour < 18) return 'afternoon';
+  return 'night';
+}
+
+function hf45FindExistingLottery(db, identity, source, drawTime) {
+  const lotteries = (db.lotteries || []).filter(lottery => lottery && lottery.active !== false);
+  const aliases = hf45AliasesFor(identity);
+
+  for (const alias of aliases) {
+    const exact = lotteries.find(lottery => hf45Fold(lottery.name) === alias);
+    if (exact) return { lottery: exact, matchType: 'hf45-alias-exact', confidence: 100 };
+  }
+
+  const identityBrand = hf45Brand([identity.slug, identity.name, identity.company].join(' '));
+  const identityPeriod = hf45Period(identity.name || identity.slug, drawTime);
+  let best = null;
+  for (const lottery of lotteries) {
+    const name = hf45Fold(lottery.name);
+    let score = 0;
+    for (const alias of aliases) {
+      if (alias.length >= 4 && name.length >= 4 && (name.includes(alias) || alias.includes(name))) score = Math.max(score, 90);
+      score = Math.max(score, Math.round(hf45TokenScore(name, alias) * 80));
+    }
+    const lotteryBrand = hf45Brand(name);
+    const lotteryPeriod = hf45Period(name, '');
+    if (identityBrand && lotteryBrand === identityBrand) {
+      score = Math.max(score, 60);
+      if (identityPeriod && lotteryPeriod === identityPeriod) score = Math.max(score, 88);
+      else if (identityPeriod && !lotteryPeriod) score = Math.max(score, 66);
+    }
+    if (!best || score > best.score) best = { lottery, score };
+  }
+  if (best && best.score >= 48) return { lottery: best.lottery, matchType: 'hf45-alias-fuzzy', confidence: best.score };
+
+  if (typeof vf187ResolveLotteryInfo === 'function') {
+    for (const alias of [identity.name, ...aliases]) {
+      const resolution = vf187ResolveLotteryInfo(db, alias, source, drawTime);
+      if (resolution?.lottery) return resolution;
+    }
+  }
+
+  if (source?.autoCreateLotteries !== false && typeof ensureSourceLottery === 'function') {
+    const display = identity.name || identity.slug.replace(/\s+/g, ' ').trim();
+    if (display) {
+      const created = ensureSourceLottery(db, display, source);
+      if (created) return { lottery: created, matchType: 'hf45-auto-created', confidence: 60, pendingCreate: true };
+    }
+  }
+  return { lottery: null, matchType: 'hf45-unmapped', confidence: 0 };
+}
+
+function hf45LooksLikeWinningSchema(rows) {
+  return rows.some(row => {
+    if (!row || typeof row !== 'object') return false;
+    const identity = hf45RowIdentity(row);
+    const numbers = hf45NumbersFromRow(row);
+    return !!(identity.name || identity.slug) && !!numbers.first && !!numbers.second && !!numbers.third;
+  });
+}
+
+function hf45ParseWinningNumbersJson(db, json, source, contentType) {
+  const clean = normalizeResultSourceConfig(source, source);
+  const rows = hf45RowsFromJson(json);
+  const results = [];
+  const rejected = [];
+  let excludedGames = 0;
+
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    if (!row || typeof row !== 'object') continue;
+    const identity = hf45RowIdentity(row);
+    const numbers = hf45NumbersFromRow(row);
+    const evidence = JSON.stringify(row).slice(0, 800);
+
+    if (hf45ExcludedGame(identity)) {
+      excludedGames++;
+      rejected.push({ row: index + 1, reason: `Juego distinto de quiniela excluido: ${identity.name || identity.slug}`, evidence });
+      continue;
+    }
+    if (!hf45KnownThreePrizeDraw(identity)) {
+      rejected.push({ row: index + 1, reason: `Sorteo no reconocido como tres premios: ${identity.name || identity.slug}`, evidence });
+      continue;
+    }
+    if (!numbers.first || !numbers.second || !numbers.third) {
+      rejected.push({ row: index + 1, reason: `${identity.name || identity.slug}: no contiene primero, segundo y tercero`, evidence });
+      continue;
+    }
+
+    const date = hf45DateFromRow(row, db, clean);
+    const drawTime = hf45TimeFromRow(row);
+    const resolution = hf45FindExistingLottery(db, identity, clean, drawTime);
+    const lottery = resolution?.lottery;
+    if (!lottery) {
+      rejected.push({ row: index + 1, reason: `Lotería sin correspondencia automática: ${identity.name || identity.slug}`, evidence });
+      continue;
+    }
+
+    const candidate = normalizeResultRow(db, {
+      lotteryId: lottery.id,
+      lottery: lottery.name,
+      date,
+      time: drawTime,
+      first: numbers.first,
+      second: numbers.second,
+      third: numbers.third,
+      drawName: identity.name || lottery.name
+    }, clean, evidence);
+
+    if (!candidate) {
+      rejected.push({ row: index + 1, reason: `No se pudo normalizar ${identity.name || lottery.name}`, evidence });
+      continue;
+    }
+
+    candidate._lotteryMatchType = resolution.matchType || 'hf45-auto';
+    candidate._lotteryConfidence = Number(resolution.confidence || 0);
+    candidate._detectedLotteryName = lottery.name;
+    candidate.detectionMethod = 'hf45-json-winning-numbers';
+    candidate.scraperProfile = 'hf45-auto-json';
+
+    const check = validateImportedResult(db, candidate, clean, evidence);
+    if (!check.ok) {
+      rejected.push({ row: index + 1, reason: check.reason, evidence, candidate: publicPreviewCandidate(candidate) });
+      continue;
+    }
+    candidate.validationWarnings = check.warnings || [];
+    results.push(candidate);
+  }
+
+  const unique = [];
+  const seen = new Set();
+  for (const result of results) {
+    const key = [result.lotteryId, result.date, result.drawTime || '', result.first, result.second, result.third].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(result);
+  }
+
+  hf45WinningParserStats.attempts++;
+  hf45WinningParserStats.schemaDetections++;
+  hf45WinningParserStats.totalRows += rows.length;
+  hf45WinningParserStats.totalAccepted += unique.length;
+  hf45WinningParserStats.totalExcludedGames += excludedGames;
+  hf45WinningParserStats.totalRejected += rejected.length;
+  hf45WinningParserStats.lastAt = now();
+  hf45WinningParserStats.lastSource = String(clean.name || clean.url || 'fuente-json').slice(0, 160);
+  hf45WinningParserStats.lastRows = rows.length;
+  hf45WinningParserStats.lastAccepted = unique.length;
+  hf45WinningParserStats.lastExcludedGames = excludedGames;
+  hf45WinningParserStats.lastRejected = rejected.length;
+  hf45WinningParserStats.lastContentType = String(contentType || 'application/json').slice(0, 100);
+
+  return {
+    results: unique,
+    rejected,
+    totalRows: rows.length,
+    excludedGames,
+    scraperProfile: 'hf45-auto-json',
+    schemaDetected: true
+  };
+}
+
+parseSourcePayload = function(db, text, source) {
+  const raw = String(text || '').trim();
+  if (raw && (raw.startsWith('{') || raw.startsWith('['))) {
+    try {
+      const json = JSON.parse(raw);
+      const rows = hf45RowsFromJson(json);
+      if (rows.length && hf45LooksLikeWinningSchema(rows)) {
+        return hf45ParseWinningNumbersJson(db, json, source, 'application/json');
+      }
+    } catch (_) {
+      // Si no es JSON válido, continúa con el parser anterior.
+    }
+  }
+  hf45WinningParserStats.attempts++;
+  return hf45LegacyParseSourcePayload(db, text, source);
+};
+
+collectDgiiPreviewCandidates = function(db, json, source) {
+  const rows = hf45RowsFromJson(json);
+  if (rows.length && hf45LooksLikeWinningSchema(rows)) {
+    return hf45ParseWinningNumbersJson(db, json, source, 'application/json');
+  }
+  return hf45LegacyCollectDgiiPreviewCandidates(db, json, source);
+};
+/* LIZLOTTERY_HF45_WINNING_NUMBERS_PARSER_END */
+
 /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_BEGIN */
 let hf44AssociatedRefreshPromise = null;
 let hf44AssociatedLastAt = 0;
@@ -14937,6 +15309,19 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:{code:t.code,thermal,reprintOnly:true}});
   }
 
+  /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_BEGIN */
+  if (url.pathname === '/api/results/winner-parser-health' && req.method === 'GET') {
+    const freshDb = readDb();
+    return send(res, 200, {
+      ok: true,
+      marker: 'HF45-WINNING-NUMBERS-AUTO-PARSER',
+      parser: { ...hf45WinningParserStats },
+      activeSourceCount: typeof hf44AssociatedSources === 'function' ? hf44AssociatedSources(freshDb).length : 0,
+      lastAssociatedSummary: hf44AssociatedLastSummary || freshDb.settings?.lastResultSyncSummary || null,
+      serverTime: now()
+    });
+  }
+  /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_END */
   /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_BEGIN */
   if (url.pathname === '/api/results/live-associated-health' && req.method === 'GET') {
     const freshDb = readDb();
