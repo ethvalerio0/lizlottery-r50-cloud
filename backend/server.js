@@ -64,7 +64,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER-HF47-RESULT-SOURCES-V2';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER-HF47-RESULT-SOURCES-V2-HF47-V2-INTEGRATED';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -13773,6 +13773,14 @@ function hf47SessionMaster(req){
 }
 
 async function hf47RequireMaster(req,res){
+  /* LIZLOTTERY_HF47_V2_AUTH_OFICIAL_BEGIN */
+  try{
+    if(typeof getAuth==='function'){
+      const hf47OfficialAuth=getAuth(req,readDb());
+      if(hf47OfficialAuth&&typeof isSuperAdmin==='function'&&isSuperAdmin(hf47OfficialAuth))return hf47OfficialAuth.user||hf47OfficialAuth;
+    }
+  }catch(error){console.warn('[HF47 V2][AUTH OFICIAL]',String(error?.message||error));}
+  /* LIZLOTTERY_HF47_V2_AUTH_OFICIAL_END */
   let user=null;
   try{if(typeof getAuthUser==='function')user=await getAuthUser(req);}catch{}
   try{if(!user&&typeof authUser==='function')user=await authUser(req);}catch{}

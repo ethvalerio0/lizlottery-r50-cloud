@@ -5131,18 +5131,91 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
 
-/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_LINK_BEGIN */
-(function(){
-  function add(){
-    if(document.getElementById('hf47-result-sources-link'))return;
-    const a=document.createElement('a');
-    a.id='hf47-result-sources-link';a.href='/admin/result-sources-v2.html';a.textContent='Fuentes de resultados 2.0';
-    a.style.cssText='display:flex;align-items:center;gap:8px;padding:10px 12px;margin:6px;border-radius:10px;background:#eef4ff;color:#1d4ed8;font-weight:800;text-decoration:none;z-index:9999';
-    const target=document.querySelector('aside nav,aside,.sidebar nav,.sidebar,#sidebar,nav');
-    if(target)target.appendChild(a);else{a.style.position='fixed';a.style.right='16px';a.style.bottom='16px';a.style.boxShadow='0 8px 24px rgba(0,0,0,.18)';document.body.appendChild(a)}
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',add);else add();
-  setTimeout(add,1800);
-})();
-/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_LINK_END */
 
+/* LIZLOTTERY_HF47_V2_ADMIN_INTEGRATED_BEGIN */
+let vf47SourcesView='v2';
+const vf47OriginalRender=render;
+const vf47OriginalGo=go;
+
+function vf47AdminEsc(value){
+  return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function vf47RenameSidebarEntry(){
+  try{
+    document.getElementById('hf47-result-sources-link')?.remove();
+    const nodes=[...document.querySelectorAll('button,a')];
+    const sourceNode=nodes.find(node=>{
+      const action=String(node.getAttribute('onclick')||'').replace(/\s+/g,'');
+      const href=String(node.getAttribute('href')||'');
+      const text=String(node.textContent||'').trim().toLowerCase();
+      return action.includes("go('fuentes')")||action.includes('go("fuentes")')||href==='#fuentes'||text==='fuentes';
+    });
+    if(sourceNode){
+      sourceNode.setAttribute('data-hf47-integrated','true');
+      sourceNode.textContent='🔗 FUENTES DE RESULTADOS';
+      sourceNode.title='Fuentes de resultados 2.0 y configuración anterior';
+    }
+  }catch(error){console.warn('[HF47 V2][MENU]',error)}
+}
+function vf47IntegratedSourcesHtml(){
+  const master=typeof isSuperAdmin==='function'?isSuperAdmin():true;
+  if(!master)return `<h1>Fuentes de resultados</h1><div class="card"><h2>Solo Administrador Master</h2><p>Esta configuración está reservada para el Administrador Master.</p></div>`;
+  return `<div id="vf47IntegratedSources" class="vf47-integrated-source-page">
+    <style>
+      .vf47-source-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+      .vf47-source-head h1{margin:0}.vf47-source-actions{display:flex;gap:8px;flex-wrap:wrap}
+      .vf47-source-frame-card{padding:0!important;overflow:hidden;min-height:720px}
+      #vf47SourceFrame{display:block;width:100%;height:calc(100vh - 180px);min-height:760px;border:0;background:transparent}
+      .vf47-source-note{border-color:#38bdf8!important;background:rgba(14,116,144,.08)!important}
+      @media(max-width:760px){#vf47SourceFrame{height:calc(100vh - 145px);min-height:700px}.vf47-source-actions .btn{flex:1}}
+    </style>
+    <div class="vf47-source-head">
+      <div><h1>Fuentes de resultados 2.0</h1><p class="small">Configuración nueva integrada al panel Master. Usa la misma sesión del administrador y no abre ningún botón flotante.</p></div>
+      <div class="vf47-source-actions">
+        <button class="btn" onclick="vf47ShowLegacySources()">⚙️ Configuración anterior</button>
+        <button class="btn ghost" onclick="vf47ReloadSourceFrame()">🔄 Actualizar módulo</button>
+      </div>
+    </div>
+    <div class="card vf47-source-note"><b>Ambas configuraciones se conservan.</b> En Fuentes 2.0 administras validación cruzada, deduplicación, mapeos y conflictos. En “Configuración anterior” puedes seguir editando las URLs y opciones que ya existían.</div>
+    <div class="card vf47-source-frame-card"><iframe id="vf47SourceFrame" title="Fuentes de resultados 2.0" src="/admin/result-sources-v2.html?embedded=1&ts=${Date.now()}"></iframe></div>
+  </div>`;
+}
+function vf47ShowNewSources(){vf47SourcesView='v2';render()}
+function vf47ShowLegacySources(){vf47SourcesView='legacy';render()}
+function vf47ReloadSourceFrame(){
+  const frame=document.getElementById('vf47SourceFrame');
+  if(frame)frame.src='/admin/result-sources-v2.html?embedded=1&ts='+Date.now();
+}
+function vf47InjectLegacyToolbar(){
+  vf47RenameSidebarEntry();
+  const main=document.querySelector('main.main,.main,main');
+  if(!main||document.getElementById('vf47LegacyToolbar'))return;
+  const toolbar=document.createElement('div');
+  toolbar.id='vf47LegacyToolbar';toolbar.className='card';
+  toolbar.style.cssText='border-color:#38bdf8;margin-bottom:14px';
+  toolbar.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b>Configuración anterior de fuentes</b><div class="small">Aquí permanecen todas las opciones y URLs que ya utilizabas.</div></div><button class="btn" onclick="vf47ShowNewSources()">Abrir Fuentes de resultados 2.0</button></div>`;
+  main.insertBefore(toolbar,main.firstChild);
+}
+render=function(){
+  if(state?.user&&state.tab==='fuentes'&&vf47SourcesView==='v2'){
+    const out=layout(vf47IntegratedSourcesHtml());
+    setTimeout(vf47RenameSidebarEntry,0);
+    return out;
+  }
+  const out=vf47OriginalRender();
+  setTimeout(()=>{
+    vf47RenameSidebarEntry();
+    if(state?.user&&state.tab==='fuentes'&&vf47SourcesView==='legacy')vf47InjectLegacyToolbar();
+  },0);
+  return out;
+};
+go=async function(tab){
+  if(String(tab||'').toLowerCase()==='fuentes')vf47SourcesView='v2';
+  return vf47OriginalGo(tab);
+};
+if(typeof MutationObserver==='function'){
+  const vf47MenuObserver=new MutationObserver(()=>vf47RenameSidebarEntry());
+  const startObserver=()=>{if(document.body)vf47MenuObserver.observe(document.body,{childList:true,subtree:true});};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startObserver,{once:true});else startObserver();
+}
+/* LIZLOTTERY_HF47_V2_ADMIN_INTEGRATED_END */
