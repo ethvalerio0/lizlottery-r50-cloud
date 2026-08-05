@@ -64,7 +64,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER-HF47-RESULT-SOURCES-V2';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -13439,6 +13439,7 @@ function hf44AssociatedSources(db) {
 }
 
 async function hf44RefreshAssociatedResults(force) {
+  if(globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE)return {ok:true,disabledBy:'HF47'};
   const nowMs = Date.now();
   if (hf44AssociatedRefreshPromise) return hf44AssociatedRefreshPromise;
   if (!force && hf44AssociatedLastSummary && nowMs - hf44AssociatedLastAt < HF44_ASSOCIATED_REFRESH_COOLDOWN_MS) {
@@ -13695,6 +13696,7 @@ async function hf46ApplyEnLoteriaRows(rows,context={}){
 }
 
 function hf46StartEnLoteriaScraper(){
+  if(globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE)return {disabledBy:'HF47'};
   if(hf46EnLoteriaScraper) return hf46EnLoteriaScraper.status();
   hf46EnLoteriaScraper=hf46CreateEnLoteriaScraper({
     resolveSorteo:hf46ResolveEnLoteriaSorteo,
@@ -13709,6 +13711,185 @@ setTimeout(()=>{
   catch(error){console.error('[ENLOTERIA][START][ERROR]',String(error?.message||error));}
 },20000).unref?.();
 /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_END */
+
+/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_BEGIN */
+globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE=true;
+const { createResultSourcesV2: hf47CreateResultSourcesV2 } = require('./result-sources-v2');
+let hf47ResultSourcesV2 = null;
+
+function hf47SafeRole(value){
+  return String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+}
+
+function hf47IsMasterUser(user){
+  if(!user||typeof user!=='object') return false;
+  if(user.isMaster===true||user.master===true||user.superAdmin===true||user.isSuperAdmin===true) return true;
+  const role=hf47SafeRole(user.role||user.type||user.level||user.profile||user.kind);
+  if(['master','adminmaster','superadmin','owner','propietario'].includes(role))return true;
+  if(['admin','administrator','administrador'].includes(role)&&!user.parentId&&!user.parentAdminId&&!user.masterId&&!user.ownerId&&user.isSubadmin!==true)return true;
+  return false;
+}
+
+function hf47RequestTokens(req){
+  const values=[];
+  const auth=String(req?.headers?.authorization||'').trim();
+  if(/^Bearer\s+/i.test(auth)) values.push(auth.replace(/^Bearer\s+/i,''));
+  const cookies=String(req?.headers?.cookie||'').split(';');
+  for(const cookie of cookies){
+    const index=cookie.indexOf('=');
+    if(index>0){
+      const value=decodeURIComponent(cookie.slice(index+1).trim());
+      if(value) values.push(value);
+    }
+  }
+  return [...new Set(values.filter(Boolean))];
+}
+
+function hf47SessionMaster(req){
+  const db=readDb();
+  const tokens=hf47RequestTokens(req);
+  if(!tokens.length) return null;
+  const tokenHashes=new Set(tokens.map(token=>require('crypto').createHash('sha256').update(token).digest('hex')));
+  const collections=[db.sessions,db.adminSessions,db.authSessions,db.tokens].filter(Array.isArray);
+  let session=null;
+  for(const items of collections){
+    session=items.find(item=>{
+      if(!item||typeof item!=='object') return false;
+      const fields=[item.token,item.accessToken,item.sessionId,item.key,item.id,item.value].filter(Boolean).map(String);
+      const hashes=[item.tokenHash,item.hash,item.sha256].filter(Boolean).map(value=>String(value).toLowerCase());
+      return fields.some(value=>tokens.includes(value))||hashes.some(value=>tokenHashes.has(value));
+    });
+    if(session) break;
+  }
+  if(!session) return null;
+  if(hf47IsMasterUser(session)) return session;
+  const userCollections=[db.users,db.admins,db.accounts,db.subadmins].filter(Array.isArray);
+  const pointer=String(session.userId??session.adminId??session.accountId??session.uid??session.username??'');
+  for(const items of userCollections){
+    const user=items.find(item=>String(item?.id??item?.userId??item?.username??'')===pointer);
+    if(hf47IsMasterUser(user)) return user;
+  }
+  return null;
+}
+
+async function hf47RequireMaster(req,res){
+  let user=null;
+  try{if(typeof getAuthUser==='function')user=await getAuthUser(req);}catch{}
+  try{if(!user&&typeof authUser==='function')user=await authUser(req);}catch{}
+  try{if(!user&&typeof currentUser==='function')user=await currentUser(req);}catch{}
+  if(!hf47IsMasterUser(user)) user=hf47SessionMaster(req);
+  if(!hf47IsMasterUser(user)){
+    send(res,401,{ok:false,code:'MASTER_AUTH_REQUIRED',message:'Inicia sesión como Administrador Master para configurar las fuentes.'});
+    return null;
+  }
+  return user;
+}
+
+function hf47ReadJsonBody(req,limit=1024*1024){
+  return new Promise((resolve,reject)=>{
+    let body='';
+    req.on('data',chunk=>{
+      body+=chunk;
+      if(Buffer.byteLength(body)>limit){reject(new Error('CUERPO_DEMASIADO_GRANDE'));req.destroy();}
+    });
+    req.on('end',()=>{
+      if(!body.trim())return resolve({});
+      try{resolve(JSON.parse(body));}catch{reject(new Error('JSON_INVALIDO'));}
+    });
+    req.on('error',reject);
+  });
+}
+
+async function hf47ApplyAcceptedResult(candidate){
+  return enqueueSerializedMutation(async()=>{
+    const db=readDb();
+    db.results ||= [];
+    db.resultConflicts ||= [];
+    const lotteryId=Number(candidate.lotteryId||0);
+    const date=String(candidate.date||'');
+    const first=String(candidate.first||'');
+    const second=String(candidate.second||'');
+    const third=String(candidate.third||'');
+    const matching=(db.results||[]).filter(row=>Number(row.lotteryId)===lotteryId&&String(row.date||'')===date);
+    const same=matching.filter(row=>String(row.first||'')===first&&String(row.second||'')===second&&String(row.third||'')===third);
+    if(same.length){
+      const keeper=same[0];
+      keeper.source='result-sources-v2';
+      keeper.sourceName='Validación multifuente';
+      keeper.sourceIds=(candidate.evidence||[]).flatMap(group=>group.sources||[]).filter(Boolean);
+      keeper.trustedForPrizes=true;
+      keeper.requiresMasterReview=false;
+      keeper.consensusConfidence=Number(candidate.confidence||0);
+      keeper.consensusConfirmations=Number(candidate.confirmationCount||0);
+      keeper.updatedAt=now();
+      const removeSet=new Set(same.slice(1));
+      db.results=db.results.filter(row=>!removeSet.has(row));
+      writeDb(db);
+      return {inserted:0,duplicates:matching.length,deduplicated:Math.max(0,same.length-1),conflicts:0};
+    }
+    if(matching.length&&candidate.manual===true){
+      db.results=db.results.filter(row=>!(Number(row.lotteryId)===lotteryId&&String(row.date||'')===date));
+      db.results.push({
+        id:Number(`${Date.now()}${String(lotteryId).slice(-3).padStart(3,'0')}`),lotteryId,lottery:String(candidate.lotteryName||''),date,first,second,third,
+        source:'result-sources-v2-master',sourceName:'Resolución del Master',sourceIds:['master'],trustedForPrizes:true,requiresMasterReview:false,
+        consensusConfidence:1,consensusConfirmations:1,importedAt:now(),updatedAt:now()
+      });
+      writeDb(db);
+      return {inserted:1,replaced:matching.length,duplicates:0,deduplicated:Math.max(0,matching.length-1),conflicts:0};
+    }
+    if(matching.length){
+      const conflictId=`hf47-${Date.now()}-${lotteryId}`;
+      const already=(db.resultConflicts||[]).some(item=>String(item.id)===conflictId||(
+        Number(item.lotteryId)===lotteryId&&String(item.date||'')===date&&
+        String(item.incoming?.first||'')===first&&String(item.incoming?.second||'')===second&&String(item.incoming?.third||'')===third
+      ));
+      if(!already){
+        db.resultConflicts.push({
+          id:conflictId,lotteryId,lottery:String(candidate.lotteryName||''),date,
+          existing:matching.map(row=>({first:String(row.first||''),second:String(row.second||''),third:String(row.third||''),source:String(row.source||'')})),
+          incoming:{first,second,third},source:'result-sources-v2',evidence:candidate.evidence||[],
+          confidence:Number(candidate.confidence||0),createdAt:now(),requiresMasterReview:true
+        });
+        writeDb(db);
+      }
+      return {inserted:0,duplicates:0,deduplicated:0,conflicts:1};
+    }
+    db.results.push({
+      id:Number(`${Date.now()}${String(lotteryId).slice(-3).padStart(3,'0')}`),
+      lotteryId,lottery:String(candidate.lotteryName||''),date,first,second,third,
+      source:'result-sources-v2',sourceName:'Validación multifuente',sourceIds:(candidate.evidence||[]).flatMap(group=>group.sources||[]).filter(Boolean),
+      trustedForPrizes:true,requiresMasterReview:false,consensusConfidence:Number(candidate.confidence||0),
+      consensusConfirmations:Number(candidate.confirmationCount||0),importedAt:now(),updatedAt:now()
+    });
+    writeDb(db);
+    try{if(typeof wsNotifyPos==='function')wsNotifyPos('results-updated',{source:'result-sources-v2',lotteryId,date});}catch{}
+    try{if(typeof wsNotifyAdmins==='function')wsNotifyAdmins('results-updated',{source:'result-sources-v2',lotteryId,date});}catch{}
+    return {inserted:1,duplicates:0,deduplicated:0,conflicts:0};
+  },{method:'SYSTEM',path:'/hf47/result-sources-v2'});
+}
+
+function hf47StartResultSourcesV2(){
+  if(hf47ResultSourcesV2) return hf47ResultSourcesV2.status();
+  hf47ResultSourcesV2=hf47CreateResultSourcesV2({
+    listLotteries:async()=>{
+      const db=readDb();
+      return (db.lotteries||[]).map(item=>({id:Number(item.id),name:String(item.name||''),active:item.active!==false}));
+    },
+    legacySources:async()=>{
+      const db=readDb();
+      return (db.resultSources||[]).map(item=>({...item}));
+    },
+    applyAccepted:hf47ApplyAcceptedResult,
+    logger:console
+  });
+  return hf47ResultSourcesV2.start();
+}
+
+setTimeout(()=>{
+  try{hf47StartResultSourcesV2();}
+  catch(error){console.error('[HF47][START][ERROR]',String(error?.message||error));}
+},25000).unref?.();
+/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_END */
 
 const coreRequestHandler=async(req,res)=>{
   securityHeaders(req,res);
@@ -15447,6 +15628,41 @@ const coreRequestHandler=async(req,res)=>{
     });
   }
   /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_END */
+  /* LIZLOTTERY_HF47_RESULT_SOURCES_V2_ROUTE_BEGIN */
+  if(url.pathname==='/admin/result-sources-v2.html'&&req.method==='GET'){
+    try{
+      const page=require('fs').readFileSync(require('path').join(__dirname,'..','admin','result-sources-v2.html'));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end(page);return;
+    }catch(error){return send(res,404,{ok:false,message:'Módulo de fuentes no encontrado'});}
+  }
+  if(url.pathname==='/api/results/sources-v2-health'&&req.method==='GET'){
+    return send(res,200,{ok:true,marker:'LIZLOTTERY_HF47_RESULT_SOURCES_V2',module:hf47ResultSourcesV2?hf47ResultSourcesV2.status():{started:false},serverTime:now()});
+  }
+  if(url.pathname==='/api/master/result-sources-v2'&&req.method==='GET'){
+    const actor=await hf47RequireMaster(req,res);if(!actor)return;
+    try{if(!hf47ResultSourcesV2)hf47StartResultSourcesV2();return send(res,200,{ok:true,...await hf47ResultSourcesV2.getState()});}
+    catch(error){return send(res,500,{ok:false,message:String(error?.message||error)});}
+  }
+  if(url.pathname==='/api/master/result-sources-v2'&&req.method==='POST'){
+    const actor=await hf47RequireMaster(req,res);if(!actor)return;
+    try{
+      if(!hf47ResultSourcesV2)hf47StartResultSourcesV2();
+      const body=await hf47ReadJsonBody(req);
+      const action=String(body.action||'');
+      let result;
+      if(action==='save-source')result=await hf47ResultSourcesV2.saveSource(body.source||{});
+      else if(action==='remove-source')result=await hf47ResultSourcesV2.removeSource(String(body.sourceId||''));
+      else if(action==='test-source')result=await hf47ResultSourcesV2.testSource(body.source||{});
+      else if(action==='sync-source')result=await hf47ResultSourcesV2.syncSourceById(String(body.sourceId||''));
+      else if(action==='sync-all')result=await hf47ResultSourcesV2.syncAll('manual-master');
+      else if(action==='save-mapping')result=await hf47ResultSourcesV2.saveMapping(body.mapping||{});
+      else if(action==='resolve-consensus')result=await hf47ResultSourcesV2.resolveConsensus(body.resolution||{});
+      else return send(res,400,{ok:false,message:'ACCIÓN_NO_RECONOCIDA'});
+      return send(res,200,{ok:true,result});
+    }catch(error){return send(res,400,{ok:false,message:String(error?.message||error)});}
+  }
+  /* LIZLOTTERY_HF47_RESULT_SOURCES_V2_ROUTE_END */
   /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_ROUTE_BEGIN */
   if(url.pathname==='/api/results/enloteria-health' && req.method==='GET'){
     return send(res,200,{
