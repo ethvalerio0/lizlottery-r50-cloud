@@ -33,7 +33,10 @@
     "lizlottery:h43-hf4-hf1": "node -e \"console.log('H43_HF4_HF1_SCOPED_USERNAME_SCHEMA_VERIFY')\""
   },
   "dependencies": {
-    "ws": "^8.18.0",
-    "pg": "^8.22.0"
+    "axios": "^1.13.2",
+    "cheerio": "^1.2.0",
+    "node-cron": "^4.6.0",
+    "pg": "^8.22.0",
+    "ws": "^8.18.0"
   }
 }

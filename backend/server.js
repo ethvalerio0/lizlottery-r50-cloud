@@ -64,7 +64,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -13585,6 +13585,131 @@ setInterval(() => {
 /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_END */
 
 
+/* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_BEGIN */
+const { createEnLoteriaScraper: hf46CreateEnLoteriaScraper } = require('./enloteria-scraper');
+let hf46EnLoteriaScraper = null;
+
+function hf46NormalizeLotteryName(value){
+  return String(value||'')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase()
+    .replace(/anguilla/g,'anguila')
+    .replace(/loteria/g,' ')
+    .replace(/\bdel\b|\bde\b|\bla\b/g,' ')
+    .replace(/\b0?(\d{1,2})\s*:\s*00\s*(am|pm)\b/g,'$1$2')
+    .replace(/\b0?(\d{1,2})\s*(am|pm)\b/g,'$1$2')
+    .replace(/[^a-z0-9]+/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+
+function hf46LotteryTokens(value){
+  return hf46NormalizeLotteryName(value).split(' ').filter(token=>token.length>1||/^\d/.test(token));
+}
+
+function hf46ResolveEnLoteriaSorteo(externalName){
+  const db=readDb();
+  const lotteries=(db.lotteries||[]).filter(item=>item&&item.active!==false&&Number(item.id)>0);
+  const target=hf46NormalizeLotteryName(externalName);
+  if(!target) return null;
+  const exact=lotteries.filter(item=>hf46NormalizeLotteryName(item.name)===target);
+  if(exact.length===1) return {id:Number(exact[0].id),name:String(exact[0].name||externalName)};
+
+  const targetTokens=hf46LotteryTokens(target);
+  const scored=lotteries.map(item=>{
+    const normalized=hf46NormalizeLotteryName(item.name);
+    const tokens=hf46LotteryTokens(normalized);
+    const intersection=targetTokens.filter(token=>tokens.includes(token));
+    const containsAllTarget=targetTokens.length>0&&targetTokens.every(token=>tokens.includes(token));
+    const containsAllLocal=tokens.length>0&&tokens.every(token=>targetTokens.includes(token));
+    const timeTokens=targetTokens.filter(token=>/^(?:\d{1,2}(?:am|pm)|dia|tarde|noche)$/.test(token));
+    const timeCompatible=timeTokens.every(token=>tokens.includes(token));
+    const score=(containsAllTarget?100:0)+(containsAllLocal?80:0)+(intersection.length*10)+(timeCompatible?20:-100);
+    return {item,score,normalized};
+  }).filter(entry=>entry.score>=100).sort((a,b)=>b.score-a.score);
+  if(!scored.length) return null;
+  if(scored.length>1&&scored[0].score===scored[1].score) return null;
+  return {id:Number(scored[0].item.id),name:String(scored[0].item.name||externalName)};
+}
+
+async function hf46ApplyEnLoteriaRows(rows,context={}){
+  return enqueueSerializedMutation(async()=>{
+    const db=readDb();
+    db.results ||= [];
+    db.resultConflicts ||= [];
+    const trustForPrizes=envBool('VF_ENLOTERIA_TRUST_FOR_PRIZES',false);
+    const summary={inserted:0,duplicates:0,conflicts:0,received:Array.isArray(rows)?rows.length:0,trustForPrizes};
+    const importedAt=now();
+    let serial=0;
+    for(const row of (rows||[])){
+      const lotteryId=Number(row.sorteoId||0);
+      const date=String(row.fecha||'');
+      if(!lotteryId||!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const existing=(db.results||[]).find(result=>Number(result.lotteryId)===lotteryId&&String(result.date||'')===date);
+      const same=existing&&String(existing.first||'')===String(row.primera||'')&&String(existing.second||'')===String(row.segunda||'')&&String(existing.third||'')===String(row.tercera||'');
+      if(same){summary.duplicates++;continue;}
+      if(existing){
+        summary.conflicts++;
+        db.resultConflicts.push({
+          id:`hf46-${Date.now()}-${serial++}`,
+          lotteryId,
+          lottery:String(row.sorteoNombre||''),
+          date,
+          existing:{first:String(existing.first||''),second:String(existing.second||''),third:String(existing.third||'')},
+          incoming:{first:String(row.primera||''),second:String(row.segunda||''),third:String(row.tercera||'')},
+          source:'enloteria-scraper',
+          sourceUrl:String(row.sourceUrl||'https://enloteria.com/'),
+          createdAt:importedAt,
+          requiresMasterReview:true
+        });
+        continue;
+      }
+      db.results.push({
+        id:Number(`${Date.now()}${String(serial++).padStart(2,'0')}`),
+        lotteryId,
+        lottery:String(row.sorteoNombre||''),
+        date,
+        first:String(row.primera||''),
+        second:String(row.segunda||''),
+        third:String(row.tercera||''),
+        source:'enloteria-scraper',
+        sourceName:'EnLoteria',
+        sourceUrl:String(row.sourceUrl||'https://enloteria.com/'),
+        sourceIds:['enloteria-scraper'],
+        rawHash:String(row.rawHash||''),
+        trustedForPrizes:trustForPrizes,
+        requiresMasterReview:!trustForPrizes,
+        importedAt,
+        updatedAt:importedAt
+      });
+      summary.inserted++;
+    }
+    if(summary.inserted||summary.conflicts){
+      writeDb(db);
+      try{if(typeof wsNotifyPos==='function')wsNotifyPos('results-updated',{source:'enloteria-scraper',summary,runId:context.runId||''});}catch{}
+      try{if(typeof wsNotifyAdmins==='function')wsNotifyAdmins('results-updated',{source:'enloteria-scraper',summary,runId:context.runId||''});}catch{}
+      try{if(typeof wsBroadcast==='function')wsBroadcast({type:'results-updated',source:'enloteria-scraper',summary,at:now()});}catch{}
+    }
+    return summary;
+  },{method:'SYSTEM',path:'/hf46/enloteria-scraper'});
+}
+
+function hf46StartEnLoteriaScraper(){
+  if(hf46EnLoteriaScraper) return hf46EnLoteriaScraper.status();
+  hf46EnLoteriaScraper=hf46CreateEnLoteriaScraper({
+    resolveSorteo:hf46ResolveEnLoteriaSorteo,
+    applyToSystem:hf46ApplyEnLoteriaRows,
+    logger:console
+  });
+  return hf46EnLoteriaScraper.start();
+}
+
+setTimeout(()=>{
+  try{hf46StartEnLoteriaScraper();}
+  catch(error){console.error('[ENLOTERIA][START][ERROR]',String(error?.message||error));}
+},20000).unref?.();
+/* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_END */
+
 const coreRequestHandler=async(req,res)=>{
   securityHeaders(req,res);
   const requestOrigin=String(req.headers.origin||'').trim();
@@ -15322,6 +15447,17 @@ const coreRequestHandler=async(req,res)=>{
     });
   }
   /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_END */
+  /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_ROUTE_BEGIN */
+  if(url.pathname==='/api/results/enloteria-health' && req.method==='GET'){
+    return send(res,200,{
+      ok:true,
+      marker:'LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_POSTGRES',
+      scraper:hf46EnLoteriaScraper?hf46EnLoteriaScraper.status():{started:false,lastStatus:'starting'},
+      trustForPrizes:envBool('VF_ENLOTERIA_TRUST_FOR_PRIZES',false),
+      serverTime:now()
+    });
+  }
+  /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_ROUTE_END */
   /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_BEGIN */
   if (url.pathname === '/api/results/live-associated-health' && req.method === 'GET') {
     const freshDb = readDb();
