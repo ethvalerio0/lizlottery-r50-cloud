@@ -64,7 +64,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA';
+const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -13050,6 +13050,169 @@ function applySystemClean(db,selection,auth){
 }
 // ==================== FIN V185 HELPERS ====================
 
+/* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_BEGIN */
+let hf44AssociatedRefreshPromise = null;
+let hf44AssociatedLastAt = 0;
+let hf44AssociatedLastSummary = null;
+const HF44_ASSOCIATED_REFRESH_COOLDOWN_MS = 12000;
+const HF44_ASSOCIATED_AUTO_INTERVAL_MS = 60000;
+
+function hf44AssociatedSources(db) {
+  return (db.resultSources || [])
+    .filter(source => source && source.active !== false && (
+      String(source.type || '').toLowerCase() === 'dgii-rd' ||
+      String(source.url || '').trim()
+    ))
+    .sort((a, b) => Number(a.priority || 1) - Number(b.priority || 1));
+}
+
+async function hf44RefreshAssociatedResults(force) {
+  const nowMs = Date.now();
+  if (hf44AssociatedRefreshPromise) return hf44AssociatedRefreshPromise;
+  if (!force && hf44AssociatedLastSummary && nowMs - hf44AssociatedLastAt < HF44_ASSOCIATED_REFRESH_COOLDOWN_MS) {
+    return { ...hf44AssociatedLastSummary, cached: true };
+  }
+
+  const job = (async () => {
+    const snapshot = readDb();
+    ensureResultSourceSettings(snapshot);
+    const sources = hf44AssociatedSources(snapshot);
+    if (!sources.length) {
+      return {
+        ok: false,
+        code: 'NO_ASSOCIATED_RESULT_SOURCES',
+        message: 'No hay URLs de resultados activas asociadas al sistema.',
+        sourceCount: 0,
+        sourceSuccessCount: 0,
+        recognized: 0,
+        imported: 0,
+        corrected: 0,
+        conflicts: 0,
+        rejected: 0,
+        errors: []
+      };
+    }
+
+    const fetched = await Promise.all(
+      sources.map(source => vf189FetchSourcePayload(JSON.parse(JSON.stringify(source))))
+    );
+
+    return enqueueSerializedMutation(async () => {
+      const db = readDb();
+      ensureResultSourceSettings(db);
+      ensureResultLedgerV189(db);
+
+      const details = [];
+      const errors = [];
+      let sourceSuccessCount = 0;
+      let recognized = 0;
+      let imported = 0;
+      let corrected = 0;
+      let conflicts = 0;
+      let rejected = 0;
+      let touched = 0;
+
+      for (const payload of fetched) {
+        const source = (db.resultSources || []).find(item => String(item.id) === String(payload.sourceId));
+        if (!source || source.active === false) continue;
+        const result = vf189ApplyFetchedSource(db, source, payload, { id: 0, username: 'apk-associated-sync' });
+        details.push({
+          sourceId: source.id,
+          sourceName: source.name,
+          ok: result.ok !== false,
+          recognized: Number(result.recognized || 0),
+          imported: Number(result.imported || 0),
+          corrected: Number(result.corrected || 0),
+          conflicts: Number(result.conflicts || 0),
+          rejected: Number(result.rejected || 0),
+          message: String(result.message || '')
+        });
+        if (result.ok !== false) sourceSuccessCount++;
+        else errors.push(`${source.name}: ${String(result.message || source.lastError || 'Error de fuente')}`);
+        recognized += Number(result.recognized || 0);
+        imported += Number(result.imported || 0);
+        corrected += Number(result.corrected || 0);
+        conflicts += Number(result.conflicts || 0);
+        rejected += Number(result.rejected || 0);
+        touched += Number(result.touched || 0);
+      }
+
+      const completedAt = now();
+      db.settings ||= {};
+      db.settings.resultAutoSyncEnabled = true;
+      db.settings.lastResultSyncAttemptAt = completedAt;
+      if (sourceSuccessCount > 0) db.settings.lastResultSyncAt = completedAt;
+      db.settings.lastResultSourceUsed = sources.map(source => source.name).join(', ');
+      db.settings.lastResultSyncError = errors.join(' | ').slice(0, 1000);
+      db.settings.resultSyncState = sourceSuccessCount > 0 ? 'ok' : 'error';
+      db.settings.lastResultSyncSummary = {
+        at: completedAt,
+        sourceCount: sources.length,
+        sourceSuccessCount,
+        recognized,
+        imported,
+        corrected,
+        conflicts,
+        rejected,
+        touched
+      };
+
+      audit(
+        db,
+        'HF44_ASSOCIATED_RESULTS_SYNC',
+        `Fuentes ${sourceSuccessCount}/${sources.length} · reconocidos ${recognized} · nuevos ${imported} · bloqueados ${rejected}`,
+        'sistema'
+      );
+      writeDb(db);
+
+      if (recognized > 0 || imported > 0 || corrected > 0 || conflicts > 0) {
+        if (typeof wsNotifyPos === 'function') {
+          wsNotifyPos('results:update', { recognized, imported, corrected, conflicts, rejected, touched });
+        }
+        if (typeof wsNotifyAdmins === 'function') {
+          wsNotifyAdmins('sync:refresh', { source: 'hf44-associated-results', recognized, imported, corrected, conflicts, rejected, touched });
+        }
+        if (typeof wsEmitSyncRefresh === 'function') wsEmitSyncRefresh();
+        else if (typeof wsBroadcast === 'function') wsBroadcast('sync:refresh', { source: 'hf44-associated-results' });
+      }
+
+      return {
+        ok: sourceSuccessCount > 0,
+        sourceCount: sources.length,
+        sourceSuccessCount,
+        recognized,
+        imported,
+        corrected,
+        conflicts,
+        rejected,
+        touched,
+        errors,
+        details,
+        completedAt
+      };
+    }, { method: 'GET', path: '/api/results/live-associated' });
+  })();
+
+  hf44AssociatedRefreshPromise = job;
+  try {
+    const summary = await job;
+    hf44AssociatedLastAt = Date.now();
+    hf44AssociatedLastSummary = summary;
+    return summary;
+  } finally {
+    if (hf44AssociatedRefreshPromise === job) hf44AssociatedRefreshPromise = null;
+  }
+}
+
+setTimeout(() => {
+  hf44RefreshAssociatedResults(true).catch(error => console.error('[HF44][RESULTADOS URL] Inicio:', error.message));
+}, 12000);
+setInterval(() => {
+  hf44RefreshAssociatedResults(false).catch(error => console.error('[HF44][RESULTADOS URL] Intervalo:', error.message));
+}, HF44_ASSOCIATED_AUTO_INTERVAL_MS);
+/* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_END */
+
+
 const coreRequestHandler=async(req,res)=>{
   securityHeaders(req,res);
   const requestOrigin=String(req.headers.origin||'').trim();
@@ -14773,6 +14936,40 @@ const coreRequestHandler=async(req,res)=>{
     audit(db,'TICKET_REPRINT',`Reimpresión copia ${t.code}`,auth.user.username); writeDb(db);
     return send(res,200,{ok:true,data:{code:t.code,thermal,reprintOnly:true}});
   }
+
+  /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_BEGIN */
+  if (url.pathname === '/api/results/live-associated-health' && req.method === 'GET') {
+    const freshDb = readDb();
+    return send(res, 200, {
+      ok: true,
+      marker: 'HF44-RESULTS-ASSOCIATED-URLS',
+      activeSourceCount: hf44AssociatedSources(freshDb).length,
+      lastRefreshAt: hf44AssociatedLastAt || null,
+      lastSummary: hf44AssociatedLastSummary || null,
+      serverTime: now()
+    });
+  }
+  if (url.pathname === '/api/results/live-associated' && req.method === 'GET') {
+    const auth = requirePerm(req, res, db, 'results:read');
+    if (!auth) return;
+    const force = String(url.searchParams.get('force') || '') === '1';
+    const refresh = await hf44RefreshAssociatedResults(force);
+    const freshDb = readDb();
+    const filters = resultSearchFiltersFromUrl(url);
+    const data = filterCurrentResultsV189(freshDb, filters);
+    const ok = refresh.ok !== false || data.length > 0;
+    return send(res, ok ? 200 : 502, {
+      ok,
+      data,
+      total: data.length,
+      filters,
+      refresh,
+      dataRevision: dataRevisionOf(freshDb),
+      resultRevision: resultRevisionOf(freshDb),
+      serverTime: now()
+    });
+  }
+  /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_END */
 
   if(url.pathname==='/api/results/search' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'results:read'); if(!auth)return;
