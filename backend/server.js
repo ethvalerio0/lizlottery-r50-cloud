@@ -10117,6 +10117,7 @@ const ADMIN_SERVICE_DEFS=[
   {key:'loterias',perm:'lotteries:read',label:'Loterías',group:'Operación',tab:'loterias'},
   {key:'horarios',perm:'schedules:read',label:'Horarios',group:'Operación',tab:'horarios'},
   {key:'ventas',perm:'sales:create',label:'Ventas',group:'Ventas',tab:'ventas'},
+  {key:'recargas',perm:'sales:create',label:'Recargas',group:'Ventas',tab:'recargas',masterOnly:true},
   {key:'tickets',perm:'tickets:read',label:'Tickets',group:'Ventas',tab:'tickets'},
   {key:'validar',perm:'tickets:read',label:'Validar tickets',group:'Ventas',tab:'validar'},
   {key:'premios',perm:'tickets:pay',label:'Premios',group:'Ventas',tab:'premios'},
@@ -10468,6 +10469,7 @@ function requirePerm(req,res,db,perm){
 
 const GRANULAR_PERMISSION_DEFS=[
   {key:'vender',label:'Puede vender',group:'Ventas'},
+  {key:'recargas',label:'Puede vender recargas',group:'Ventas'},
   {key:'imprimir',label:'Puede imprimir',group:'Ventas'},
   {key:'pagar',label:'Puede pagar',group:'Ventas'},
   {key:'anular',label:'Puede anular',group:'Ventas'},
@@ -10488,7 +10490,7 @@ const GRANULAR_PERMISSION_DEFS=[
 ];
 function defaultModulePermissions(overrides={}){
   return {
-    vender:true, imprimir:true, pagar:false, anular:false, modificarTicket:false, copiar:true,
+    vender:true, recargas:false, imprimir:true, pagar:false, anular:false, modificarTicket:false, copiar:true,
     reportes:false, monitoreo:false, sincronizar:false, camara:false, qr:false, offline:false,
     diseno:false, reimprimir:false, cancelarPremios:false, editarJugadas:false, ligar:false, apk:true,
     ...overrides
@@ -16285,6 +16287,97 @@ const coreRequestHandler=async(req,res)=>{
     const analysis=await vf200AnalyzeAllSources(db,sources);
     return send(res,200,analysis);
   }
+// ==================== LIZLOTTERY HF53 · RECARGAS RD · ROUTES ====================
+  if(url.pathname==='/api/health/topups' && req.method==='GET'){
+    const settings=vf253TopupPublicSettings(db);
+    return send(res,200,{ok:true,module:'HF53_RECARGAS_RD',version:'HF53',provider:settings.provider,environment:settings.environment,realMoneyEnabled:settings.realMoneyEnabled,analysis:'IDEMPOTENT_STATUS_REQUERY'});
+  }
+  if(url.pathname==='/api/topups/bootstrap' && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;
+    if(!vf253CanSell(auth))return send(res,403,{ok:false,code:'TOPUPS_PERMISSION_DENIED',message:'Este usuario no tiene permiso para vender recargas'});
+    const settings=vf253TopupPublicSettings(db);let operators=[];let providerError='';
+    try{operators=await vf253ProviderOperators(db,false)}catch(error){providerError=String(error.message||error);operators=settings.provider==='mock'?vf253MockOperators():[]}
+    const products=vf253ProductsForOperators(operators,vf253EnsureTopupState(db));
+    const rows=vf253TopupScope(db,auth).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,100).map(vf253TopupPublicTransaction);
+    return send(res,200,{ok:true,settings,operators,products,transactions:rows,summary:vf253TopupSummary(vf253TopupScope(db,auth)),providerError});
+  }
+  if(url.pathname==='/api/topups/detect' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;
+    if(!vf253CanSell(auth))return send(res,403,{ok:false,code:'TOPUPS_PERMISSION_DENIED',message:'Este usuario no tiene permiso para vender recargas'});
+    const body=await readBody(req);const detected=await vf253DetectOperator(db,body.phone,body.operatorCode||body.operatorId||'');
+    return send(res,detected.ok?200:400,detected);
+  }
+  if(url.pathname==='/api/topups/quote' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;
+    if(!vf253CanSell(auth))return send(res,403,{ok:false,code:'TOPUPS_PERMISSION_DENIED',message:'Este usuario no tiene permiso para vender recargas'});
+    const body=await readBody(req),settings=vf253EnsureTopupState(db),phone=vf253NormalizePhone(body.phone);
+    if(!phone.ok)return send(res,400,phone);
+    let operators=[];try{operators=await vf253ProviderOperators(db,false)}catch(error){return send(res,502,{ok:false,code:'TOPUP_PROVIDER_UNAVAILABLE',message:String(error.message||error)})}
+    let operator=vf253FindOperator(operators,body.operatorId||body.operatorCode);
+    if(!operator){const detected=await vf253DetectOperator(db,body.phone,body.operatorCode||'');operator=detected.operator;if(!operator)return send(res,400,{ok:false,code:'TOPUP_OPERATOR_REQUIRED',message:'Confirme la compañía antes de continuar'})}
+    const amount=vf253ValidateAmount(settings,operator,body.amount);if(!amount.ok)return send(res,400,amount);
+    const saleAmount=amount.amount,estimatedCommission=Number((saleAmount*Number(settings.commissionPercent||0)/100).toFixed(2));
+    return send(res,200,{ok:true,phone,operator,amount:saleAmount,saleAmount,estimatedCommission,totalToCollect:saleAmount,product:{id:String(body.productId||`${operator.operatorId}:AIRTIME`),name:String(body.productName||`Recarga ${operator.name}`)},warning:vf253TopupPublicSettings(db).warning});
+  }
+  if(url.pathname==='/api/topups/transactions' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;
+    if(!vf253CanSell(auth))return send(res,403,{ok:false,code:'TOPUPS_PERMISSION_DENIED',message:'Este usuario no tiene permiso para vender recargas'});
+    const settings=vf253EnsureTopupState(db),publicSettings=vf253TopupPublicSettings(db);
+    if(settings.enabled===false)return send(res,423,{ok:false,code:'TOPUPS_DISABLED',message:'El módulo de recargas está desactivado'});
+    const body=await readBody(req),clientTxId=String(body.clientTxId||'').trim().slice(0,100);
+    if(!clientTxId||clientTxId.length<12)return send(res,400,{ok:false,code:'TOPUP_CLIENT_ID_REQUIRED',message:'Falta el identificador único de la operación'});
+    const existing=(db.topupTransactions||[]).find(x=>String(x.clientTxId)===clientTxId);
+    if(existing)return send(res,200,{ok:true,idempotent:true,data:vf253TopupPublicTransaction(existing),message:'La operación ya existía; no se volvió a enviar'});
+    const phone=vf253NormalizePhone(body.phone);if(!phone.ok)return send(res,400,phone);
+    let operators=[];try{operators=await vf253ProviderOperators(db,false)}catch(error){return send(res,502,{ok:false,code:'TOPUP_PROVIDER_UNAVAILABLE',message:String(error.message||error)})}
+    let operator=vf253FindOperator(operators,body.operatorId||body.operatorCode);
+    if(!operator){const detected=await vf253DetectOperator(db,body.phone,body.operatorCode||'');operator=detected.operator;if(!operator)return send(res,400,{ok:false,code:'TOPUP_OPERATOR_REQUIRED',message:'Confirme la compañía antes de enviar la recarga'})}
+    const validAmount=vf253ValidateAmount(settings,operator,body.amount);if(!validAmount.ok)return send(res,400,validAmount);
+    const branchId=Number(auth.user.branchId||(auth.user.branchIds||[])[0]||(db.branches||[])[0]?.id||0);
+    if(!branchId)return send(res,400,{ok:false,code:'TOPUP_BRANCH_REQUIRED',message:'El usuario no tiene banca asignada'});
+    const tx={id:uid(),receiptNumber:'REC-'+String(uid()).slice(-10),clientTxId,status:'SENDING',providerStatus:'PREPARED',provider:settings.provider,environment:publicSettings.environment,providerTransactionId:'',operatorTransactionId:'',operatorId:String(operator.operatorId),operatorCode:operator.code,operatorName:operator.name,phone:phone.national,phoneE164:phone.e164,phoneDisplay:phone.display,productId:String(body.productId||`${operator.operatorId}:AIRTIME`),productName:String(body.productName||`Recarga ${operator.name}`),amount:validAmount.amount,saleAmount:validAmount.amount,cost:null,profit:null,currency:'DOP',branchId,userId:auth.user.id,username:auth.user.username||auth.user.name||'',managedByUserId:auth.user.managedByUserId||null,createdAt:now(),updatedAt:now(),completedAt:null,errorCode:'',message:'Preparando envío',mock:settings.provider==='mock'};
+    db.topupTransactions.unshift(tx);vf253RecordTopupAudit(db,'TOPUP_PREPARED',tx,auth.user.username,'Operación guardada antes de contactar al proveedor');
+    writeDb(db);
+    try{
+      const result=await vf253SubmitProviderTopup(db,tx);Object.assign(tx,result);tx.updatedAt=now();if(tx.status==='COMPLETED'){tx.completedAt=now();tx.profit=tx.cost==null?null:Number((tx.saleAmount-tx.cost).toFixed(2))}
+      vf253RecordTopupAudit(db,'TOPUP_PROVIDER_RESPONSE',tx,auth.user.username,tx.message);audit(db,'TOPUP_CREATED',`${tx.operatorName} ${tx.phoneDisplay} RD$${tx.amount} · ${tx.status}`,auth.user.username);writeDb(db);
+      wsNotifyAdmins('sync:refresh',{source:'topups',transaction:vf253TopupPublicTransaction(tx)});wsEmitSyncRefresh();
+      return send(res,tx.status==='PENDING'?202:201,{ok:true,data:vf253TopupPublicTransaction(tx),message:tx.message});
+    }catch(error){
+      const uncertain=['AbortError','NETWORK_ERROR','TOPUP_PROVIDER_UNAVAILABLE'].includes(String(error.name||error.code||''))||/timeout|network|conectar|fetch/i.test(String(error.message||''));
+      tx.status=uncertain?'UNKNOWN':'FAILED';tx.providerStatus=uncertain?'RESPONSE_UNKNOWN':'ERROR';tx.errorCode=String(error.code||error.name||'TOPUP_PROVIDER_ERROR');tx.message=uncertain?'No se recibió respuesta definitiva. Consulte el estado antes de reintentar.':String(error.message||'El proveedor rechazó la operación');tx.updatedAt=now();vf253RecordTopupAudit(db,'TOPUP_PROVIDER_ERROR',tx,auth.user.username,tx.message);audit(db,'TOPUP_ERROR',`${tx.operatorName} ${tx.phoneDisplay} · ${tx.status} · ${tx.errorCode}`,auth.user.username);writeDb(db);return send(res,uncertain?202:502,{ok:uncertain,data:vf253TopupPublicTransaction(tx),message:tx.message,uncertain});
+    }
+  }
+  const vf253TopupRead=url.pathname.match(/^\/api\/topups\/transactions\/([^/]+)$/);
+  if(vf253TopupRead && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;const tx=vf253TopupScope(db,auth).find(x=>String(x.id)===decodeURIComponent(vf253TopupRead[1])||String(x.clientTxId)===decodeURIComponent(vf253TopupRead[1]));if(!tx)return send(res,404,{ok:false,message:'Recarga no encontrada'});return send(res,200,{ok:true,data:vf253TopupPublicTransaction(tx)});
+  }
+  const vf253TopupStatus=url.pathname.match(/^\/api\/topups\/transactions\/([^/]+)\/status$/);
+  if(vf253TopupStatus && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'sales:create');if(!auth)return;const tx=vf253TopupScope(db,auth).find(x=>String(x.id)===decodeURIComponent(vf253TopupStatus[1])||String(x.clientTxId)===decodeURIComponent(vf253TopupStatus[1]));if(!tx)return send(res,404,{ok:false,message:'Recarga no encontrada'});
+    try{await vf253RefreshProviderTransaction(db,tx);vf253RecordTopupAudit(db,'TOPUP_STATUS_CHECK',tx,auth.user.username,tx.message);writeDb(db);return send(res,200,{ok:true,data:vf253TopupPublicTransaction(tx),message:tx.message})}catch(error){tx.status=tx.status==='SENDING'?'UNKNOWN':tx.status;tx.message='No se pudo confirmar el estado todavía. No reenvíe la recarga.';tx.updatedAt=now();vf253RecordTopupAudit(db,'TOPUP_STATUS_ERROR',tx,auth.user.username,String(error.message||error));writeDb(db);return send(res,202,{ok:true,uncertain:true,data:vf253TopupPublicTransaction(tx),message:tx.message})}
+  }
+  if(url.pathname==='/api/topups/admin/dashboard' && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;const rows=vf253TopupScope(db,auth).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    let balance=null,balanceError='';try{balance=await vf253ProviderBalance(db)}catch(error){balanceError=String(error.message||error)}
+    return send(res,200,{ok:true,settings:vf253TopupPublicSettings(db),summary:vf253TopupSummary(rows),transactions:rows.slice(0,300).map(vf253TopupPublicTransaction),audit:(db.topupAudit||[]).slice(0,100),balance,balanceError});
+  }
+  if(url.pathname==='/api/topups/admin/settings' && req.method==='PATCH'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede configurar el proveedor de recargas'});
+    const body=await readBody(req),settings=vf253EnsureTopupState(db);const provider=String(body.provider||settings.provider).toLowerCase();
+    if(!['mock','reloadly'].includes(provider))return send(res,400,{ok:false,message:'Proveedor no permitido'});
+    settings.enabled=body.enabled!==undefined?body.enabled!==false:settings.enabled;settings.provider=provider;settings.allowSandboxSales=body.allowSandboxSales!==undefined?body.allowSandboxSales!==false:settings.allowSandboxSales;settings.minAmount=Math.max(1,Number(body.minAmount??settings.minAmount));settings.maxAmount=Math.max(settings.minAmount,Number(body.maxAmount??settings.maxAmount));settings.commissionPercent=Math.max(0,Math.min(100,Number(body.commissionPercent??settings.commissionPercent)));settings.receiptFooter=String(body.receiptFooter??settings.receiptFooter).slice(0,160);
+    if(Array.isArray(body.suggestedAmounts)){const values=body.suggestedAmounts.map(Number).filter(x=>x>=settings.minAmount&&x<=settings.maxAmount);if(values.length)settings.suggestedAmounts=[...new Set(values)].sort((a,b)=>a-b)}
+    if(body.providerSalesEnabled===true){if(String(body.confirmation||'').trim()!=='ACTIVAR RECARGAS REALES')return send(res,400,{ok:false,code:'TOPUP_CONFIRMATION_REQUIRED',message:'Escriba exactamente ACTIVAR RECARGAS REALES'});const env=vf253TopupEnv();if(provider!=='reloadly'||env.environment!=='production'||!env.credentialsReady)return send(res,400,{ok:false,code:'TOPUP_LIVE_REQUIREMENTS',message:'Para activar dinero real se requieren Reloadly Production y credenciales válidas en Render'});settings.providerSalesEnabled=true}else if(body.providerSalesEnabled===false)settings.providerSalesEnabled=false;
+    settings.updatedAt=now();settings.updatedBy=auth.user.username;audit(db,'TOPUP_SETTINGS_UPDATED',`Proveedor ${settings.provider} · reales ${settings.providerSalesEnabled?'sí':'no'}`,auth.user.username);writeDb(db);wsNotifyAdmins('sync:refresh',{source:'topup-settings'});wsEmitSyncRefresh();return send(res,200,{ok:true,settings:vf253TopupPublicSettings(db),message:'Configuración de recargas guardada'});
+  }
+  if(url.pathname==='/api/topups/admin/catalog/refresh' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;try{const operators=await vf253ProviderOperators(db,true);writeDb(db,{bumpRevision:false});return send(res,200,{ok:true,operators,products:vf253ProductsForOperators(operators,vf253EnsureTopupState(db)),message:'Catálogo actualizado'})}catch(error){return send(res,502,{ok:false,message:String(error.message||error)})}
+  }
+  if(url.pathname==='/api/topups/admin/balance' && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;try{return send(res,200,{ok:true,data:await vf253ProviderBalance(db)})}catch(error){return send(res,502,{ok:false,message:String(error.message||error)})}
+  }
+// ==================== FIN LIZLOTTERY HF53 · RECARGAS RD · ROUTES ====================
   if(url.pathname==='/api/results/import-sources' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
     const sources=(db.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
@@ -18021,3 +18114,266 @@ async function vf200AnalyzeAllSources(db,sources){const startedAt=Date.now(),tod
   const consensus=[];for(const [drawKey,variants] of consensusMap){const flat=[...variants.entries()].map(([numbers,rows])=>({numbers,count:rows.length,sources:rows.map(x=>x.sourceName)})),total=flat.reduce((a,x)=>a+x.count,0),state=variants.size>1?'DISCREPANCIA_ENTRE_URLS':total>=2?'CONFIRMADO_VARIAS_FUENTES':'UNA_SOLA_FUENTE';consensus.push({drawKey,state,total,variants:flat});for(const variant of variants.values())for(const item of variant){item.row.consensusState=state;item.row.consensusCount=total}}
   const allCandidates=details.flatMap(x=>x.candidates||[]),allRejected=details.flatMap(x=>x.rejected||[]);const countState=state=>allCandidates.filter(x=>x.analysisState===state).length,countRejected=category=>allRejected.filter(x=>x.category===category).length;return {ok:true,version:'HF51',generatedAt:now(),today,durationMs:Date.now()-startedAt,summary:{sourcesAnalyzed:details.length,sourcesOk:details.filter(x=>x.ok).length,sourcesError:details.filter(x=>!x.ok).length,webResultsDetected:allCandidates.length,coincide:countState('COINCIDE'),readyReview:countState('LISTO_PARA_REVISAR'),conflicts:countState('CONFLICTO'),unmapped:countState('SIN_MAPEO')+countRejected('SIN_MAPEO'),pendingPublication:countRejected('PENDIENTE_PUBLICACION'),invalidOrBlocked:allRejected.length-countRejected('PENDIENTE_PUBLICACION')-countRejected('SIN_MAPEO'),multiSourceConfirmed:allCandidates.filter(x=>x.consensusState==='CONFIRMADO_VARIAS_FUENTES').length,sourceDisagreements:consensus.filter(x=>x.state==='DISCREPANCIA_ENTRE_URLS').length},sources:details,consensus:consensus.sort((a,b)=>b.total-a.total)}}
 // ==================== FIN HF51 CENTRO DE FUENTES EN VIVO ====================
+// ==================== LIZLOTTERY HF53 · RECARGAS RD · HELPERS ====================
+const VF253_TOPUP_COUNTRY_ISO='DO';
+const VF253_TOPUP_COUNTRY_DIAL='1';
+const VF253_TOPUP_FINAL_STATES=new Set(['COMPLETED','FAILED','REVERSED','CANCELLED','REJECTED']);
+let vf253ReloadlyTokenCache={token:'',expiresAt:0,audience:''};
+
+function vf253TopupEnv(){
+  const environment=String(process.env.RELOADLY_ENV||process.env.VF_TOPUP_ENV||'sandbox').trim().toLowerCase()==='production'?'production':'sandbox';
+  const baseUrl=environment==='production'?'https://topups.reloadly.com':'https://topups-sandbox.reloadly.com';
+  return {
+    environment,
+    baseUrl,
+    audience:String(process.env.RELOADLY_AUDIENCE||baseUrl).trim(),
+    clientId:String(process.env.RELOADLY_CLIENT_ID||'').trim(),
+    clientSecret:String(process.env.RELOADLY_CLIENT_SECRET||'').trim(),
+    senderPhone:String(process.env.RELOADLY_SENDER_PHONE||'').replace(/\D/g,''),
+    credentialsReady:!!String(process.env.RELOADLY_CLIENT_ID||'').trim()&&!!String(process.env.RELOADLY_CLIENT_SECRET||'').trim()
+  };
+}
+
+function vf253EnsureTopupState(db){
+  db.topupTransactions ||= [];
+  db.topupAudit ||= [];
+  db.settings ||= {};
+  const current=(db.settings.topups&&typeof db.settings.topups==='object'&&!Array.isArray(db.settings.topups))?db.settings.topups:{};
+  db.settings.topups={
+    enabled:current.enabled!==false,
+    provider:String(current.provider||'mock').toLowerCase()==='reloadly'?'reloadly':'mock',
+    environment:String(current.environment||'sandbox').toLowerCase()==='production'?'production':'sandbox',
+    providerSalesEnabled:current.providerSalesEnabled===true,
+    allowSandboxSales:current.allowSandboxSales!==false,
+    countryIso:'DO',
+    currency:'DOP',
+    minAmount:Math.max(1,Number(current.minAmount||25)),
+    maxAmount:Math.max(25,Number(current.maxAmount||5000)),
+    suggestedAmounts:Array.isArray(current.suggestedAmounts)&&current.suggestedAmounts.length?current.suggestedAmounts.map(Number).filter(x=>x>0):[25,50,75,100,150,200,250,300,500,1000],
+    commissionPercent:Math.max(0,Math.min(100,Number(current.commissionPercent||0))),
+    receiptFooter:String(current.receiptFooter||'Gracias por preferirnos').slice(0,160),
+    updatedAt:current.updatedAt||null,
+    updatedBy:current.updatedBy||''
+  };
+  db.topupTransactions=db.topupTransactions.slice(0,25000);
+  db.topupAudit=db.topupAudit.slice(0,5000);
+  return db.settings.topups;
+}
+
+function vf253TopupPublicSettings(db){
+  const settings=vf253EnsureTopupState(db),env=vf253TopupEnv();
+  const provider=settings.provider==='reloadly'?'reloadly':'mock';
+  const effectiveEnvironment=provider==='reloadly'?env.environment:'mock';
+  const realMoney=provider==='reloadly'&&effectiveEnvironment==='production'&&settings.providerSalesEnabled===true&&env.credentialsReady;
+  const sandbox=provider==='mock'||effectiveEnvironment==='sandbox';
+  return {
+    enabled:settings.enabled!==false,
+    provider,
+    environment:effectiveEnvironment,
+    credentialsReady:provider==='mock'||env.credentialsReady,
+    providerSalesEnabled:settings.providerSalesEnabled===true,
+    realMoneyEnabled:realMoney,
+    sandbox,
+    countryIso:'DO',currency:'DOP',minAmount:settings.minAmount,maxAmount:settings.maxAmount,
+    suggestedAmounts:settings.suggestedAmounts,commissionPercent:settings.commissionPercent,
+    receiptFooter:settings.receiptFooter,
+    warning:realMoney?'RECARGAS REALES ACTIVADAS':(provider==='reloadly'?'MODO SANDBOX · NO ENTREGA SALDO REAL':'PROVEEDOR SIMULADO · NO ENTREGA SALDO REAL')
+  };
+}
+
+function vf253NormalizePhone(value){
+  let digits=String(value||'').replace(/\D/g,'');
+  if(digits.startsWith('001'))digits=digits.slice(3);
+  if(digits.length===11&&digits.startsWith('1'))digits=digits.slice(1);
+  if(digits.length!==10)return {ok:false,message:'El teléfono debe tener 10 dígitos de República Dominicana'};
+  const area=digits.slice(0,3);
+  if(!['809','829','849'].includes(area))return {ok:false,message:'Use un número dominicano con código 809, 829 o 849'};
+  return {ok:true,national:digits,e164:'1'+digits,display:`${area}-${digits.slice(3,6)}-${digits.slice(6)}`};
+}
+
+function vf253OperatorCode(name){
+  const key=String(name||'').toLowerCase();
+  if(key.includes('claro')||key.includes('codetel'))return 'CLARO';
+  if(key.includes('altice')||key.includes('orange')||key.includes('tricom'))return 'ALTICE';
+  if(key.includes('viva')||key.includes('trilogy'))return 'VIVA';
+  return String(name||'OPERADOR').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'OPERADOR';
+}
+
+function vf253MockOperators(){
+  return [
+    {id:'MOCK-CLARO',operatorId:'MOCK-CLARO',code:'CLARO',name:'Claro',countryIso:'DO',supportsLocalAmounts:true,denominationType:'RANGE',mock:true},
+    {id:'MOCK-ALTICE',operatorId:'MOCK-ALTICE',code:'ALTICE',name:'Altice',countryIso:'DO',supportsLocalAmounts:true,denominationType:'RANGE',mock:true},
+    {id:'MOCK-VIVA',operatorId:'MOCK-VIVA',code:'VIVA',name:'Viva',countryIso:'DO',supportsLocalAmounts:true,denominationType:'RANGE',mock:true}
+  ];
+}
+
+function vf253NormalizeOperator(raw){
+  const id=raw?.operatorId??raw?.id??'';
+  const name=String(raw?.name||raw?.operatorName||'Operador').trim();
+  const amounts=[...(Array.isArray(raw?.localFixedAmounts)?raw.localFixedAmounts:[]),...(Array.isArray(raw?.fixedAmounts)?raw.fixedAmounts:[]),...(Array.isArray(raw?.suggestedAmounts)?raw.suggestedAmounts:[])].map(Number).filter(x=>x>0);
+  return {
+    id:String(id),operatorId:String(id),code:vf253OperatorCode(name),name,
+    countryIso:String(raw?.country?.isoName||raw?.countryIso||'DO'),
+    supportsLocalAmounts:raw?.supportsLocalAmounts!==false,
+    denominationType:String(raw?.denominationType||((amounts.length)?'FIXED':'RANGE')).toUpperCase(),
+    minAmount:Number(raw?.localMinAmount||raw?.minAmount||25),maxAmount:Number(raw?.localMaxAmount||raw?.maxAmount||5000),
+    suggestedAmounts:[...new Set(amounts)].sort((a,b)=>a-b).slice(0,80),
+    data:raw?.data===true,bundle:raw?.bundle===true,comboProduct:raw?.comboProduct===true,pin:raw?.pin===true,
+    currencyCode:String(raw?.destinationCurrencyCode||raw?.currencyCode||'DOP'),mock:raw?.mock===true
+  };
+}
+
+function vf253ProductsForOperators(operators,settings){
+  return (operators||[]).map(op=>{
+    const amounts=op.suggestedAmounts?.length?op.suggestedAmounts:settings.suggestedAmounts;
+    return {
+      id:`${op.operatorId}:AIRTIME`,operatorId:String(op.operatorId),operatorCode:op.code,operatorName:op.name,
+      type:op.data||op.bundle||op.comboProduct?'AIRTIME_OR_PACKAGE':'AIRTIME',name:`Recarga ${op.name}`,
+      denominationType:op.denominationType||'RANGE',minAmount:Number(op.minAmount||settings.minAmount),maxAmount:Number(op.maxAmount||settings.maxAmount),
+      suggestedAmounts:amounts,providerCatalog:true,mock:op.mock===true,
+      description:op.mock===true?'Prueba sin dinero real. El catálogo de paquetes llegará desde el proveedor conectado.':'Saldo, datos o paquete según el catálogo vigente del proveedor.'
+    };
+  });
+}
+
+async function vf253FetchJson(url,options={}){
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),Number(options.timeoutMs||15000));
+  try{
+    const response=await fetch(url,{method:options.method||'GET',headers:options.headers||{},body:options.body===undefined?undefined:JSON.stringify(options.body),signal:controller.signal});
+    const text=await response.text();let json={};try{json=text?JSON.parse(text):{}}catch{json={raw:text.slice(0,1000)}}
+    if(!response.ok){const error=new Error(String(json.message||json.error||`HTTP ${response.status}`));error.status=response.status;error.code=String(json.errorCode||json.code||'PROVIDER_HTTP_ERROR');error.providerBody=json;throw error}
+    return json;
+  }finally{clearTimeout(timeout)}
+}
+
+async function vf253ReloadlyToken(){
+  const env=vf253TopupEnv();if(!env.credentialsReady)throw Object.assign(new Error('Faltan RELOADLY_CLIENT_ID y RELOADLY_CLIENT_SECRET en Render'),{code:'TOPUP_CREDENTIALS_MISSING'});
+  if(vf253ReloadlyTokenCache.token&&vf253ReloadlyTokenCache.expiresAt>Date.now()+60000&&vf253ReloadlyTokenCache.audience===env.audience)return vf253ReloadlyTokenCache.token;
+  const json=await vf253FetchJson('https://auth.reloadly.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:{client_id:env.clientId,client_secret:env.clientSecret,grant_type:'client_credentials',audience:env.audience},timeoutMs:18000});
+  const token=String(json.access_token||'');if(!token)throw Object.assign(new Error('Reloadly no devolvió access_token'),{code:'TOPUP_TOKEN_EMPTY'});
+  vf253ReloadlyTokenCache={token,expiresAt:Date.now()+Math.max(300,Number(json.expires_in||3600))*1000,audience:env.audience};return token;
+}
+
+async function vf253ReloadlyRequest(pathname,options={}){
+  const env=vf253TopupEnv(),token=await vf253ReloadlyToken();
+  return vf253FetchJson(env.baseUrl+pathname,{method:options.method||'GET',headers:{'Authorization':'Bearer '+token,'Accept':'application/com.reloadly.topups-v1+json','Content-Type':'application/json'},body:options.body,timeoutMs:options.timeoutMs||20000});
+}
+
+async function vf253ProviderOperators(db,force=false){
+  const settings=vf253EnsureTopupState(db);
+  if(settings.provider!=='reloadly')return vf253MockOperators();
+  const cached=db.settings.topups.operatorCache;
+  if(!force&&cached&&Array.isArray(cached.rows)&&Date.now()-Number(cached.savedMs||0)<15*60*1000)return cached.rows;
+  const query='?suggestedAmountsMap=true&suggestedAmounts=true&includePin=false&includeData=true&includeBundles=true&includeCombo=true';
+  const rows=await vf253ReloadlyRequest('/operators/countries/DO'+query);
+  const normalized=(Array.isArray(rows)?rows:rows?.content||[]).map(vf253NormalizeOperator).filter(x=>['CLARO','ALTICE','VIVA'].includes(x.code)||/dominican|república dominicana|dominicana/i.test(x.name));
+  db.settings.topups.operatorCache={savedMs:Date.now(),savedAt:now(),rows:normalized};
+  return normalized;
+}
+
+async function vf253ProviderBalance(db){
+  const settings=vf253EnsureTopupState(db);
+  if(settings.provider!=='reloadly')return {balance:null,currencyCode:'DOP',mock:true,message:'El proveedor simulado no usa fondos reales'};
+  const json=await vf253ReloadlyRequest('/accounts/balance');
+  return {balance:Number(json.balance||0),currencyCode:String(json.currencyCode||''),currencyName:String(json.currencyName||''),updatedAt:json.updatedAt||now(),mock:false};
+}
+
+async function vf253DetectOperator(db,phone,operatorHint=''){
+  const normalized=vf253NormalizePhone(phone);if(!normalized.ok)return normalized;
+  const settings=vf253EnsureTopupState(db),hint=vf253OperatorCode(operatorHint);
+  if(settings.provider!=='reloadly'){
+    const operators=vf253MockOperators();const selected=operators.find(x=>x.code===hint)||null;
+    return {ok:true,phone:normalized,operator:selected,requiresManual:!selected,warning:'La portabilidad numérica impide confirmar la compañía por el prefijo. Selecciónela manualmente en modo prueba.'};
+  }
+  try{
+    const raw=await vf253ReloadlyRequest(`/operators/auto-detect/phone/${encodeURIComponent(normalized.e164)}/countries/DO?suggestedAmountsMap=true&suggestedAmounts=true`);
+    const operator=vf253NormalizeOperator(raw);return {ok:true,phone:normalized,operator,requiresManual:false,warning:''};
+  }catch(error){
+    const operators=await vf253ProviderOperators(db,false),selected=operators.find(x=>x.code===hint)||null;
+    return {ok:true,phone:normalized,operator:selected,requiresManual:!selected,warning:'No se pudo detectar automáticamente. Confirme la compañía antes de vender.',providerError:String(error.message||error)};
+  }
+}
+
+function vf253FindOperator(operators,value){
+  const key=String(value||'').trim().toUpperCase();return (operators||[]).find(x=>String(x.operatorId)===String(value)||String(x.id)===String(value)||x.code===key)||null;
+}
+
+function vf253ValidateAmount(settings,operator,amount){
+  const value=Number(amount);if(!Number.isFinite(value)||value<=0)return {ok:false,message:'Monto inválido'};
+  const min=Math.max(Number(settings.minAmount||25),Number(operator?.minAmount||0));const max=Math.min(Number(settings.maxAmount||5000),Number(operator?.maxAmount||settings.maxAmount||5000));
+  if(value<min||value>max)return {ok:false,message:`El monto permitido es de RD$${min} a RD$${max}`};
+  const fixed=(operator?.suggestedAmounts||[]).map(Number).filter(x=>x>0);if(String(operator?.denominationType||'').toUpperCase()==='FIXED'&&fixed.length&&!fixed.some(x=>Math.abs(x-value)<0.001))return {ok:false,message:'Seleccione uno de los montos permitidos por el operador',allowedAmounts:fixed};
+  return {ok:true,amount:Number(value.toFixed(2)),min,max};
+}
+
+function vf253TopupScope(db,auth){
+  if(!auth||isSuperAdmin(auth))return db.topupTransactions||[];
+  const branchIds=new Set((scopedBranchIds(auth)||[]).map(Number));
+  if(Number(auth.user?.roleId)===2)return (db.topupTransactions||[]).filter(x=>Number(x.userId)===Number(auth.user.id));
+  return (db.topupTransactions||[]).filter(x=>branchIds.has(Number(x.branchId))||Number(x.managedByUserId||0)===Number(auth.user.id));
+}
+
+function vf253TopupPublicTransaction(tx){
+  if(!tx)return null;
+  return {id:tx.id,clientTxId:tx.clientTxId,status:tx.status,providerStatus:tx.providerStatus||'',provider:tx.provider,environment:tx.environment,providerTransactionId:tx.providerTransactionId||'',operatorId:tx.operatorId,operatorCode:tx.operatorCode,operatorName:tx.operatorName,phone:tx.phone,phoneDisplay:tx.phoneDisplay,productId:tx.productId,productName:tx.productName,amount:tx.amount,saleAmount:tx.saleAmount,cost:tx.cost??null,profit:tx.profit??null,currency:tx.currency||'DOP',branchId:tx.branchId,userId:tx.userId,username:tx.username,createdAt:tx.createdAt,updatedAt:tx.updatedAt,completedAt:tx.completedAt||null,errorCode:tx.errorCode||'',message:tx.message||'',mock:tx.mock===true,receiptNumber:tx.receiptNumber||tx.id};
+}
+
+function vf253MapProviderStatus(value){
+  const status=String(value||'').toUpperCase();
+  if(['SUCCESSFUL','COMPLETED','SUCCESS'].includes(status))return 'COMPLETED';
+  if(['FAILED','REJECTED','DECLINED','CANCELLED'].includes(status))return status==='CANCELLED'?'CANCELLED':'FAILED';
+  if(status==='REVERSED')return 'REVERSED';
+  return 'PENDING';
+}
+
+async function vf253SubmitProviderTopup(db,tx){
+  const settings=vf253EnsureTopupState(db);
+  if(settings.provider==='mock'){
+    const last4=String(tx.phone||'').slice(-4);let status='COMPLETED',message='Recarga simulada completada';
+    if(last4==='9999'){status='FAILED';message='Fallo simulado para probar devoluciones y manejo de errores'}
+    else if(last4==='0000'){status='PENDING';message='Pendiente simulada. Consulte el estado después de unos segundos.'}
+    const mockCommission=Number((Number(tx.amount)*Number(settings.commissionPercent||0)/100).toFixed(2));
+    const mockCost=Number((Number(tx.amount)-mockCommission).toFixed(2));
+    return {status,providerStatus:status,providerTransactionId:'MOCK-'+String(tx.id).replace(/[^A-Z0-9]/gi,''),operatorTransactionId:'',cost:status==='COMPLETED'?mockCost:null,message,mock:true};
+  }
+  const env=vf253TopupEnv();
+  if(env.environment==='production'&&settings.providerSalesEnabled!==true)throw Object.assign(new Error('Las recargas reales están desactivadas en el panel Master'),{code:'TOPUP_LIVE_DISABLED'});
+  if(env.environment==='sandbox'&&settings.allowSandboxSales===false)throw Object.assign(new Error('Las pruebas sandbox están desactivadas'),{code:'TOPUP_SANDBOX_DISABLED'});
+  const numericOperatorId=Number(tx.operatorId);
+  const body={operatorId:Number.isFinite(numericOperatorId)?numericOperatorId:tx.operatorId,amount:Number(tx.amount),useLocalAmount:true,customIdentifier:String(tx.clientTxId),recipientPhone:{countryCode:'DO',number:String(tx.phone)}};
+  if(env.senderPhone)body.senderPhone={countryCode:'DO',number:env.senderPhone};
+  const json=await vf253ReloadlyRequest('/topups-async',{method:'POST',body,timeoutMs:30000});
+  return {status:'PENDING',providerStatus:'SUBMITTED',providerTransactionId:String(json.transactionId||''),operatorTransactionId:'',cost:null,message:'Solicitud enviada al proveedor. Consulte el estado.',mock:false};
+}
+
+async function vf253ReloadlyFindByCustomIdentifier(clientTxId){
+  const json=await vf253ReloadlyRequest('/topups/reports/transactions?size=20&page=1&customIdentifier='+encodeURIComponent(clientTxId));
+  const rows=Array.isArray(json)?json:(json?.content||json?.data||[]);return rows.find(x=>String(x.customIdentifier||'')===String(clientTxId))||rows[0]||null;
+}
+
+async function vf253RefreshProviderTransaction(db,tx){
+  if(VF253_TOPUP_FINAL_STATES.has(String(tx.status||'')))return tx;
+  if(tx.mock){
+    if(tx.status==='PENDING'&&Date.now()-new Date(tx.createdAt).getTime()>=5000){tx.status='COMPLETED';tx.providerStatus='COMPLETED';const mockCommission=Number((Number(tx.amount)*Number(vf253EnsureTopupState(db).commissionPercent||0)/100).toFixed(2));tx.cost=Number((Number(tx.amount)-mockCommission).toFixed(2));tx.profit=Number((Number(tx.saleAmount)-Number(tx.cost)).toFixed(2));tx.message='Recarga simulada completada al consultar el estado';tx.completedAt=now();tx.updatedAt=now()}
+    return tx;
+  }
+  let raw=null;
+  if(tx.providerTransactionId)raw=await vf253ReloadlyRequest(`/topups/${encodeURIComponent(tx.providerTransactionId)}/status`);
+  else raw=await vf253ReloadlyFindByCustomIdentifier(tx.clientTxId);
+  const detail=raw?.transaction||raw||{};const mapped=vf253MapProviderStatus(raw?.status||detail.status);
+  tx.status=mapped;tx.providerStatus=String(raw?.status||detail.status||mapped);tx.providerTransactionId=String(detail.transactionId||tx.providerTransactionId||'');tx.operatorTransactionId=String(detail.operatorTransactionId||tx.operatorTransactionId||'');
+  const cost=Number(detail.balanceInfo?.cost??detail.requestedAmount??NaN);if(Number.isFinite(cost))tx.cost=cost;
+  if(mapped==='COMPLETED'){tx.completedAt=tx.completedAt||now();tx.message='Recarga confirmada por el proveedor'}
+  else if(mapped==='FAILED'||mapped==='CANCELLED'){tx.message=String(raw?.message||detail.message||'El proveedor rechazó la recarga');tx.errorCode=String(raw?.code||raw?.errorCode||detail.errorCode||mapped)}
+  else if(mapped==='REVERSED'){tx.message='El proveedor revirtió una recarga previamente completada'}
+  tx.profit=tx.cost===null||tx.cost===undefined?null:Number((Number(tx.saleAmount)-Number(tx.cost)).toFixed(2));tx.updatedAt=now();return tx;
+}
+
+function vf253TopupSummary(rows){
+  const list=rows||[],completed=list.filter(x=>x.status==='COMPLETED'),pending=list.filter(x=>['CREATED','SENDING','PENDING','UNKNOWN'].includes(x.status)),failed=list.filter(x=>['FAILED','CANCELLED','REJECTED'].includes(x.status)),reversed=list.filter(x=>x.status==='REVERSED');
+  return {transactions:list.length,completed:completed.length,pending:pending.length,failed:failed.length,reversed:reversed.length,sold:completed.reduce((a,x)=>a+Number(x.saleAmount||0),0),cost:completed.reduce((a,x)=>a+Number(x.cost||0),0),profit:completed.reduce((a,x)=>a+Number(x.profit||0),0)};
+}
+
+function vf253CanSell(auth){return !!auth&&(isSuperAdmin(auth)||normalizeModulePermissions(auth.user?.modulePermissions||{}).recargas===true)}
+function vf253RecordTopupAudit(db,type,tx,actor,message=''){db.topupAudit ||= [];db.topupAudit.unshift({id:uid(),type,transactionId:tx?.id||'',clientTxId:tx?.clientTxId||'',status:tx?.status||'',user:actor||'',message:String(message||''),createdAt:now()});db.topupAudit=db.topupAudit.slice(0,5000)}
+// ==================== FIN LIZLOTTERY HF53 · RECARGAS RD · HELPERS ====================
