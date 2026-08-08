@@ -6226,7 +6226,7 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     document.head.appendChild(st);
   }
 
-  function applyTheme(){
+  function applyTheme(){return;/* HF62_F1_THEME_DISABLED */
     if(!document.body)return;
     var p=palette();
     var root=document.documentElement;
@@ -6779,161 +6779,172 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   setTimeout(applyTheme,800);
 })();
 
-/* LIZLOTTERY_HF61_SINGLE_THEME_ENGINE_JS */
+
+/* LIZLOTTERY_HF62_F1_BASE_VISUAL_JS */
 (function(){
   'use strict';
 
-  if(window.__lizHf61SingleThemeEngine)return;
-  window.__lizHf61SingleThemeEngine=true;
+  if(window.__lizHf62F1BaseVisual)return;
+  window.__lizHf62F1BaseVisual=true;
 
-  function parseHex(value,fallback){
-    var v=String(value||'').trim();
-    if(/^#[0-9a-f]{3}$/i.test(v)){
-      v='#'+v.slice(1).split('').map(function(x){return x+x}).join('');
-    }
-    return /^#[0-9a-f]{6}$/i.test(v)?v:fallback;
-  }
+  var OLD_VISUAL_STYLE_IDS=[
+    'vf60-design-priority-style',
+    'vf60-v4-strict-theme',
+    'vf-subadmin-theme-v2'
+  ];
 
-  function rgb(hex){
-    var h=parseHex(hex,'#000000').slice(1);
-    return [
-      parseInt(h.slice(0,2),16),
-      parseInt(h.slice(2,4),16),
-      parseInt(h.slice(4,6),16)
-    ];
-  }
-
-  function luminance(hex){
-    var c=rgb(hex).map(function(v){
-      v=v/255;
-      return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);
-    });
-    return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
-  }
-
-  function contrast(a,b){
-    var x=luminance(a),y=luminance(b);
-    var hi=Math.max(x,y),lo=Math.min(x,y);
-    return (hi+0.05)/(lo+0.05);
-  }
-
-  function safeText(bg,preferred){
-    bg=parseHex(bg,'#ffffff');
-    preferred=parseHex(preferred,'#172a3a');
-
-    if(contrast(bg,preferred)>=4.5)return preferred;
-
-    var dark='#10202e';
-    var light='#f8fbff';
-
-    return contrast(bg,dark)>=contrast(bg,light)?dark:light;
-  }
-
-  function mix(a,b,t){
-    var x=rgb(a),y=rgb(b),q=Math.max(0,Math.min(1,Number(t)||0));
-    return '#'+x.map(function(n,i){
-      return Math.round(n+(y[i]-n)*q).toString(16).padStart(2,'0');
-    }).join('');
-  }
-
-  function currentDesign(){
-    try{
-      if(typeof vf183ActiveAdminDesign==='function'){
-        return vf183ActiveAdminDesign()||{};
-      }
-    }catch(error){}
-    return (state&&state.data&&state.data.adminDesign)||{};
-  }
-
-  function disableSupersededVisualPatches(){
-    [
-      'vf60-design-priority-style',
-      'vf60-v4-strict-theme'
-    ].forEach(function(id){
+  function removeOldVisualStyles(){
+    OLD_VISUAL_STYLE_IDS.forEach(function(id){
       var el=document.getElementById(id);
-      if(el&&!el.dataset.hf61Disabled){
-        el.disabled=true;
-        el.dataset.hf61Disabled='1';
+      if(el&&el.parentNode){
+        el.parentNode.removeChild(el);
       }
     });
   }
 
-  function apply(){
-    if(!document.body)return;
-
-    disableSupersededVisualPatches();
-
-    var d=currentDesign();
-
-    var main=parseHex(d.main,'#f4f7fa');
-    var card=parseHex(d.card,'#ffffff');
-    var side=parseHex(d.side,'#eaf2f8');
-    var preferred=parseHex(d.text,'#172a3a');
-    var soft=parseHex(d.soft,'#607286');
-    var accent=parseHex(d.accent,'#1d6fa5');
-
+  function setLegacyCompatibilityVars(){
     var root=document.documentElement;
 
-    root.style.setProperty('--liz-safe-main',main);
-    root.style.setProperty('--liz-safe-surface-2',mix(card,main,0.42));
-    root.style.setProperty('--liz-safe-input',mix(card,main,0.20));
+    root.style.setProperty('--vf60-bg','#F4F7FA');
+    root.style.setProperty('--vf60-nav','#0F2740');
+    root.style.setProperty('--vf60-surface','#FFFFFF');
+    root.style.setProperty('--vf60-surface-soft','#EDF3F7');
+    root.style.setProperty('--vf60-input','#FFFFFF');
+    root.style.setProperty('--vf60-text','#F8FBFF');
+    root.style.setProperty('--vf60-muted','#AFC7DA');
+    root.style.setProperty('--vf60-line','#244660');
+    root.style.setProperty('--vf60-accent','#1D6FA5');
+    root.style.setProperty('--vf60-accent2','#174F7A');
+    root.style.setProperty('--vf60-on-accent','#FFFFFF');
 
-    root.style.setProperty('--liz-safe-text-main',safeText(main,preferred));
-    root.style.setProperty('--liz-safe-text-card',safeText(card,preferred));
-    root.style.setProperty('--liz-safe-text-nav',safeText(side,preferred));
-    root.style.setProperty(
-      '--liz-safe-text-input',
-      safeText(mix(card,main,0.20),preferred)
-    );
+    root.style.setProperty('--vf-admin-main','#F4F7FA');
+    root.style.setProperty('--vf-admin-card','#FFFFFF');
+    root.style.setProperty('--vf-admin-side','#0F2740');
+    root.style.setProperty('--vf-admin-text','#172A3A');
+    root.style.setProperty('--vf-admin-soft','#607286');
+    root.style.setProperty('--vf-admin-border','#D5E0E8');
+    root.style.setProperty('--vf-admin-accent','#1D6FA5');
+    root.style.setProperty('--vf-admin-accent2','#174F7A');
 
-    var mutedCandidate=soft;
-    if(contrast(card,mutedCandidate)<3.2){
-      mutedCandidate=safeText(card,preferred);
-    }
-    root.style.setProperty('--liz-safe-muted',mutedCandidate);
-    root.style.setProperty('--liz-safe-on-accent',safeText(accent,'#ffffff'));
-
-    document.body.dataset.lizThemeEngine='hf61';
+    root.style.setProperty('--vf-e-bg','#F4F7FA');
+    root.style.setProperty('--vf-e-nav','#0F2740');
+    root.style.setProperty('--vf-e-surface','#FFFFFF');
+    root.style.setProperty('--vf-e-input','#FFFFFF');
+    root.style.setProperty('--vf-e-text','#172A3A');
+    root.style.setProperty('--vf-e-muted','#607286');
+    root.style.setProperty('--vf-e-line','#D5E0E8');
+    root.style.setProperty('--vf-e-accent','#1D6FA5');
+    root.style.setProperty('--vf-e-accent2','#174F7A');
+    root.style.setProperty('--vf-e-on-accent','#FFFFFF');
   }
 
-  var queued=0;
-  function schedule(){
-    clearTimeout(queued);
-    queued=setTimeout(apply,0);
-  }
-
-  function watchBody(){
+  function applyBaseShell(){
     if(!document.body)return;
-    var observer=new MutationObserver(function(mutations){
-      for(var i=0;i<mutations.length;i++){
-        if(mutations[i].type==='attributes'){
-          schedule();
-          return;
-        }
+
+    document.body.classList.add('vf-hf62-base');
+    document.documentElement.classList.add('vf-hf62-base-root');
+
+    setLegacyCompatibilityVars();
+    removeOldVisualStyles();
+
+    var sidebar=document.querySelector('.vf184-sidebar,.side');
+    var nav=document.querySelector('.vf184-nav');
+    var topbar=document.querySelector('.vf184-topbar');
+    var main=document.querySelector('.main');
+
+    if(sidebar){
+      sidebar.style.setProperty('background','#0F2740','important');
+      sidebar.style.setProperty('background-image','none','important');
+      sidebar.style.setProperty('color','#F8FBFF','important');
+    }
+
+    if(nav){
+      nav.style.setProperty('background','#0F2740','important');
+      nav.style.setProperty('color','#F8FBFF','important');
+    }
+
+    if(topbar){
+      topbar.style.setProperty('background','#FFFFFF','important');
+      topbar.style.setProperty('color','#172A3A','important');
+    }
+
+    if(main){
+      main.style.setProperty('background','#F4F7FA','important');
+      main.style.setProperty('color','#172A3A','important');
+    }
+  }
+
+  /* El motor antiguo de color de roles queda neutralizado.
+     El layout Sadmin NO se toca. */
+  try{
+    if(typeof applyRoleInterfaceTheme==='function'){
+      applyRoleInterfaceTheme=function(){
+        applyBaseShell();
+        return null;
+      };
+    }
+  }catch(error){}
+
+  /* Ocultar temporalmente el modulo Disenos visuales.
+     Ticketdiseno y APK/POS no se modifican. */
+  try{
+    if(Array.isArray(ADMIN_NAV_TABS)){
+      var idx=-1;
+      while((idx=ADMIN_NAV_TABS.indexOf('diseno'))>=0){
+        ADMIN_NAV_TABS.splice(idx,1);
       }
+    }
+  }catch(error){}
+
+  try{
+    if(typeof state!=='undefined'&&state&&state.tab==='diseno'){
+      state.tab='dashboard';
+    }
+  }catch(error){}
+
+  try{
+    if(typeof vf183DesignTabHtml==='function'){
+      vf183DesignTabHtml=function(){
+        return '<div class="card"><h2>Dise&ntilde;os visuales en reconstrucci&oacute;n</h2><p class="small">HF62 Fase 1 utiliza una base visual &uacute;nica y estable.</p></div>';
+      };
+    }
+  }catch(error){}
+
+  /* Ocultar temporalmente el selector de color propio de Subadmin.
+     Los datos existentes no se borran. */
+  try{
+    if(typeof subAdminThemeFormHtml==='function'){
+      subAdminThemeFormHtml=function(){return '';};
+    }
+  }catch(error){}
+
+  function installHeadGuard(){
+    if(!document.head)return;
+
+    var observer=new MutationObserver(function(){
+      removeOldVisualStyles();
     });
-    observer.observe(document.body,{
-      attributes:true,
-      attributeFilter:['style','class','data-admin-design','data-subadmin-theme']
-    });
+
+    observer.observe(document.head,{childList:true,subtree:true});
   }
 
   if(document.readyState==='loading'){
     document.addEventListener('DOMContentLoaded',function(){
-      apply();
-      watchBody();
+      applyBaseShell();
+      installHeadGuard();
     },{once:true});
   }else{
-    apply();
-    watchBody();
+    applyBaseShell();
+    installHeadGuard();
   }
 
-  window.addEventListener('focus',schedule,false);
-  window.addEventListener('pageshow',schedule,false);
+  window.addEventListener('pageshow',applyBaseShell,false);
+  window.addEventListener('focus',applyBaseShell,false);
+
   document.addEventListener('visibilitychange',function(){
-    if(!document.hidden)schedule();
+    if(!document.hidden)applyBaseShell();
   },false);
 
-  setTimeout(apply,100);
-  setTimeout(apply,800);
+  setTimeout(applyBaseShell,100);
+  setTimeout(applyBaseShell,800);
 })();
