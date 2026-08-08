@@ -4942,8 +4942,8 @@ designPresetsGridHtml=function(settings){
     style.textContent='\
 html.'+ROOT+',html.'+ROOT+' body{margin:0!important;max-width:100%!important;min-height:100%!important;}\
 html.'+ROOT+' body .vf184-sidebar,html.'+ROOT+' body .vf184-sidebar *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;}\
-html.'+ROOT+' body .vf184-sidebar{background:#081525!important;background-image:none!important;color:#f8fbff!important;opacity:1!important;visibility:visible!important;}\
-html.'+ROOT+' body .vf184-nav{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;background:#081525!important;}\
+html.'+ROOT+' body .vf184-sidebar{background:var(--vf60-nav,#081525)!important;background-image:none!important;color:var(--vf60-text,#f8fbff)!important;opacity:1!important;visibility:visible!important;}\
+html.'+ROOT+' body .vf184-nav{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;background:var(--vf60-nav,#081525)!important;}\
 html.'+ROOT+' body .vf184-nav .vf159-nav-label{display:block!important;width:auto!important;max-width:none!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;opacity:1!important;visibility:visible!important;color:inherit!important;}\
 html.'+ROOT+' body .vf184-nav button{display:flex!important;align-items:center!important;width:100%!important;min-height:43px!important;gap:9px!important;overflow:visible!important;}\
 html.'+DESKTOP+' body{padding-left:'+MENU_WIDTH+'px!important;box-sizing:border-box!important;width:100vw!important;max-width:100vw!important;overflow:hidden!important;}\
@@ -4958,7 +4958,7 @@ html.'+DESKTOP+' body .vf184-menu-toggle{display:none!important;}\
 html.'+DESKTOP+' body.vf184-sidebar-collapsed .vf159-nav-label,html.'+DESKTOP+' body.vf184-sidebar-collapsed .vf184-nav-section>span,html.'+DESKTOP+' body.vf184-sidebar-collapsed .vf184-user-mini div,html.'+DESKTOP+' body.vf184-sidebar-collapsed .vf184-pos-btn{display:initial!important;}\
 html.'+MOBILE+' body{padding-left:0!important;width:100%!important;max-width:100%!important;overflow:hidden!important;}\
 html.'+MOBILE+' body #app,html.'+MOBILE+' body .vf184-shell,html.'+MOBILE+' body .vf184-workspace{position:relative!important;left:0!important;top:0!important;width:100%!important;max-width:100%!important;height:100vh!important;margin:0!important;padding:0!important;box-sizing:border-box!important;}\
-html.'+MOBILE+' body .vf184-sidebar,html.'+MOBILE+' body.vf184-sidebar-collapsed .vf184-sidebar{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:0!important;width:86vw!important;min-width:260px!important;max-width:320px!important;height:100vh!important;max-height:100vh!important;margin:0!important;background:#081525!important;background-image:none!important;transform:translateX(-110%)!important;-webkit-transform:translateX(-110%)!important;transition:transform .2s ease!important;-webkit-transition:-webkit-transform .2s ease!important;z-index:2147483000!important;overflow:hidden!important;box-shadow:12px 0 30px rgba(0,0,0,.50)!important;}\
+html.'+MOBILE+' body .vf184-sidebar,html.'+MOBILE+' body.vf184-sidebar-collapsed .vf184-sidebar{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:0!important;width:86vw!important;min-width:260px!important;max-width:320px!important;height:100vh!important;max-height:100vh!important;margin:0!important;background:var(--vf60-nav,#081525)!important;background-image:none!important;transform:translateX(-110%)!important;-webkit-transform:translateX(-110%)!important;transition:transform .2s ease!important;-webkit-transition:-webkit-transform .2s ease!important;z-index:2147483000!important;overflow:hidden!important;box-shadow:12px 0 30px rgba(0,0,0,.50)!important;}\
 html.'+MOBILE+' body.'+OPEN+' .vf184-sidebar{transform:translateX(0)!important;-webkit-transform:translateX(0)!important;}\
 html.'+MOBILE+' body .vf184-menu-toggle{display:grid!important;place-items:center!important;visibility:visible!important;opacity:1!important;}\
 html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!important;margin:0!important;padding:10px!important;box-sizing:border-box!important;overflow-y:auto!important;overflow-x:auto!important;}\
@@ -5926,4 +5926,855 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   ensureDesignPriorityStyle();
   try{if(typeof applyRoleInterfaceTheme==='function')applyRoleInterfaceTheme()}catch(e){}
 
+})();
+
+/* LIZLOTTERY_HF60_V4_RECOVERY_SPANISH_STRICT_DESIGN */
+(function(){
+  'use strict';
+  if(window.__lizHf60V4Strict)return;
+  window.__lizHf60V4Strict=true;
+
+  function esc(v){
+    return String(v==null?'':v)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
+  }
+
+  function hex(v,fallback){
+    v=String(v||'').trim();
+    return /^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+  }
+
+  function mix(a,b,t){
+    try{
+      if(typeof vf186Mix==='function')return vf186Mix(a,b,t);
+    }catch(error){}
+    function rgb(h){
+      h=String(h||'').replace('#','');
+      return [
+        parseInt(h.slice(0,2),16),
+        parseInt(h.slice(2,4),16),
+        parseInt(h.slice(4,6),16)
+      ];
+    }
+    var x=rgb(a),y=rgb(b),q=Math.max(0,Math.min(1,Number(t)||0));
+    return '#'+x.map(function(n,i){
+      return Math.round(n+(y[i]-n)*q).toString(16).padStart(2,'0');
+    }).join('');
+  }
+
+  function design(){
+    try{
+      if(typeof vf183ActiveAdminDesign==='function'){
+        return vf183ActiveAdminDesign()||{};
+      }
+    }catch(error){}
+    return (state&&state.data&&state.data.adminDesign)||{};
+  }
+
+  function palette(){
+    var d=design();
+    var main=hex(d.main,'#F4F7FA');
+    var card=hex(d.card,'#FFFFFF');
+    var side=hex(d.side,'#EFF6FB');
+    var text=hex(d.text,'#172A3A');
+    var soft=hex(d.soft,'#607286');
+    var line=hex(d.border,'#D3DFE9');
+    var accent=hex(d.accent,'#1D6FA5');
+    var accent2=hex(d.accent2,'#174F7A');
+    var onAccent=hex(d.buttonText,'#FFFFFF');
+    return {
+      main:main,card:card,side:side,text:text,soft:soft,line:line,
+      accent:accent,accent2:accent2,onAccent:onAccent,
+      surfaceSoft:mix(card,main,.52),
+      input:mix(card,main,.30),
+      accentSoft:mix(card,accent,.12),
+      accentLine:mix(line,accent,.38)
+    };
+  }
+
+  function important(el,name,value){
+    if(!el||!el.style)return;
+    try{
+      if(el.style.getPropertyValue(name)!==String(value) ||
+         el.style.getPropertyPriority(name)!=='important'){
+        el.style.setProperty(name,String(value),'important');
+      }
+    }catch(error){}
+  }
+
+  function ensureStyle(){
+    if(document.getElementById('vf60-v4-strict-theme'))return;
+    var st=document.createElement('style');
+    st.id='vf60-v4-strict-theme';
+    st.textContent=`
+      html body.vf-role-designed,
+      html body.vf-role-designed #app,
+      html body.vf-role-designed .vf184-shell,
+      html body.vf-role-designed .vf184-workspace,
+      html body.vf-role-designed main,
+      html body.vf-role-designed .main,
+      html body.vf-role-designed .vf184-page-enter,
+      html body.vf-role-designed .vf217-page-stable{
+        background:var(--vf60-bg)!important;
+        color:var(--vf60-text)!important;
+      }
+
+      html body.vf-role-designed .side,
+      html body.vf-role-designed .vf184-sidebar,
+      body.vf-role-designed.vf-role-subadmin .side.vf184-sidebar,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed.vf-role-subadmin .side.vf184-sidebar,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed .vf184-sidebar,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed.vf-role-subadmin .side.vf184-sidebar,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed .vf184-sidebar{
+        background:var(--vf60-nav)!important;
+        background-image:none!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed .vf184-nav,
+      body.vf-role-designed.vf-role-subadmin .vf184-nav,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed.vf-role-subadmin .vf184-nav,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed .vf184-nav,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed.vf-role-subadmin .vf184-nav,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed .vf184-nav{
+        background:var(--vf60-nav)!important;
+        color:var(--vf60-text)!important;
+      }
+
+      html body.vf-role-designed .vf184-side-brand,
+      html body.vf-role-designed .vf184-side-actions,
+      html body.vf-role-designed .vf184-user-mini,
+      html body.vf-role-designed .vf184-topbar,
+      html body.vf-role-designed .card,
+      html body.vf-role-designed .panel,
+      html body.vf-role-designed .box,
+      html body.vf-role-designed details,
+      html body.vf-role-designed .vf155-modal-window,
+      html body.vf-role-designed .vf156-modal-window,
+      html body.vf-role-designed .modal-content{
+        background:var(--vf60-surface)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed .vf184-brand-title,
+      html body.vf-role-designed .vf185-brand-title,
+      html body.vf-role-designed .vf184-user-mini b,
+      html body.vf-role-designed .vf184-user-mini small{
+        color:var(--vf60-text)!important;
+        text-shadow:none!important;
+      }
+
+      html body.vf-role-designed .vf184-nav-section>span,
+      body.vf-role-designed.vf-role-subadmin .vf184-nav-section>span,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed.vf-role-subadmin .vf184-nav-section>span,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed.vf-role-subadmin .vf184-nav-section>span,
+      html body.vf-role-designed small,
+      html body.vf-role-designed .small,
+      html body.vf-role-designed .muted,
+      html body.vf-role-designed .hint{
+        color:var(--vf60-muted)!important;
+        text-shadow:none!important;
+        opacity:1!important;
+      }
+
+      html body.vf-role-designed .vf184-nav button,
+      body.vf-role-designed.vf-role-subadmin .vf184-nav button,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed.vf-role-subadmin .vf184-nav button,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed.vf-role-subadmin .vf184-nav button{
+        background:transparent!important;
+        color:var(--vf60-text)!important;
+        border-color:transparent!important;
+        opacity:1!important;
+        text-shadow:none!important;
+      }
+
+      html body.vf-role-designed .vf184-nav button *,
+      html body.vf-role-designed .vf184-nav button .vf159-nav-label,
+      html body.vf-role-designed .vf184-nav button .vf159-nav-icon{
+        color:inherit!important;
+        opacity:1!important;
+        visibility:visible!important;
+        text-shadow:none!important;
+      }
+
+      html body.vf-role-designed .vf184-nav button:hover,
+      html body.vf-role-designed .vf184-nav button:focus-visible{
+        background:var(--vf60-accent-soft)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-accent-line)!important;
+      }
+
+      html body.vf-role-designed .vf184-nav button.on,
+      html body.vf-role-designed .vf184-nav button.active,
+      html body.vf-role-designed .vf184-nav button[aria-current="page"]{
+        background:linear-gradient(135deg,var(--vf60-accent2),var(--vf60-accent))!important;
+        color:var(--vf60-on-accent)!important;
+        border-color:var(--vf60-accent2)!important;
+      }
+
+      html body.vf-role-designed h1,
+      html body.vf-role-designed h2,
+      html body.vf-role-designed h3,
+      html body.vf-role-designed h4,
+      html body.vf-role-designed h5,
+      html body.vf-role-designed h6,
+      html body.vf-role-designed p,
+      html body.vf-role-designed label,
+      html body.vf-role-designed legend,
+      html body.vf-role-designed summary,
+      html body.vf-role-designed td,
+      html body.vf-role-designed th,
+      html body.vf-role-designed .kpi{
+        color:var(--vf60-text)!important;
+      }
+
+      html body.vf-role-designed table,
+      html body.vf-role-designed .table{
+        background:var(--vf60-surface)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed th{
+        background:var(--vf60-nav)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed td,
+      html body.vf-role-designed tr{
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed tbody tr:nth-child(even){
+        background:var(--vf60-surface-soft)!important;
+      }
+
+      html body.vf-role-designed input:not([type="color"]),
+      html body.vf-role-designed select,
+      html body.vf-role-designed textarea,
+      html body.vf-role-designed .inp{
+        background:var(--vf60-input)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+        caret-color:var(--vf60-accent)!important;
+      }
+
+      html body.vf-role-designed input::placeholder,
+      html body.vf-role-designed textarea::placeholder{
+        color:var(--vf60-muted)!important;
+        opacity:.88!important;
+      }
+
+      html body.vf-role-designed option{
+        background:var(--vf60-surface)!important;
+        color:var(--vf60-text)!important;
+      }
+
+      html body.vf-role-designed .btn:not(.danger):not(.ghost),
+      html body.vf-role-designed button.btn:not(.danger):not(.ghost),
+      html body.vf-role-designed .vf184-pos-btn{
+        background:linear-gradient(135deg,var(--vf60-accent2),var(--vf60-accent))!important;
+        color:var(--vf60-on-accent)!important;
+        border-color:var(--vf60-accent2)!important;
+      }
+
+      html body.vf-role-designed .btn.ghost,
+      html body.vf-role-designed button.ghost{
+        background:var(--vf60-surface-soft)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed .btn.danger,
+      html body.vf-role-designed button.danger{
+        background:#B42332!important;
+        color:#FFFFFF!important;
+        border-color:#8E1D29!important;
+      }
+
+      html body.vf-role-designed pre,
+      html body.vf-role-designed code{
+        background:var(--vf60-surface-soft)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed [style*="background:#1e293b"],
+      html body.vf-role-designed [style*="background:#0f172a"],
+      html body.vf-role-designed [style*="background:#081525"],
+      html body.vf-role-designed [style*="background:#07111f"],
+      html body.vf-role-designed [style*="background:#071426"],
+      html body.vf-role-designed [style*="background:#241706"],
+      html body.vf-role-designed [style*="background:#171005"]{
+        background:var(--vf60-surface-soft)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+
+      html body.vf-role-designed .vf183-design-card{
+        background:var(--vf60-surface)!important;
+        color:var(--vf60-text)!important;
+        border-color:var(--vf60-line)!important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function applyTheme(){
+    if(!document.body)return;
+    var p=palette();
+    var root=document.documentElement;
+
+    root.style.setProperty('--vf60-bg',p.main);
+    root.style.setProperty('--vf60-nav',p.side);
+    root.style.setProperty('--vf60-surface',p.card);
+    root.style.setProperty('--vf60-surface-soft',p.surfaceSoft);
+    root.style.setProperty('--vf60-input',p.input);
+    root.style.setProperty('--vf60-text',p.text);
+    root.style.setProperty('--vf60-muted',p.soft);
+    root.style.setProperty('--vf60-line',p.line);
+    root.style.setProperty('--vf60-accent',p.accent);
+    root.style.setProperty('--vf60-accent2',p.accent2);
+    root.style.setProperty('--vf60-on-accent',p.onAccent);
+    root.style.setProperty('--vf60-accent-soft',p.accentSoft);
+    root.style.setProperty('--vf60-accent-line',p.accentLine);
+
+    ensureStyle();
+
+    var sidebar=document.querySelector('.vf184-sidebar,.side');
+    var nav=document.querySelector('.vf184-nav');
+    var brand=document.querySelector('.vf184-side-brand');
+    var actions=document.querySelector('.vf184-side-actions');
+    var topbar=document.querySelector('.vf184-topbar');
+    var main=document.querySelector('.main');
+
+    important(sidebar,'background',p.side);
+    important(sidebar,'background-image','none');
+    important(sidebar,'color',p.text);
+    important(sidebar,'border-color',p.line);
+    important(nav,'background',p.side);
+    important(nav,'color',p.text);
+    important(brand,'background',p.card);
+    important(brand,'color',p.text);
+    important(actions,'background',p.card);
+    important(actions,'color',p.text);
+    important(topbar,'background',p.card);
+    important(topbar,'color',p.text);
+    important(main,'background',p.main);
+    important(main,'color',p.text);
+  }
+
+  var oldApply=(typeof applyRoleInterfaceTheme==='function')
+    ?applyRoleInterfaceTheme
+    :null;
+
+  if(oldApply){
+    applyRoleInterfaceTheme=function(){
+      var out=oldApply.apply(this,arguments);
+      applyTheme();
+      return out;
+    };
+  }
+
+  if(typeof vf157AfterContentRender==='function'){
+    var oldAfter=vf157AfterContentRender;
+    vf157AfterContentRender=function(pos){
+      var out=oldAfter.apply(this,arguments);
+      setTimeout(applyTheme,0);
+      setTimeout(applyTheme,120);
+      return out;
+    };
+  }
+
+  setInterval(function(){
+    if(document.visibilityState!=='hidden')applyTheme();
+  },500);
+
+  window.addEventListener('focus',applyTheme);
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden)applyTheme();
+  });
+
+  new MutationObserver(function(){
+    clearTimeout(window.__vf60V4ThemeMutationTimer);
+    window.__vf60V4ThemeMutationTimer=setTimeout(applyTheme,30);
+  }).observe(document.documentElement,{childList:true,subtree:true});
+
+  function tokenValue(){
+    try{
+      if(typeof token!=='undefined'&&token)return String(token);
+      var key=(typeof ADMIN_TOKEN_KEY!=='undefined')
+        ?ADMIN_TOKEN_KEY
+        :'vf_token';
+      return String(
+        localStorage.getItem(key)||
+        sessionStorage.getItem(key)||
+        localStorage.getItem('vf_token')||
+        sessionStorage.getItem('vf_token')||
+        ''
+      );
+    }catch(error){
+      return '';
+    }
+  }
+
+  function saveBlob(blob,name){
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url;
+    a.download=name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},3000);
+  }
+
+  function stamp(){
+    var d=new Date();
+    return d.getFullYear()+
+      String(d.getMonth()+1).padStart(2,'0')+
+      String(d.getDate()).padStart(2,'0')+'_'+
+      String(d.getHours()).padStart(2,'0')+
+      String(d.getMinutes()).padStart(2,'0')+
+      String(d.getSeconds()).padStart(2,'0');
+  }
+
+  async function downloadCurrent(silent){
+    var tk=tokenValue();
+    if(!tk)throw new Error('Sesion no disponible');
+    var response=await fetch('/api/backups/export?_='+Date.now(),{
+      method:'GET',
+      cache:'no-store',
+      headers:{
+        'Authorization':'Bearer '+tk,
+        'Cache-Control':'no-cache'
+      }
+    });
+    if(!response.ok){
+      var msg='HTTP '+response.status;
+      try{
+        var j=await response.json();
+        msg=j.message||msg;
+      }catch(error){}
+      throw new Error(msg);
+    }
+    saveBlob(
+      await response.blob(),
+      'LIZLOTTERY_BACKUP_'+stamp()+'.json'
+    );
+    if(!silent){
+      alert('Backup completo descargado en esta computadora.');
+    }
+  }
+
+  window.vf60DownloadCurrentBackup=async function(){
+    try{
+      await downloadCurrent(false);
+    }catch(error){
+      alert(
+        'No se pudo descargar la base actual: '+
+        String(error&&error.message||error)
+      );
+    }
+  };
+
+  window.vf60DownloadStoredBackup=async function(encoded){
+    var name=decodeURIComponent(encoded);
+    try{
+      var tk=tokenValue();
+      if(!tk)throw new Error('Sesion no disponible');
+      var response=await fetch(
+        '/api/backups/'+encodeURIComponent(name)+'/download?_='+Date.now(),
+        {
+          method:'GET',
+          cache:'no-store',
+          headers:{
+            'Authorization':'Bearer '+tk,
+            'Cache-Control':'no-cache'
+          }
+        }
+      );
+      if(!response.ok){
+        var msg='HTTP '+response.status;
+        try{
+          var j=await response.json();
+          msg=j.message||msg;
+        }catch(error){}
+        throw new Error(msg);
+      }
+      saveBlob(await response.blob(),name);
+    }catch(error){
+      alert(
+        'No se pudo descargar el backup: '+
+        String(error&&error.message||error)
+      );
+    }
+  };
+
+  window.createManualBackup=async function(){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
+      return alert(
+        'Solo el Administrador Master puede crear backups completos.'
+      );
+    }
+    try{
+      var r=await api('/api/backups/create',{
+        method:'POST',
+        body:'{}'
+      });
+      if(!r.ok){
+        return alert(r.message||'No se pudo crear el backup.');
+      }
+      var localOk=false;
+      var localError='';
+      try{
+        await downloadCurrent(true);
+        localOk=true;
+      }catch(error){
+        localError=String(error&&error.message||error);
+      }
+      alert(
+        'Backup creado y verificado.\n\n'+
+        'Nombre: '+String(r.data&&r.data.name||'Creado')+'\n'+
+        'SHA-256: '+String(r.data&&r.data.sha256||'No disponible')+
+        (localOk
+          ?'\n\nTambien se descargo una copia en esta computadora.'
+          :'\n\nEl backup del servidor fue creado, pero la descarga local fallo: '+localError)
+      );
+    }catch(error){
+      alert(
+        'No se pudo crear el backup: '+
+        String(error&&error.message||error)
+      );
+    }
+  };
+
+  window.vf60RestoreLocalBackup=async function(){
+    var input=document.getElementById('vf60LocalBackupFile');
+    var file=input&&input.files&&input.files[0];
+
+    if(!file){
+      return alert('Seleccione primero un archivo JSON de backup.');
+    }
+    if(file.size>8*1024*1024){
+      return alert('El archivo supera el limite permitido de 8 MB.');
+    }
+
+    var payload;
+    try{
+      payload=JSON.parse(await file.text());
+    }catch(error){
+      return alert('El archivo seleccionado no contiene JSON valido.');
+    }
+
+    if(
+      !payload||
+      !Array.isArray(payload.users)||
+      !Array.isArray(payload.branches)||
+      !Array.isArray(payload.tickets)
+    ){
+      return alert(
+        'El archivo no tiene la estructura valida de un backup LIZLOTTERY.'
+      );
+    }
+
+    var password=prompt(
+      'RESTAURACION DESDE ESTA COMPUTADORA\n\n'+
+      'Escriba la contrasena actual del Administrador Master:'
+    );
+    if(password===null)return;
+
+    if(!confirm(
+      'ATENCION\n\n'+
+      'Se restaurara el archivo:\n'+file.name+
+      '\n\nAntes de restaurar se creara un backup de seguridad y se cerraran todas las sesiones.\n\n'+
+      'Desea continuar?'
+    ))return;
+
+    var r=await api('/api/backups/import-restore',{
+      method:'POST',
+      body:JSON.stringify({
+        password:password,
+        name:file.name,
+        payload:payload
+      })
+    });
+
+    if(!r.ok){
+      return alert(r.message||'No se pudo restaurar el backup local.');
+    }
+
+    alert(
+      'Backup restaurado correctamente.\n\n'+
+      'Backup previo: '+
+      String(r.data&&r.data.preRestoreBackup||'No disponible')+
+      '\n\nDebe iniciar sesion nuevamente.'
+    );
+
+    try{
+      if(typeof ADMIN_TOKEN_KEY!=='undefined'){
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+      }
+      sessionStorage.removeItem('vf_token');
+      localStorage.removeItem('vf_token');
+    }catch(error){}
+
+    location.reload();
+  };
+
+  window.vf170PreviewBackup=async function(encoded){
+    var name=decodeURIComponent(encoded);
+    var r=await api(
+      '/api/backups/'+encodeURIComponent(name)+'/preview'
+    );
+
+    if(!r.ok){
+      return alert(
+        r.message||
+        'No se pudo abrir la vista previa del backup.'
+      );
+    }
+
+    var x=r.data||{};
+    var s=x.summary||{};
+
+    alert(
+      'BACKUP LIZLOTTERY\n\n'+
+      'Nombre: '+name+'\n'+
+      'Integridad: '+String(x.integrityStatus||'Sin informacion')+'\n'+
+      'SHA-256: '+String(x.sha256||'No disponible')+'\n\n'+
+      'Tickets: '+Number(s.tickets||0)+'\n'+
+      'Usuarios: '+Number(s.users||0)+'\n'+
+      'Bancas: '+Number(s.branches||0)+'\n'+
+      'Pagos: '+Number(s.payments||0)+'\n'+
+      'Resultados: '+Number(s.results||0)+'\n'+
+      'Dispositivos: '+Number(s.devices||0)
+    );
+  };
+
+  window.vf170RestoreBackup=async function(encoded){
+    var name=decodeURIComponent(encoded);
+
+    var password=prompt(
+      'RESTAURACION SEGURA\n\n'+
+      'Escriba la contrasena actual del Administrador Master:'
+    );
+    if(password===null)return;
+
+    if(!confirm(
+      'ATENCION\n\n'+
+      'Se restaurara el backup:\n'+name+
+      '\n\nAntes de restaurar se creara un backup de seguridad y se cerraran todas las sesiones.\n\n'+
+      'Desea continuar?'
+    ))return;
+
+    var r=await api(
+      '/api/backups/'+encodeURIComponent(name)+'/restore',
+      {
+        method:'POST',
+        body:JSON.stringify({password:password})
+      }
+    );
+
+    if(!r.ok){
+      return alert(r.message||'No se pudo restaurar el backup.');
+    }
+
+    alert(
+      'Backup restaurado correctamente.\n\n'+
+      'Backup previo: '+
+      String(r.data&&r.data.preRestoreBackup||'No disponible')+
+      '\n\nEl sistema cerrara la sesion para cargar la base restaurada.'
+    );
+
+    try{
+      if(typeof ADMIN_TOKEN_KEY!=='undefined'){
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+      }
+      sessionStorage.removeItem('vf_token');
+      localStorage.removeItem('vf_token');
+    }catch(error){}
+
+    location.reload();
+  };
+
+  window.vf170OpenRecoveryCenter=async function(){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
+      return alert(
+        'Solo el Administrador Master puede usar Recuperacion.'
+      );
+    }
+
+    var list=await api('/api/backups?_='+Date.now());
+    if(!list.ok){
+      return alert(
+        list.message||
+        'No se pudieron cargar los backups.'
+      );
+    }
+
+    var status=await api('/api/recovery/status?_='+Date.now());
+    if(!status.ok){
+      return alert(
+        status.message||
+        'No se pudo consultar el estado de recuperacion.'
+      );
+    }
+
+    var rows=Array.isArray(list.data)?list.data:[];
+    var st=status.data||{};
+    var host=document.getElementById('vf170RecoveryModalHost');
+
+    if(!host){
+      host=document.createElement('div');
+      host.id='vf170RecoveryModalHost';
+      document.body.appendChild(host);
+    }
+
+    host.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf170CloseRecoveryCenter()">
+      <div class="vf155-modal-window" style="max-width:1120px">
+        <div class="vf155-modal-head">
+          <div>
+            <span class="small">HF60 &middot; RECUPERACI&Oacute;N SEGURA</span>
+            <h2>Centro de recuperaci&oacute;n</h2>
+          </div>
+          <button class="vf155-modal-x" onclick="vf170CloseRecoveryCenter()">&times;</button>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <small>Backups disponibles</small>
+            <div class="kpi">${Number(st.backups||rows.length)}</div>
+          </div>
+          <div class="card">
+            <small>Auditor&iacute;a archivada</small>
+            <div class="kpi">${Number(st.auditArchive||0)}</div>
+          </div>
+          <div class="card">
+            <small>Tickets eliminados archivados</small>
+            <div class="kpi">${Number(st.deletedTicketsArchive||0)}</div>
+          </div>
+          <div class="card">
+            <small>Operaciones de recuperaci&oacute;n</small>
+            <div class="kpi">${Number(st.recoveryLog||0)}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Protecci&oacute;n de la base de datos</h3>
+          <p class="small">
+            Cree un respaldo y conserve tambi&eacute;n una copia JSON en esta computadora.
+            As&iacute; podr&aacute; recuperar el sistema aunque el servidor sea reiniciado o desplegado nuevamente.
+          </p>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <button class="btn" onclick="createManualBackup();vf170CloseRecoveryCenter()">
+              Crear y descargar backup
+            </button>
+            <button class="btn ghost" onclick="vf60DownloadCurrentBackup()">
+              Descargar estado actual
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Restaurar desde esta computadora</h3>
+          <p class="small">
+            Seleccione un archivo JSON de LIZLOTTERY.
+            La restauraci&oacute;n exige la contrase&ntilde;a del Master,
+            crea un backup previo y cerrar&aacute; todas las sesiones activas.
+          </p>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <input
+              id="vf60LocalBackupFile"
+              class="inp"
+              type="file"
+              accept=".json,application/json"
+            >
+            <button class="btn danger" onclick="vf60RestoreLocalBackup()">
+              Restaurar archivo local
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Backups guardados en el servidor</h3>
+          <div class="vf155-table-scroll">
+            <table class="table">
+              <tr>
+                <th>Nombre del backup</th>
+                <th>Fecha</th>
+                <th>Tama&ntilde;o</th>
+                <th>Integridad</th>
+                <th>JSON v&aacute;lido</th>
+                <th>Acciones</th>
+              </tr>
+              ${rows.map(function(x){
+                var enc=encodeURIComponent(x.name);
+                var integrity=x.integrityStatus==='OK'
+                  ?'Correcta'
+                  :(x.integrityStatus==='MISMATCH'
+                    ?'Error de integridad'
+                    :'Backup antiguo sin hash');
+
+                return `<tr>
+                  <td><b>${esc(x.name)}</b></td>
+                  <td>${esc(fmtDt(x.createdAt))}</td>
+                  <td>${Math.round(Number(x.size||0)/1024)} KB</td>
+                  <td>${integrity}</td>
+                  <td>${x.validJson?'S&iacute;':'No'}</td>
+                  <td>
+                    <button
+                      class="btn smallbtn ghost"
+                      onclick="vf170PreviewBackup('${enc}')"
+                    >Ver</button>
+                    <button
+                      class="btn smallbtn ghost"
+                      onclick="vf60DownloadStoredBackup('${enc}')"
+                      ${x.validJson&&x.integrityStatus!=='MISMATCH'?'':'disabled'}
+                    >Descargar</button>
+                    <button
+                      class="btn smallbtn danger"
+                      onclick="vf170RestoreBackup('${enc}')"
+                      ${x.validJson?'':'disabled'}
+                    >Restaurar</button>
+                  </td>
+                </tr>`;
+              }).join('')||'<tr><td colspan="6">No hay backups guardados en el servidor.</td></tr>'}
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Estado actual de la base</h3>
+          <div class="grid">
+            <div><small>Tickets</small><b>${Number(st.database&&st.database.tickets||0)}</b></div>
+            <div><small>Usuarios</small><b>${Number(st.database&&st.database.users||0)}</b></div>
+            <div><small>Pagos</small><b>${Number(st.database&&st.database.payments||0)}</b></div>
+            <div><small>Resultados</small><b>${Number(st.database&&st.database.results||0)}</b></div>
+          </div>
+        </div>
+
+        <div class="vf155-modal-actions">
+          <button class="btn ghost" onclick="vf170CloseRecoveryCenter()">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>`;
+
+    document.body.classList.add('vf155-modal-open');
+    applyTheme();
+  };
+
+  applyTheme();
+  setTimeout(applyTheme,100);
+  setTimeout(applyTheme,800);
 })();
