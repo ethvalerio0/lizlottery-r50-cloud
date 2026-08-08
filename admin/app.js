@@ -6780,171 +6780,716 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
 })();
 
 
-/* LIZLOTTERY_HF62_F1_BASE_VISUAL_JS */
+/* LIZLOTTERY_HF62_F2_CLEAN_THEME_ENGINE_JS */
 (function(){
   'use strict';
 
-  if(window.__lizHf62F1BaseVisual)return;
-  window.__lizHf62F1BaseVisual=true;
+  if(window.__lizHf62F2CleanThemeEngine)return;
+  window.__lizHf62F2CleanThemeEngine=true;
+
+  var HF62_THEMES={
+    ejecutivo:{
+      name:'LIZ Ejecutivo Azul',
+      desc:'Azul profesional claro y corporativo.',
+      scope:'both',
+      accent:'#1D6FA5',
+      accent2:'#174F7A',
+      side:'#12395B',
+      main:'#F4F7FA',
+      card:'#FFFFFF',
+      soft:'#607286',
+      text:'#172A3A',
+      border:'#D2DEE8',
+      buttonText:'#FFFFFF',
+      borderRadius:15,
+      buttonRadius:10,
+      uiScale:100,
+      navWidth:245
+    },
+    esmeralda:{
+      name:'LIZ Esmeralda',
+      desc:'Verde elegante con fondo claro.',
+      scope:'both',
+      accent:'#1F7A5A',
+      accent2:'#155A42',
+      side:'#153A32',
+      main:'#F4F8F6',
+      card:'#FFFFFF',
+      soft:'#62766E',
+      text:'#19372C',
+      border:'#D2E2DA',
+      buttonText:'#FFFFFF',
+      borderRadius:15,
+      buttonRadius:10,
+      uiScale:100,
+      navWidth:245
+    },
+    violeta:{
+      name:'LIZ Violeta',
+      desc:'Lavanda profesional con contraste suave.',
+      scope:'both',
+      accent:'#6C5BB8',
+      accent2:'#514397',
+      side:'#352E5C',
+      main:'#F7F6FA',
+      card:'#FFFFFF',
+      soft:'#716A80',
+      text:'#312B42',
+      border:'#E0DCE8',
+      buttonText:'#FFFFFF',
+      borderRadius:16,
+      buttonRadius:11,
+      uiScale:100,
+      navWidth:245
+    },
+    grafito:{
+      name:'LIZ Grafito',
+      desc:'Modo oscuro profesional de alto contraste.',
+      scope:'both',
+      accent:'#38BDF8',
+      accent2:'#0284C7',
+      side:'#111827',
+      main:'#18212F',
+      card:'#202B3A',
+      soft:'#B9C3CF',
+      text:'#F5F7FA',
+      border:'#3A4758',
+      buttonText:'#FFFFFF',
+      borderRadius:15,
+      buttonRadius:10,
+      uiScale:100,
+      navWidth:245
+    },
+    arena:{
+      name:'LIZ Arena',
+      desc:'Crema y cafe sobrio para uso prolongado.',
+      scope:'both',
+      accent:'#9A5B2A',
+      accent2:'#75431D',
+      side:'#493A2F',
+      main:'#FAF8F4',
+      card:'#FFFFFF',
+      soft:'#756A61',
+      text:'#3C332C',
+      border:'#E5DDD2',
+      buttonText:'#FFFFFF',
+      borderRadius:15,
+      buttonRadius:10,
+      uiScale:100,
+      navWidth:245
+    },
+    turquesa:{
+      name:'LIZ Turquesa',
+      desc:'Turquesa limpio y moderno.',
+      scope:'both',
+      accent:'#157A78',
+      accent2:'#0F5D5B',
+      side:'#173F40',
+      main:'#F3F8F8',
+      card:'#FFFFFF',
+      soft:'#667979',
+      text:'#183536',
+      border:'#D3E5E4',
+      buttonText:'#FFFFFF',
+      borderRadius:15,
+      buttonRadius:10,
+      uiScale:100,
+      navWidth:245
+    }
+  };
+
+  window.HF62_THEMES=HF62_THEMES;
 
   var OLD_VISUAL_STYLE_IDS=[
     'vf60-design-priority-style',
     'vf60-v4-strict-theme',
-    'vf-subadmin-theme-v2'
+    'vf-subadmin-theme-v2',
+    'vf-admin-design-v183',
+    'vf186-unified-theme',
+    'vf186-theme-coherence-patch',
+    'vf212-elegant-system',
+    'vf213-seasonal-admin-style'
   ];
 
-  function removeOldVisualStyles(){
+  var LEGACY_HEX=[
+    '#0b1422','#0f172a','#1e293b','#111c2f','#0f1a2a',
+    '#172033','#0b1220','#111827','#1b1030','#241b08',
+    '#0b2118','#0f2c1b','#0f2a1a','#07111f','#071426',
+    '#101d34','#081525','#102033','#0d1928','#10243a',
+    '#0c1727','#172554','#162235','#12304b'
+  ];
+
+  function hf62Hex(value,fallback){
+    var s=String(value||'').trim();
+    return /^#[0-9a-f]{6}$/i.test(s)?s:String(fallback||'#000000');
+  }
+
+  function hf62Rgb(hex){
+    var h=hf62Hex(hex,'#000000').slice(1);
+    return [
+      parseInt(h.slice(0,2),16),
+      parseInt(h.slice(2,4),16),
+      parseInt(h.slice(4,6),16)
+    ];
+  }
+
+  function hf62Mix(a,b,p){
+    var x=hf62Rgb(a),y=hf62Rgb(b),t=Math.max(0,Math.min(1,Number(p)));
+    return '#'+x.map(function(v,i){
+      return Math.round(v*(1-t)+y[i]*t).toString(16).padStart(2,'0');
+    }).join('');
+  }
+
+  function hf62Lum(hex){
+    var c=hf62Rgb(hex).map(function(v){
+      v/=255;
+      return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);
+    });
+    return .2126*c[0]+.7152*c[1]+.0722*c[2];
+  }
+
+  function hf62BestText(bg){
+    return hf62Lum(bg)>.46?'#172A3A':'#FFFFFF';
+  }
+
+  function hf62ThemeEntries(){
+    return Object.entries(HF62_THEMES);
+  }
+
+  function hf62FindThemeKeyByName(name){
+    var n=String(name||'');
+    var found=hf62ThemeEntries().find(function(entry){
+      return entry[1].name===n;
+    });
+    return found?found[0]:'';
+  }
+
+  function hf62ServerDesigns(){
+    try{
+      return Array.isArray(state.data&&state.data.adminDesigns)?state.data.adminDesigns:[];
+    }catch(error){
+      return [];
+    }
+  }
+
+  function hf62FindServerDesign(key){
+    var t=HF62_THEMES[key];
+    if(!t)return null;
+    return hf62ServerDesigns().find(function(x){
+      return String(x&&x.name||'')===t.name;
+    })||null;
+  }
+
+  function hf62ActiveThemeKey(){
+    try{
+      var d=(state.data&&state.data.adminDesign)||null;
+      var key=hf62FindThemeKeyByName(d&&d.name);
+      return key||'ejecutivo';
+    }catch(error){
+      return 'ejecutivo';
+    }
+  }
+
+  function hf62ActivePalette(){
+    return HF62_THEMES[hf62ActiveThemeKey()]||HF62_THEMES.ejecutivo;
+  }
+
+  function hf62RemoveOldStyleTags(){
     OLD_VISUAL_STYLE_IDS.forEach(function(id){
       var el=document.getElementById(id);
-      if(el&&el.parentNode){
-        el.parentNode.removeChild(el);
-      }
+      if(el&&el.parentNode)el.parentNode.removeChild(el);
     });
   }
 
-  function setLegacyCompatibilityVars(){
-    var root=document.documentElement;
+  function hf62NeutralizeSadminVisuals(){
+    var style=document.getElementById('vf-sadmin-v6-style');
+    if(!style||style.dataset.hf62VisualClean==='1')return;
 
-    root.style.setProperty('--vf60-bg','#F4F7FA');
-    root.style.setProperty('--vf60-nav','#0F2740');
-    root.style.setProperty('--vf60-surface','#FFFFFF');
-    root.style.setProperty('--vf60-surface-soft','#EDF3F7');
-    root.style.setProperty('--vf60-input','#FFFFFF');
-    root.style.setProperty('--vf60-text','#F8FBFF');
-    root.style.setProperty('--vf60-muted','#AFC7DA');
-    root.style.setProperty('--vf60-line','#244660');
-    root.style.setProperty('--vf60-accent','#1D6FA5');
-    root.style.setProperty('--vf60-accent2','#174F7A');
-    root.style.setProperty('--vf60-on-accent','#FFFFFF');
+    var txt=String(style.textContent||'');
 
-    root.style.setProperty('--vf-admin-main','#F4F7FA');
-    root.style.setProperty('--vf-admin-card','#FFFFFF');
-    root.style.setProperty('--vf-admin-side','#0F2740');
-    root.style.setProperty('--vf-admin-text','#172A3A');
-    root.style.setProperty('--vf-admin-soft','#607286');
-    root.style.setProperty('--vf-admin-border','#D5E0E8');
-    root.style.setProperty('--vf-admin-accent','#1D6FA5');
-    root.style.setProperty('--vf-admin-accent2','#174F7A');
+    txt=txt.replace(/background(?:-color|-image)?\s*:[^;{}]+!?important\s*;?/gi,'');
+    txt=txt.replace(/color\s*:[^;{}]+!?important\s*;?/gi,'');
 
-    root.style.setProperty('--vf-e-bg','#F4F7FA');
-    root.style.setProperty('--vf-e-nav','#0F2740');
-    root.style.setProperty('--vf-e-surface','#FFFFFF');
-    root.style.setProperty('--vf-e-input','#FFFFFF');
-    root.style.setProperty('--vf-e-text','#172A3A');
-    root.style.setProperty('--vf-e-muted','#607286');
-    root.style.setProperty('--vf-e-line','#D5E0E8');
-    root.style.setProperty('--vf-e-accent','#1D6FA5');
-    root.style.setProperty('--vf-e-accent2','#174F7A');
-    root.style.setProperty('--vf-e-on-accent','#FFFFFF');
+    style.textContent=txt;
+    style.dataset.hf62VisualClean='1';
   }
 
-  function applyBaseShell(){
+  function hf62IsSemantic(el){
+    if(!el||!el.matches)return false;
+    return el.matches(
+      '.status-ok,.status-wait,.status-block,.status-off,'+
+      '.vf155-state,.vf202-schedule-state,.danger,'+
+      '.vf186-log-ok,.vf186-log-error,.vf186-log-warning,'+
+      '.thermal,.vf152-ticket-paper,.vf155-thermal-paper,.vf156-ticket-paper'
+    );
+  }
+
+  function hf62HasLegacyColor(value){
+    var v=String(value||'').toLowerCase().replace(/\s+/g,'');
+    return LEGACY_HEX.some(function(c){return v.indexOf(c)>=0;});
+  }
+
+  function hf62SanitizeOne(el){
+    if(!el||!el.style||hf62IsSemantic(el))return;
+
+    ['background','backgroundColor','color','borderColor','boxShadow'].forEach(function(prop){
+      try{
+        var value=el.style[prop];
+        if(value&&hf62HasLegacyColor(value)){
+          el.style.removeProperty(prop.replace(/[A-Z]/g,function(m){return '-'+m.toLowerCase();}));
+        }
+      }catch(error){}
+    });
+  }
+
+  function hf62SanitizeTree(root){
+    if(!root)return;
+
+    if(root.nodeType===1)hf62SanitizeOne(root);
+
+    if(root.querySelectorAll){
+      root.querySelectorAll('[style]').forEach(hf62SanitizeOne);
+    }
+  }
+
+  function hf62SetVar(name,value){
+    if(!document.body)return;
+    document.body.style.setProperty(name,String(value||''));
+  }
+
+  function hf62SetCompatibilityVars(t,sideText,onAccent,surface2,surface3,input,tableHead){
+    hf62SetVar('--vf-admin-main',t.main);
+    hf62SetVar('--vf-admin-card',t.card);
+    hf62SetVar('--vf-admin-side',t.side);
+    hf62SetVar('--vf-admin-text',t.text);
+    hf62SetVar('--vf-admin-soft',t.soft);
+    hf62SetVar('--vf-admin-border',t.border);
+    hf62SetVar('--vf-admin-accent',t.accent);
+    hf62SetVar('--vf-admin-accent2',t.accent2);
+    hf62SetVar('--vf-admin-button-text',onAccent);
+    hf62SetVar('--vf-admin-radius',t.borderRadius+'px');
+    hf62SetVar('--vf-admin-button-radius',t.buttonRadius+'px');
+    hf62SetVar('--vf-admin-nav-width',t.navWidth+'px');
+    hf62SetVar('--vf-admin-bg-image','none');
+
+    hf62SetVar('--vf-ui-surface-0',t.main);
+    hf62SetVar('--vf-ui-surface-1',t.card);
+    hf62SetVar('--vf-ui-surface-2',surface2);
+    hf62SetVar('--vf-ui-surface-3',surface3);
+    hf62SetVar('--vf-ui-input',input);
+    hf62SetVar('--vf-ui-muted',t.soft);
+    hf62SetVar('--vf-ui-table-head',tableHead);
+    hf62SetVar('--vf-ui-line',t.border);
+
+    hf62SetVar('--vf-e-bg',t.main);
+    hf62SetVar('--vf-e-nav',t.side);
+    hf62SetVar('--vf-e-surface',t.card);
+    hf62SetVar('--vf-e-surface-alt',surface2);
+    hf62SetVar('--vf-e-surface-soft',surface3);
+    hf62SetVar('--vf-e-input',input);
+    hf62SetVar('--vf-e-text',t.text);
+    hf62SetVar('--vf-e-muted',t.soft);
+    hf62SetVar('--vf-e-line',t.border);
+    hf62SetVar('--vf-e-accent',t.accent);
+    hf62SetVar('--vf-e-accent2',t.accent2);
+    hf62SetVar('--vf-e-on-accent',onAccent);
+    hf62SetVar('--vf-e-radius',t.borderRadius+'px');
+
+    hf62SetVar('--vf60-bg',t.main);
+    hf62SetVar('--vf60-nav',t.side);
+    hf62SetVar('--vf60-surface',t.card);
+    hf62SetVar('--vf60-surface-soft',surface3);
+    hf62SetVar('--vf60-input',input);
+    hf62SetVar('--vf60-text',sideText);
+    hf62SetVar('--vf60-muted',t.soft);
+    hf62SetVar('--vf60-line',t.border);
+    hf62SetVar('--vf60-accent',t.accent);
+    hf62SetVar('--vf60-accent2',t.accent2);
+    hf62SetVar('--vf60-on-accent',onAccent);
+  }
+
+  function hf62ApplyTheme(){
     if(!document.body)return;
 
-    document.body.classList.add('vf-hf62-base');
-    document.documentElement.classList.add('vf-hf62-base-root');
+    var t=hf62ActivePalette();
+    var light=hf62Lum(t.main)>.42;
+    var sideText=hf62BestText(t.side);
+    var onAccent=hf62BestText(t.accent);
+    var surface2=hf62Mix(t.card,t.main,light?.38:.20);
+    var surface3=hf62Mix(t.card,t.side,light?.10:.16);
+    var input=hf62Mix(t.card,t.main,light?.20:.12);
+    var tableHead=hf62Mix(t.card,t.side,light?.12:.20);
+    var overlay=light?'rgba(15,39,64,.74)':'rgba(0,0,0,.78)';
 
-    setLegacyCompatibilityVars();
-    removeOldVisualStyles();
+    document.body.classList.add('vf-hf62-v2','vf-role-designed');
+    document.body.classList.toggle('vf-theme-light',light);
+    document.body.classList.toggle('vf-theme-dark',!light);
+    document.body.classList.remove('vf-season-christmas','vf-season-newyear');
+    document.body.dataset.hf62Theme=hf62ActiveThemeKey();
 
-    var sidebar=document.querySelector('.vf184-sidebar,.side');
-    var nav=document.querySelector('.vf184-nav');
-    var topbar=document.querySelector('.vf184-topbar');
-    var main=document.querySelector('.main');
+    hf62SetVar('--hf62-bg',t.main);
+    hf62SetVar('--hf62-surface',t.card);
+    hf62SetVar('--hf62-surface-2',surface2);
+    hf62SetVar('--hf62-surface-3',surface3);
+    hf62SetVar('--hf62-input',input);
+    hf62SetVar('--hf62-side',t.side);
+    hf62SetVar('--hf62-side-2',t.accent2);
+    hf62SetVar('--hf62-side-text',sideText);
+    hf62SetVar('--hf62-text',t.text);
+    hf62SetVar('--hf62-muted',t.soft);
+    hf62SetVar('--hf62-border',t.border);
+    hf62SetVar('--hf62-accent',t.accent);
+    hf62SetVar('--hf62-accent-2',t.accent2);
+    hf62SetVar('--hf62-on-accent',onAccent);
+    hf62SetVar('--hf62-table-head',tableHead);
+    hf62SetVar('--hf62-shadow',light?'rgba(23,42,58,.10)':'rgba(0,0,0,.28)');
+    hf62SetVar('--hf62-overlay',overlay);
+    hf62SetVar('--hf62-radius',t.borderRadius+'px');
+    hf62SetVar('--hf62-button-radius',t.buttonRadius+'px');
 
-    if(sidebar){
-      sidebar.style.setProperty('background','#0F2740','important');
-      sidebar.style.setProperty('background-image','none','important');
-      sidebar.style.setProperty('color','#F8FBFF','important');
+    hf62SetCompatibilityVars(t,sideText,onAccent,surface2,surface3,input,tableHead);
+    hf62RemoveOldStyleTags();
+    hf62NeutralizeSadminVisuals();
+    hf62SanitizeTree(document.body);
+  }
+
+  window.hf62ApplyTheme=hf62ApplyTheme;
+
+  /* Disable legacy visual engines. Their functional modules stay intact. */
+  try{ensureRoleThemeStyle=function(){};}catch(error){}
+  try{vf186EnsureUnifiedTheme=function(){};}catch(error){}
+  try{vf212EnsureElegantSystemStyle=function(){};}catch(error){}
+  try{vf213EnsureSeasonalAdminStyle=function(){};}catch(error){}
+
+  try{
+    applyRoleInterfaceTheme=function(){
+      hf62ApplyTheme();
+    };
+  }catch(error){}
+
+  function hf62DesignBody(t){
+    return {
+      name:t.name,
+      scope:t.scope,
+      accent:t.accent,
+      accent2:t.accent2,
+      side:t.side,
+      main:t.main,
+      card:t.card,
+      text:t.text,
+      soft:t.soft,
+      border:t.border,
+      buttonText:t.buttonText,
+      borderRadius:t.borderRadius,
+      buttonRadius:t.buttonRadius,
+      uiScale:t.uiScale,
+      navWidth:t.navWidth,
+      logoText:'LIZLOTTERY',
+      logoUrl:'',
+      backgroundImage:''
+    };
+  }
+
+  function hf62DesignDiffers(x,t){
+    if(!x)return true;
+    var fields=[
+      'scope','accent','accent2','side','main','card',
+      'text','soft','border','buttonText',
+      'borderRadius','buttonRadius','uiScale','navWidth'
+    ];
+
+    return fields.some(function(k){
+      return String(x[k]??'')!==String(t[k]??'');
+    });
+  }
+
+  async function hf62EnsureOne(key){
+    var t=HF62_THEMES[key];
+    if(!t)throw new Error('Diseno HF62 desconocido: '+key);
+
+    var current=hf62FindServerDesign(key);
+    var body=hf62DesignBody(t);
+
+    if(!current){
+      var created=await api('/api/admin-designs',{
+        method:'POST',
+        body:JSON.stringify(body)
+      });
+
+      if(!created.ok)throw new Error(created.message||'No se pudo crear '+t.name);
+      return created.data||null;
     }
 
-    if(nav){
-      nav.style.setProperty('background','#0F2740','important');
-      nav.style.setProperty('color','#F8FBFF','important');
+    if(hf62DesignDiffers(current,body)){
+      var updated=await api('/api/admin-designs/'+encodeURIComponent(current.id),{
+        method:'PATCH',
+        body:JSON.stringify(body)
+      });
+
+      if(!updated.ok)throw new Error(updated.message||'No se pudo actualizar '+t.name);
+      return updated.data||current;
     }
 
-    if(topbar){
-      topbar.style.setProperty('background','#FFFFFF','important');
-      topbar.style.setProperty('color','#172A3A','important');
+    return current;
+  }
+
+  window.hf62EnsureOne=hf62EnsureOne;
+
+  async function hf62AssignMaster(key){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
+      return alert('Solo el Master puede asignar disenos.');
     }
 
-    if(main){
-      main.style.setProperty('background','#F4F7FA','important');
-      main.style.setProperty('color','#172A3A','important');
+    var t=HF62_THEMES[key];
+    if(!t)return alert('Diseno no disponible.');
+
+    if(!confirm('Aplicar '+t.name+' al Administrador Master?'))return;
+
+    try{
+      var d=await hf62EnsureOne(key);
+      if(!d||!d.id)throw new Error('La API no devolvio el ID del diseno.');
+
+      var r=await api('/api/admin-designs/'+encodeURIComponent(d.id)+'/assign',{
+        method:'POST',
+        body:JSON.stringify({target:'master'})
+      });
+
+      if(!r.ok)throw new Error(r.message||'No se pudo asignar.');
+
+      await refresh();
+      hf62ApplyTheme();
+      alert(t.name+' aplicado correctamente.');
+    }catch(error){
+      alert(error.message||String(error));
     }
   }
 
-  /* El motor antiguo de color de roles queda neutralizado.
-     El layout Sadmin NO se toca. */
-  try{
-    if(typeof applyRoleInterfaceTheme==='function'){
-      applyRoleInterfaceTheme=function(){
-        applyBaseShell();
-        return null;
-      };
+  window.hf62AssignMaster=hf62AssignMaster;
+
+  function hf62Esc(s){
+    try{
+      if(typeof vf152Esc==='function')return vf152Esc(String(s??''));
+    }catch(error){}
+    return String(s??'')
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
+  }
+
+  function hf62ThemeCard(key,t,d){
+    var active=hf62ActiveThemeKey()===key;
+    var exists=!!hf62FindServerDesign(key);
+
+    return '<article class="hf62-theme-card'+(active?' active':'')+'">'+
+      '<h3>'+hf62Esc(t.name)+'</h3>'+
+      '<p class="small">'+hf62Esc(t.desc)+'</p>'+
+      '<div class="hf62-theme-swatches">'+
+        '<i style="background:'+t.side+'"></i>'+
+        '<i style="background:'+t.main+'"></i>'+
+        '<i style="background:'+t.card+'"></i>'+
+        '<i style="background:'+t.accent+'"></i>'+
+        '<i style="background:'+t.accent2+'"></i>'+
+      '</div>'+
+      '<button type="button" class="btn smallbtn" onclick="hf62AssignMaster(\''+key+'\')">'+
+        (active?'Reaplicar':'Usar en Master')+
+      '</button>'+
+      '<div class="small" style="margin-top:7px">'+
+        (exists?'Guardado en el servidor':'Se creara al seleccionarlo')+
+      '</div>'+
+      (active?'<div class="hf62-theme-active">DISENO ACTIVO</div>':'')+
+    '</article>';
+  }
+
+  function hf62DesignManagerHtml(d){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
+      var key=hf62ActiveThemeKey();
+      var t=HF62_THEMES[key]||HF62_THEMES.ejecutivo;
+
+      return '<div class="card hf62-design-intro">'+
+        '<h2>Diseno visual asignado</h2>'+
+        '<p class="small">El Master controla el diseno de este panel.</p>'+
+        '<b>'+hf62Esc(t.name)+'</b>'+
+      '</div>';
     }
+
+    var cards=hf62ThemeEntries().map(function(entry){
+      return hf62ThemeCard(entry[0],entry[1],d);
+    }).join('');
+
+    return '<div class="card hf62-design-intro">'+
+      '<h1>Nuevos disenos LIZ</h1>'+
+      '<p>Un solo motor controla menu, dashboard, tarjetas, tablas, formularios, modales y estados de interaccion.</p>'+
+      '<p class="small">Los disenos antiguos permanecen guardados pero ya no gobiernan la interfaz. Estos seis son los disenos soportados por HF62.</p>'+
+      '</div>'+
+      '<div class="card">'+
+        '<h2>Disenos del Administrador</h2>'+
+        '<div class="hf62-theme-grid">'+cards+'</div>'+
+      '</div>';
+  }
+
+  window.hf62DesignManagerHtml=hf62DesignManagerHtml;
+
+  try{
+    vf183DesignManagerHtml=function(d){
+      return hf62DesignManagerHtml(d);
+    };
   }catch(error){}
 
-  /* Ocultar temporalmente el modulo Disenos visuales.
-     Ticketdiseno y APK/POS no se modifican. */
   try{
-    if(Array.isArray(ADMIN_NAV_TABS)){
-      var idx=-1;
-      while((idx=ADMIN_NAV_TABS.indexOf('diseno'))>=0){
-        ADMIN_NAV_TABS.splice(idx,1);
+    vf183DesignTabHtml=function(d){
+      var apk='';
+      try{
+        if(typeof vf183PosDesignTemplate==='function')apk=vf183PosDesignTemplate(d);
+      }catch(error){}
+
+      return '<div class="card">'+
+        '<h2>Diseno del sistema</h2>'+
+        '<p class="small">El panel administrativo y el APK/POS siguen siendo independientes.</p>'+
+      '</div>'+
+      hf62DesignManagerHtml(d)+
+      apk;
+    };
+  }catch(error){}
+
+  function hf62SubadminThemeForm(prefix,user,withButton){
+    var currentId=String(user&&user.adminDesignId||'');
+    var current=hf62ServerDesigns().find(function(x){
+      return String(x.id)===currentId;
+    });
+    var selectedKey=hf62FindThemeKeyByName(current&&current.name)||'ejecutivo';
+
+    var options=hf62ThemeEntries().map(function(entry){
+      var key=entry[0],t=entry[1];
+      return '<option value="'+key+'" '+(key===selectedKey?'selected':'')+'>'+
+        hf62Esc(t.name)+
+      '</option>';
+    }).join('');
+
+    return '<div class="card" style="grid-column:1/-1;margin-top:8px">'+
+      '<h3>Diseno de la interfaz</h3>'+
+      '<p class="small">El Master asigna uno de los nuevos disenos HF62 a este subadministrador.</p>'+
+      '<select id="'+prefix+'AdminTheme" class="inp" style="max-width:340px">'+options+'</select>'+
+      (withButton?
+        ' <button type="button" class="btn smallbtn" onclick="saveSubAdminTheme('+
+        Number(user&&user.id||0)+',\''+prefix+'\')">Asignar diseno</button>':'')+
+    '</div>';
+  }
+
+  try{
+    subAdminThemeFormHtml=function(prefix,user,withButton){
+      return hf62SubadminThemeForm(prefix,user||{},withButton!==false);
+    };
+  }catch(error){}
+
+  try{
+    readSubAdminTheme=function(prefix){
+      var el=document.getElementById(prefix+'AdminTheme');
+      return String(el&&el.value||'ejecutivo');
+    };
+  }catch(error){}
+
+  try{
+    saveSubAdminTheme=async function(id,prefix){
+      if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
+        return alert('Solo el Master puede asignar disenos.');
       }
-    }
+
+      var key=readSubAdminTheme(prefix||('u'+id));
+      var t=HF62_THEMES[key];
+      if(!t)return alert('Diseno no disponible.');
+
+      try{
+        var d=await hf62EnsureOne(key);
+        if(!d||!d.id)throw new Error('La API no devolvio el ID del diseno.');
+
+        var r=await api('/api/admin-designs/'+encodeURIComponent(d.id)+'/assign',{
+          method:'POST',
+          body:JSON.stringify({
+            target:'subadmin',
+            userId:Number(id)
+          })
+        });
+
+        if(!r.ok)throw new Error(r.message||'No se pudo asignar.');
+
+        await refresh();
+        hf62ApplyTheme();
+        alert(t.name+' asignado al subadministrador.');
+      }catch(error){
+        alert(error.message||String(error));
+      }
+    };
   }catch(error){}
 
-  try{
-    if(typeof state!=='undefined'&&state&&state.tab==='diseno'){
-      state.tab='dashboard';
-    }
-  }catch(error){}
-
-  try{
-    if(typeof vf183DesignTabHtml==='function'){
-      vf183DesignTabHtml=function(){
-        return '<div class="card"><h2>Dise&ntilde;os visuales en reconstrucci&oacute;n</h2><p class="small">HF62 Fase 1 utiliza una base visual &uacute;nica y estable.</p></div>';
-      };
-    }
-  }catch(error){}
-
-  /* Ocultar temporalmente el selector de color propio de Subadmin.
-     Los datos existentes no se borran. */
-  try{
-    if(typeof subAdminThemeFormHtml==='function'){
-      subAdminThemeFormHtml=function(){return '';};
-    }
-  }catch(error){}
-
-  function installHeadGuard(){
+  function hf62InstallHeadObserver(){
     if(!document.head)return;
 
-    var observer=new MutationObserver(function(){
-      removeOldVisualStyles();
+    var obs=new MutationObserver(function(){
+      hf62RemoveOldStyleTags();
+      hf62NeutralizeSadminVisuals();
     });
 
-    observer.observe(document.head,{childList:true,subtree:true});
+    obs.observe(document.head,{childList:true,subtree:true});
+  }
+
+  function hf62InstallBodyObserver(){
+    if(!document.body)return;
+
+    var pending=false;
+
+    var obs=new MutationObserver(function(mutations){
+      mutations.forEach(function(m){
+        if(m.type==='childList'){
+          m.addedNodes.forEach(function(n){
+            if(n&&n.nodeType===1)hf62SanitizeTree(n);
+          });
+        }
+
+        if(m.type==='attributes'&&m.target){
+          hf62SanitizeOne(m.target);
+        }
+      });
+
+      if(!pending){
+        pending=true;
+        requestAnimationFrame(function(){
+          pending=false;
+          hf62ApplyTheme();
+        });
+      }
+    });
+
+    obs.observe(document.body,{
+      childList:true,
+      subtree:true,
+      attributes:true,
+      attributeFilter:['style','class']
+    });
+  }
+
+  function hf62Start(){
+    hf62RemoveOldStyleTags();
+    hf62NeutralizeSadminVisuals();
+    hf62ApplyTheme();
+    hf62InstallHeadObserver();
+    hf62InstallBodyObserver();
+
+    setTimeout(hf62ApplyTheme,50);
+    setTimeout(hf62ApplyTheme,300);
+    setTimeout(hf62ApplyTheme,1200);
   }
 
   if(document.readyState==='loading'){
-    document.addEventListener('DOMContentLoaded',function(){
-      applyBaseShell();
-      installHeadGuard();
-    },{once:true});
+    document.addEventListener('DOMContentLoaded',hf62Start,{once:true});
   }else{
-    applyBaseShell();
-    installHeadGuard();
+    hf62Start();
   }
 
-  window.addEventListener('pageshow',applyBaseShell,false);
-  window.addEventListener('focus',applyBaseShell,false);
+  window.addEventListener('pageshow',hf62ApplyTheme,false);
+  window.addEventListener('focus',hf62ApplyTheme,false);
 
   document.addEventListener('visibilitychange',function(){
-    if(!document.hidden)applyBaseShell();
+    if(!document.hidden)hf62ApplyTheme();
   },false);
-
-  setTimeout(applyBaseShell,100);
-  setTimeout(applyBaseShell,800);
 })();
