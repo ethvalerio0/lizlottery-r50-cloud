@@ -5264,3 +5264,181 @@ async function vf253DisableLive(){const r=await api('/api/topups/admin/settings'
 async function vf253RefreshCatalog(){const r=await api('/api/topups/admin/catalog/refresh',{method:'POST',body:'{}',timeoutMs:45000});if(!r.ok)return alert(r.message||'No se pudo actualizar');alert(`Catálogo actualizado: ${(r.operators||[]).length} operador(es)`);vf253LoadAdmin(true)}
 async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/'+encodeURIComponent(id)+'/status',{method:'POST',body:'{}',timeoutMs:30000});alert(r.message||r.data?.message||'Estado consultado');vf253LoadAdmin(true)}
 // ==================== FIN LIZLOTTERY HF53 · RECARGAS RD · UI ====================
+
+/* LIZLOTTERY_HF59_V6_GLOBAL_MAX30 */
+(function(){
+  'use strict';
+  if(window.__lizHf59V6Max30)return;
+  window.__lizHf59V6Max30=true;
+
+  var MAX=30;
+  var EXEMPT_TYPES={
+    hidden:1,file:1,date:1,'datetime-local':1,time:1,month:1,week:1,
+    color:1,range:1,checkbox:1,radio:1,button:1,submit:1,reset:1,image:1,url:1
+  };
+
+  function lower(v){return String(v==null?'':v).toLowerCase();}
+  function fieldMeta(el){
+    return lower(
+      (el.id||'')+' '+
+      (el.name||'')+' '+
+      (el.getAttribute('data-field')||'')+' '+
+      (el.getAttribute('aria-label')||'')+' '+
+      (el.getAttribute('placeholder')||'')
+    );
+  }
+  function technical(el){
+    if(!el || !el.getAttribute)return true;
+    if(el.getAttribute('data-vf-max30-exempt')==='1')return true;
+
+    var t=lower(el.type||'text');
+    if(EXEMPT_TYPES[t])return true;
+
+    var m=fieldMeta(el);
+    var ph=String(el.getAttribute('placeholder')||'');
+
+    if(/^https?:\/\//i.test(ph))return true;
+    if(/(^|[^a-z])(url|uri|endpoint|api.?key|access.?token|refresh.?token|secret|hash|uuid|json|public.?key|private.?key|license.?key)([^a-z]|$)/i.test(m))return true;
+
+    return false;
+  }
+  function fillable(el){
+    if(!el || !el.tagName)return false;
+    var tag=lower(el.tagName);
+    if(tag==='textarea')return true;
+    if(tag!=='input')return false;
+    return !EXEMPT_TYPES[lower(el.type||'text')];
+  }
+  function limitFor(el){
+    var own=parseInt(el.getAttribute('maxlength')||'',10);
+    if(isFinite(own) && own>0 && own<MAX)return own;
+    return MAX;
+  }
+  function clamp(el){
+    if(!fillable(el) || technical(el))return;
+
+    var lim=limitFor(el);
+    var value=String(el.value==null?'':el.value);
+
+    if(value.length<=lim)return;
+
+    var start=(typeof el.selectionStart==='number')?Math.min(el.selectionStart,lim):lim;
+    var end=(typeof el.selectionEnd==='number')?Math.min(el.selectionEnd,lim):lim;
+
+    el.value=value.substring(0,lim);
+    try{el.setSelectionRange(start,end);}catch(e){}
+  }
+  function configure(el){
+    if(!fillable(el) || technical(el))return;
+
+    var tag=lower(el.tagName);
+    var type=lower(el.type||'text');
+    var current=parseInt(el.getAttribute('maxlength')||'',10);
+
+    if((tag==='textarea' || type!=='number') && (!isFinite(current) || current>MAX)){
+      el.setAttribute('maxlength',String(MAX));
+    }
+
+    clamp(el);
+  }
+  function scan(root){
+    if(!root)return;
+    if(root.matches && root.matches('input,textarea'))configure(root);
+
+    if(root.querySelectorAll){
+      var list=root.querySelectorAll('input,textarea');
+      for(var i=0;i<list.length;i++)configure(list[i]);
+    }
+  }
+  function init(){
+    scan(document);
+
+    document.addEventListener('input',function(ev){clamp(ev.target);},true);
+    document.addEventListener('change',function(ev){clamp(ev.target);},true);
+    document.addEventListener('paste',function(ev){
+      var target=ev.target;
+      setTimeout(function(){configure(target);clamp(target);},0);
+    },true);
+
+    if(window.MutationObserver){
+      var observer=new MutationObserver(function(records){
+        for(var i=0;i<records.length;i++){
+          var nodes=records[i].addedNodes||[];
+          for(var j=0;j<nodes.length;j++){
+            if(nodes[j] && nodes[j].nodeType===1)scan(nodes[j]);
+          }
+        }
+      });
+      observer.observe(document.documentElement||document.body,{childList:true,subtree:true});
+    }
+  }
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init,{once:true});
+  }else{
+    init();
+  }
+})();
+
+/* LIZLOTTERY_HF59_V6_WEB_KEEPALIVE */
+(function(){
+  'use strict';
+  if(window.__lizHf59V6KeepAlive)return;
+  window.__lizHf59V6KeepAlive=true;
+
+  var EVERY_MS=5*60*1000;
+  var running=false;
+  var timer=null;
+
+  function currentToken(){
+    try{return String(localStorage.getItem('vf_token')||'');}
+    catch(e){return '';}
+  }
+
+  function pulse(){
+    if(running)return;
+
+    var t=currentToken();
+    if(!t)return;
+
+    running=true;
+
+    try{
+      fetch('/api/auth/me',{
+        method:'GET',
+        cache:'no-store',
+        headers:{
+          'Authorization':'Bearer '+t,
+          'Cache-Control':'no-cache'
+        }
+      }).then(function(){
+        running=false;
+      }).catch(function(){
+        running=false;
+      });
+    }catch(e){
+      running=false;
+    }
+  }
+
+  function start(){
+    if(timer)clearInterval(timer);
+    timer=setInterval(pulse,EVERY_MS);
+  }
+
+  window.addEventListener('focus',pulse);
+
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden)pulse();
+  });
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',function(){
+      start();
+      setTimeout(pulse,2000);
+    },{once:true});
+  }else{
+    start();
+    setTimeout(pulse,2000);
+  }
+})();

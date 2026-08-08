@@ -385,7 +385,13 @@ function touchSession(db,session){
     session.expiresAt=new Date(nowMs+policy.absoluteMs).toISOString();
     session.idleExpiresAt=new Date(nowMs+policy.idleMs).toISOString();
   }else{
-    const absolute=new Date(session.expiresAt||0).getTime();
+    // LIZLOTTERY_HF59_V6_WEB_SESSION_SLIDING
+  let absolute=new Date(session.expiresAt||0).getTime();
+  const hf59IsWeb=!['apk','android','sunmi','pos'].includes(String(session.clientType||'').toLowerCase());
+  if(hf59IsWeb){
+    absolute=nowMs+policy.absoluteMs;
+    session.expiresAt=new Date(absolute).toISOString();
+  }
     session.idleExpiresAt=new Date(Math.min(absolute,nowMs+policy.idleMs)).toISOString();
   }
   if(!Number.isFinite(last)||nowMs-last>=SESSION_TOUCH_INTERVAL_MS){
