@@ -15967,7 +15967,7 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname==='/api/backups/export' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
     if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el administrador principal puede exportar la base completa'});
-    const filename=`valeriofix_backup_${new Date().toISOString().slice(0,10)}.json`;
+    const filename=`LIZLOTTERY_BACKUP_${new Date().toISOString().slice(0,10)}.json`;
     auditAuth(db,'BACKUP_EXPORT',filename,auth); writeDb(db);
     res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="'+filename+'"'});
     return res.end(JSON.stringify(db,null,2));
@@ -17134,6 +17134,69 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,message:'Backup restaurado. Todas las sesiones fueron cerradas.',data:{restored:name,sha256:info.sha256,preRestoreBackup:pre.name,summary:validation.summary}});
   }
 
+  // LIZLOTTERY_HF60_BACKUP_DOWNLOAD_IMPORT_RESTORE_V1
+  const hf60BackupDownload=url.pathname.match(/^\/api\/backups\/([^\/]+)\/download$/);
+  if(hf60BackupDownload && req.method==='GET'){
+    const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo Master puede descargar backups completos'});
+    const name=safeBackupName(decodeURIComponent(hf60BackupDownload[1]));
+    if(!name) return send(res,400,{ok:false,message:'Nombre de backup invalido'});
+    const file=path.join(backupDirPath(),name);
+    if(!fs.existsSync(file)) return send(res,404,{ok:false,message:'Backup no encontrado'});
+    const info=backupFileInfo(file);
+    if(!info.validJson) return send(res,400,{ok:false,code:'BACKUP_INVALID',message:info.parseError||'Backup JSON invalido'});
+    if(info.integrity===false) return send(res,409,{ok:false,code:'BACKUP_INTEGRITY_MISMATCH',message:'Integridad SHA256 incorrecta; descarga bloqueada'});
+    auditAuth(db,'BACKUP_DOWNLOAD',name,auth,{meta:{sha256:info.sha256,size:info.size}}); writeDb(db,{bumpRevision:false});
+    res.writeHead(200,{
+      'Content-Type':'application/json; charset=utf-8',
+      'Content-Disposition':'attachment; filename="'+name.replace(/"/g,'')+'"',
+      'X-Backup-Sha256':info.sha256,
+      'Cache-Control':'no-store, no-cache, must-revalidate'
+    });
+    return res.end(fs.readFileSync(file));
+  }
+
+  if(url.pathname==='/api/backups/import-restore' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
+    if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo Master puede restaurar un backup local'});
+    const body=await readBody(req,10*1024*1024);
+    if(!verifyPassword(body.password,auth.user.password)) return send(res,401,{ok:false,code:'BAD_ADMIN_PASSWORD',message:'Contrasena del administrador incorrecta'});
+    const restored=body.payload;
+    const validation=validateBackupPayload(restored);
+    if(!validation.ok) return send(res,400,{ok:false,code:'BACKUP_INVALID',message:validation.message});
+    const originalName=String(body.name||'backup-local.json').replace(/[^a-zA-Z0-9._-]+/g,'-').slice(0,120)||'backup-local.json';
+    const imported=createBackupSnapshot(restored,{prefix:'importado-local'});
+    const pre=createBackupSnapshot(db,{prefix:'pre-restore-local'});
+    restored.meta ||= {};
+    restored.meta.version=BUILD_VERSION;
+    restored.meta.recoveredAt=now();
+    restored.meta.recoveredFrom=originalName;
+    restored.meta.recoveredBy=auth.user.username;
+    restored.sessions=[];
+    restored.audit ||= [];
+    restored.auditArchive ||= [];
+    restored.deletedTicketsArchive ||= [];
+    restored.recoveryLog ||= [];
+    restored.recoveryLog.unshift({
+      id:uid(),type:'BACKUP_LOCAL_RESTORE',backup:originalName,
+      importedSnapshot:imported.name,sha256:imported.sha256,
+      preRestoreBackup:pre.name,actor:auth.user.username,createdAt:now()
+    });
+    audit(restored,'BACKUP_LOCAL_RESTORE',`${originalName} Â· import ${imported.name} Â· pre ${pre.name}`,auth.user.username,{
+      meta:{sha256:imported.sha256,importedSnapshot:imported.name,preRestoreBackup:pre.name}
+    });
+    writeDb(restored);
+    wsBroadcast('force_logout',{forceLogout:true,code:'BACKUP_RESTORED',message:'La base fue restaurada desde un backup local. Inicie sesion nuevamente.'});
+    return send(res,200,{
+      ok:true,
+      message:'Backup local restaurado. Todas las sesiones fueron cerradas.',
+      data:{
+        restored:originalName,sha256:imported.sha256,
+        importedSnapshot:imported.name,preRestoreBackup:pre.name,
+        summary:validation.summary
+      }
+    });
+  }
   if(url.pathname==='/api/recovery/status' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
     if(!isSuperAdmin(auth)) return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo Master puede ver recuperación operativa'});

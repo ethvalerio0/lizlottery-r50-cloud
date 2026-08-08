@@ -5442,3 +5442,488 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     setTimeout(pulse,2000);
   }
 })();
+
+/* ==========================================================
+   LIZLOTTERY_HF60_REPORTES_RECUPERACION_DISENOS_V1
+   - PDF imprimible sin popup externo
+   - CSV exacto segun filtros visibles
+   - Backup servidor + copia local autenticada
+   - Recuperacion con descarga y restauracion desde JSON local
+   - Disenos: prioridad visual correcta sobre H29/Sadmin manual
+   ========================================================== */
+(function(){
+  'use strict';
+  if(window.__lizHf60ReportsRecoveryDesigns)return;
+  window.__lizHf60ReportsRecoveryDesigns=true;
+
+  function esc(v){
+    return String(v==null?'':v)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function money(v){
+    return 'RD$ '+Number(v||0).toLocaleString('es-DO');
+  }
+  function dateKey(v){
+    return String(v||'').slice(0,10);
+  }
+  function timeLabel(v){
+    try{return vf152Utc4DateTime(v)}catch(e){return String(v||'')}
+  }
+  function currentToken(){
+    try{
+      if(typeof token!=='undefined'&&token)return String(token);
+      return String(localStorage.getItem(typeof ADMIN_TOKEN_KEY!=='undefined'?ADMIN_TOKEN_KEY:'vf_token')||sessionStorage.getItem(typeof ADMIN_TOKEN_KEY!=='undefined'?ADMIN_TOKEN_KEY:'vf_token')||'');
+    }catch(e){return ''}
+  }
+  function reportContext(){
+    const d=state.data||{};
+    const today=new Date().toISOString().slice(0,10);
+    const dates=state.reportDates!==undefined?(state.reportDates||[]):[today];
+    const branch=String(state.reportBranch||'all');
+    let tickets=[...(d.tickets||[])];
+    if(dates.length)tickets=tickets.filter(t=>dates.includes(dateKey(t.createdAt)));
+    if(branch!=='all')tickets=tickets.filter(t=>String(t.branchId)===branch);
+    const branchMap=new Map((d.branches||[]).map(b=>[String(b.id),b]));
+    const userMap=new Map((d.users||[]).map(u=>[String(u.id),u]));
+    const sold=tickets.reduce((a,t)=>a+Number(typeof tSold==='function'?tSold(t):t.total||0),0);
+    const prizes=tickets.reduce((a,t)=>a+Number(typeof tPrize==='function'?tPrize(t):t.prize||0),0);
+    const paid=tickets.reduce((a,t)=>a+Number(typeof tPaid==='function'?tPaid(t):t.paidAmount||0),0);
+    return {d,dates,branch,tickets,branchMap,userMap,sold,prizes,paid};
+  }
+  function reportPeriodLabel(ctx){
+    if(!ctx.dates.length)return 'Todo el historial';
+    if(ctx.dates.length===1)return ctx.dates[0];
+    return ctx.dates[0]+' a '+ctx.dates[ctx.dates.length-1];
+  }
+  function reportBranchLabel(ctx){
+    if(ctx.branch==='all')return 'Todas las bancas';
+    return ctx.branchMap.get(ctx.branch)?.name||('Banca '+ctx.branch);
+  }
+  function safeFileStamp(){
+    const d=new Date();
+    return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');
+  }
+  function downloadBlob(blob,name){
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+  }
+  function csvCell(v){
+    return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  }
+
+  window.exportCSV=async function(){
+    try{
+      const ctx=reportContext();
+      const header=['Fecha','Hora','Codigo','Banca','Usuario','Estado','Total','Premio','Pagado','Neto'];
+      const rows=ctx.tickets.map(t=>{
+        const total=Number(typeof tSold==='function'?tSold(t):t.total||0);
+        const prize=Number(typeof tPrize==='function'?tPrize(t):t.prize||0);
+        const paid=Number(typeof tPaid==='function'?tPaid(t):t.paidAmount||0);
+        return [
+          dateKey(t.createdAt),
+          timeLabel(t.createdAt),
+          t.code||t.id||'',
+          ctx.branchMap.get(String(t.branchId))?.name||t.branchId||'',
+          ctx.userMap.get(String(t.userId))?.username||ctx.userMap.get(String(t.userId))?.name||t.userId||'',
+          t.status||'',
+          total,prize,paid,total-paid
+        ];
+      });
+      const meta=[
+        ['LIZLOTTERY - Reporte de ventas'],
+        ['Periodo',reportPeriodLabel(ctx)],
+        ['Banca',reportBranchLabel(ctx)],
+        ['Tickets',ctx.tickets.length],
+        ['Vendido',ctx.sold],
+        ['Premios',ctx.prizes],
+        ['Pagado',ctx.paid],
+        []
+      ];
+      const text='\uFEFF'+meta.map(r=>r.map(csvCell).join(';')).join('\r\n')+
+        header.map(csvCell).join(';')+'\r\n'+
+        rows.map(r=>r.map(csvCell).join(';')).join('\r\n');
+      downloadBlob(new Blob([text],{type:'text/csv;charset=utf-8'}),'LIZLOTTERY_REPORTE_'+safeFileStamp()+'.csv');
+    }catch(e){
+      console.error('[HF60 CSV]',e);
+      alert('No se pudo exportar el CSV: '+(e?.message||e));
+    }
+  };
+
+  window.exportReportPDF=function(){
+    try{
+      const ctx=reportContext();
+      const byBranch={};
+      const byDay={};
+      ctx.tickets.forEach(t=>{
+        const b=ctx.branchMap.get(String(t.branchId))?.name||('Banca '+(t.branchId||''));
+        byBranch[b] ||= {tickets:0,sold:0,prize:0,paid:0};
+        byBranch[b].tickets++;
+        byBranch[b].sold+=Number(typeof tSold==='function'?tSold(t):t.total||0);
+        byBranch[b].prize+=Number(typeof tPrize==='function'?tPrize(t):t.prize||0);
+        byBranch[b].paid+=Number(typeof tPaid==='function'?tPaid(t):t.paidAmount||0);
+        const day=dateKey(t.createdAt);
+        if(day){
+          byDay[day] ||= {tickets:0,sold:0};
+          byDay[day].tickets++;
+          byDay[day].sold+=Number(typeof tSold==='function'?tSold(t):t.total||0);
+        }
+      });
+      const canceled=ctx.tickets.filter(t=>String(t.status||'')==='ANULADO').length;
+      const winners=ctx.tickets.filter(t=>String(t.status||'')==='GANADOR').length;
+      const detail=ctx.tickets.map(t=>{
+        const total=Number(typeof tSold==='function'?tSold(t):t.total||0);
+        const prize=Number(typeof tPrize==='function'?tPrize(t):t.prize||0);
+        const paid=Number(typeof tPaid==='function'?tPaid(t):t.paidAmount||0);
+        return `<tr><td>${esc(dateKey(t.createdAt))}</td><td>${esc(t.code||t.id||'')}</td><td>${esc(ctx.branchMap.get(String(t.branchId))?.name||t.branchId||'')}</td><td>${esc(ctx.userMap.get(String(t.userId))?.username||ctx.userMap.get(String(t.userId))?.name||t.userId||'')}</td><td>${esc(t.status||'')}</td><td>${esc(money(total))}</td><td>${esc(money(prize))}</td><td>${esc(money(paid))}</td></tr>`;
+      }).join('');
+      const branchRows=Object.entries(byBranch).map(([name,x])=>`<tr><td>${esc(name)}</td><td>${x.tickets}</td><td>${esc(money(x.sold))}</td><td>${esc(money(x.prize))}</td><td>${esc(money(x.paid))}</td><td>${esc(money(x.sold-x.paid))}</td></tr>`).join('');
+      const dayRows=Object.entries(byDay).sort((a,b)=>a[0].localeCompare(b[0])).map(([day,x])=>`<tr><td>${esc(day)}</td><td>${x.tickets}</td><td>${esc(money(x.sold))}</td></tr>`).join('');
+      const title='LIZLOTTERY_REPORTE_'+safeFileStamp();
+      const html=`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>
+        @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111827;font-size:11px;margin:0}
+        h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}.meta{color:#475569;margin-bottom:12px}
+        .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0}.k{border:1px solid #cbd5e1;border-radius:8px;padding:8px}.k b{display:block;font-size:15px;margin-top:3px}
+        table{width:100%;border-collapse:collapse;margin-top:5px;page-break-inside:auto}thead{display:table-header-group}tr{page-break-inside:avoid}
+        th,td{border:1px solid #d7dee7;padding:5px;text-align:left;vertical-align:top}th{background:#eef2f7}
+        .footer{margin-top:14px;color:#64748b;font-size:9px}.no-print{display:none}
+      </style></head><body>
+        <h1>LIZLOTTERY Â· Reportes y estadisticas</h1>
+        <div class="meta"><b>Periodo:</b> ${esc(reportPeriodLabel(ctx))} &nbsp; Â· &nbsp; <b>Banca:</b> ${esc(reportBranchLabel(ctx))} &nbsp; Â· &nbsp; Generado: ${esc(new Date().toLocaleString('es-DO'))}</div>
+        <div class="kpis">
+          <div class="k">Tickets<b>${ctx.tickets.length}</b></div>
+          <div class="k">Vendido<b>${esc(money(ctx.sold))}</b></div>
+          <div class="k">Premios<b>${esc(money(ctx.prizes))}</b></div>
+          <div class="k">Pagado<b>${esc(money(ctx.paid))}</b></div>
+          <div class="k">Neto<b>${esc(money(ctx.sold-ctx.paid))}</b></div>
+          <div class="k">Ganadores pendientes<b>${winners}</b></div>
+          <div class="k">Anulados<b>${canceled}</b></div>
+          <div class="k">Margen<b>${ctx.sold>0?Math.round((1-ctx.prizes/ctx.sold)*100):0}%</b></div>
+        </div>
+        <h2>Ventas por banca</h2>
+        <table><thead><tr><th>Banca</th><th>Tickets</th><th>Vendido</th><th>Premio</th><th>Pagado</th><th>Neto</th></tr></thead><tbody>${branchRows||'<tr><td colspan="6">Sin datos</td></tr>'}</tbody></table>
+        <h2>Ventas por dia</h2>
+        <table><thead><tr><th>Fecha</th><th>Tickets</th><th>Vendido</th></tr></thead><tbody>${dayRows||'<tr><td colspan="3">Sin datos</td></tr>'}</tbody></table>
+        <h2>Detalle de tickets</h2>
+        <table><thead><tr><th>Fecha</th><th>Codigo</th><th>Banca</th><th>Usuario</th><th>Estado</th><th>Total</th><th>Premio</th><th>Pagado</th></tr></thead><tbody>${detail||'<tr><td colspan="8">Sin tickets para el filtro seleccionado</td></tr>'}</tbody></table>
+        <div class="footer">LIZLOTTERY Â· Reporte generado desde el panel autenticado. En el dialogo de impresion seleccione "Guardar como PDF".</div>
+      </body></html>`;
+
+      let frame=document.getElementById('vf60ReportPrintFrame');
+      if(frame)frame.remove();
+      frame=document.createElement('iframe');
+      frame.id='vf60ReportPrintFrame';
+      frame.setAttribute('aria-hidden','true');
+      frame.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+      document.body.appendChild(frame);
+      const doc=frame.contentDocument||frame.contentWindow.document;
+      doc.open();doc.write(html);doc.close();
+      let printed=false;
+      const run=()=>{
+        if(printed)return;printed=true;
+        try{frame.contentWindow.focus();frame.contentWindow.print();}
+        catch(e){console.error('[HF60 PDF PRINT]',e);alert('No se pudo abrir el dialogo para guardar PDF.');}
+        setTimeout(()=>frame.remove(),60000);
+      };
+      frame.onload=()=>setTimeout(run,100);
+      setTimeout(run,450);
+    }catch(e){
+      console.error('[HF60 PDF]',e);
+      alert('No se pudo preparar el PDF: '+(e?.message||e));
+    }
+  };
+
+  async function exportCurrentDbCopy(silent){
+    const tk=currentToken();
+    if(!tk)throw new Error('Sesion no disponible');
+    const response=await fetch('/api/backups/export?_='+Date.now(),{
+      method:'GET',cache:'no-store',
+      headers:{'Authorization':'Bearer '+tk,'Cache-Control':'no-cache'}
+    });
+    if(!response.ok){
+      let msg='HTTP '+response.status;
+      try{const j=await response.json();msg=j.message||msg}catch(e){}
+      throw new Error(msg);
+    }
+    const blob=await response.blob();
+    downloadBlob(blob,'LIZLOTTERY_BACKUP_'+safeFileStamp()+'.json');
+    if(!silent)alert('Backup completo descargado en esta PC.');
+    return true;
+  }
+
+  window.createManualBackup=async function(){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin())return alert('Solo el Administrador Master puede crear y descargar backups completos.');
+    try{
+      const r=await api('/api/backups/create',{method:'POST',body:'{}'});
+      if(!r.ok)return alert(r.message||'No se pudo crear el backup del servidor');
+      let localOk=false,localError='';
+      try{await exportCurrentDbCopy(true);localOk=true}catch(e){localError=String(e?.message||e)}
+      alert(
+        'Backup verificado en servidor: '+(r.data?.name||'creado')+
+        '\nSHA256: '+(r.data?.sha256||'â€”')+
+        (localOk?'\n\nTambien se descargo una copia JSON en esta PC.':'\n\nEl backup del servidor SI se creo, pero la copia local fallo: '+localError)
+      );
+    }catch(e){
+      console.error('[HF60 BACKUP]',e);
+      alert('No se pudo crear el backup: '+(e?.message||e));
+    }
+  };
+
+  window.vf60DownloadCurrentBackup=async function(){
+    try{await exportCurrentDbCopy(false)}
+    catch(e){alert('No se pudo descargar la base actual: '+(e?.message||e))}
+  };
+
+  window.vf60DownloadStoredBackup=async function(encoded){
+    const name=decodeURIComponent(encoded);
+    try{
+      const tk=currentToken();
+      if(!tk)throw new Error('Sesion no disponible');
+      const response=await fetch('/api/backups/'+encodeURIComponent(name)+'/download?_='+Date.now(),{
+        method:'GET',cache:'no-store',
+        headers:{'Authorization':'Bearer '+tk,'Cache-Control':'no-cache'}
+      });
+      if(!response.ok){
+        let msg='HTTP '+response.status;
+        try{const j=await response.json();msg=j.message||msg}catch(e){}
+        throw new Error(msg);
+      }
+      downloadBlob(await response.blob(),name);
+    }catch(e){
+      alert('No se pudo descargar '+name+': '+(e?.message||e));
+    }
+  };
+
+  window.vf60RestoreLocalBackup=async function(){
+    const input=document.getElementById('vf60LocalBackupFile');
+    const file=input?.files?.[0];
+    if(!file)return alert('Seleccione primero un archivo JSON de backup.');
+    if(file.size>8*1024*1024)return alert('El archivo supera 8 MB. Use un backup mas pequeno o el backup interno del servidor.');
+    let payload;
+    try{
+      payload=JSON.parse(await file.text());
+    }catch(e){
+      return alert('El archivo seleccionado no contiene JSON valido.');
+    }
+    if(!payload||!Array.isArray(payload.users)||!Array.isArray(payload.branches)||!Array.isArray(payload.tickets)){
+      return alert('El archivo no tiene la estructura valida de un backup LIZLOTTERY.');
+    }
+    const password=prompt('RESTAURACION DESDE PC\n\nEscriba la contrasena actual del Administrador Master:');
+    if(password===null)return;
+    if(!confirm('ATENCION\n\nSe restaurara '+file.name+'.\nSe creara un backup previo y se cerraran TODAS las sesiones.\n\nDesea continuar?'))return;
+    const r=await api('/api/backups/import-restore',{
+      method:'POST',
+      body:JSON.stringify({password,name:file.name,payload})
+    });
+    if(!r.ok)return alert(r.message||'No se pudo restaurar el backup local');
+    alert('Base restaurada desde '+file.name+'.\nBackup previo: '+(r.data?.preRestoreBackup||'â€”')+'\n\nDebe iniciar sesion nuevamente.');
+    try{
+      if(typeof ADMIN_TOKEN_KEY!=='undefined'){
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+      }
+      sessionStorage.removeItem('vf_token');localStorage.removeItem('vf_token');
+    }catch(e){}
+    location.reload();
+  };
+
+  window.vf170OpenRecoveryCenter=async function(){
+    if(typeof isSuperAdmin==='function'&&!isSuperAdmin())return alert('Solo el Administrador Master puede usar Recuperacion.');
+    const list=await api('/api/backups?_='+Date.now());
+    if(!list.ok)return alert(list.message||'No se pudieron cargar backups');
+    const status=await api('/api/recovery/status?_='+Date.now());
+    if(!status.ok)return alert(status.message||'No se pudo consultar el estado de recuperacion');
+    const rows=list.data||[],st=status.data||{};
+    let host=document.getElementById('vf170RecoveryModalHost');
+    if(!host){host=document.createElement('div');host.id='vf170RecoveryModalHost';document.body.appendChild(host)}
+    host.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf170CloseRecoveryCenter()">
+      <div class="vf155-modal-window" style="max-width:1120px">
+        <div class="vf155-modal-head">
+          <div><span class="small">HF60 Â· RECUPERACION OPERATIVA</span><h2>ðŸ§° Centro de recuperacion</h2></div>
+          <button class="vf155-modal-x" onclick="vf170CloseRecoveryCenter()">Ã—</button>
+        </div>
+        <div class="grid">
+          <div class="card"><small>Backups internos</small><div class="kpi">${Number(st.backups||rows.length)}</div></div>
+          <div class="card"><small>Auditoria archivada</small><div class="kpi">${Number(st.auditArchive||0)}</div></div>
+          <div class="card"><small>Tickets eliminados</small><div class="kpi">${Number(st.deletedTicketsArchive||0)}</div></div>
+          <div class="card"><small>Registros de recuperacion</small><div class="kpi">${Number(st.recoveryLog||0)}</div></div>
+        </div>
+        <div class="card" style="border-color:var(--vf-e-accent,#38bdf8)">
+          <h3>Proteccion recomendada</h3>
+          <p class="small">Mantenga tambien una copia JSON fuera del servidor. Asi puede recuperarla incluso despues de un reinicio o despliegue.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <button class="btn" onclick="createManualBackup();vf170CloseRecoveryCenter()">ðŸ’¾ Crear + descargar backup</button>
+            <button class="btn ghost" onclick="vf60DownloadCurrentBackup()">â¬‡ Descargar estado actual</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Restaurar un backup guardado en esta PC</h3>
+          <p class="small">Solo archivos JSON de LIZLOTTERY. Maximo 8 MB. La restauracion exige la contrasena Master y crea un respaldo previo.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <input id="vf60LocalBackupFile" class="inp" type="file" accept=".json,application/json">
+            <button class="btn danger" onclick="vf60RestoreLocalBackup()">â†© Restaurar archivo local</button>
+          </div>
+        </div>
+        <div class="vf155-table-scroll">
+          <table class="table">
+            <tr><th>Backup</th><th>Fecha</th><th>Tamano</th><th>Integridad</th><th>JSON</th><th>Acciones</th></tr>
+            ${rows.map(x=>{
+              const enc=encodeURIComponent(x.name);
+              return `<tr>
+                <td>${esc(x.name)}</td><td>${esc(fmtDt(x.createdAt))}</td>
+                <td>${Math.round(Number(x.size||0)/1024)} KB</td>
+                <td>${x.integrityStatus==='OK'?'âœ… OK':x.integrityStatus==='MISMATCH'?'âŒ MISMATCH':'âš ï¸ Legacy'}</td>
+                <td>${x.validJson?'âœ…':'âŒ'}</td>
+                <td>
+                  <button class="btn smallbtn ghost" onclick="vf170PreviewBackup('${enc}')">ðŸ‘ Ver</button>
+                  <button class="btn smallbtn ghost" onclick="vf60DownloadStoredBackup('${enc}')" ${x.validJson&&x.integrityStatus!=='MISMATCH'?'':'disabled'}>â¬‡ Descargar</button>
+                  <button class="btn smallbtn danger" onclick="vf170RestoreBackup('${enc}')" ${x.validJson?'':'disabled'}>â†© Restaurar</button>
+                </td>
+              </tr>`;
+            }).join('')||'<tr><td colspan="6">No hay backups internos disponibles.</td></tr>'}
+          </table>
+        </div>
+        <div class="vf155-modal-actions"><button class="btn ghost" onclick="vf170CloseRecoveryCenter()">Cerrar</button></div>
+      </div>
+    </div>`;
+    document.body.classList.add('vf155-modal-open');
+  };
+
+  // Registrar admin-designs como mutacion de configuracion para confirmar
+  // el estado autoritativo despues de crear, editar o asignar un diseno.
+  if(typeof vf163IsConfigMutation==='function'){
+    const baseMutation=vf163IsConfigMutation;
+    vf163IsConfigMutation=function(path,opt={}){
+      const method=String(opt.method||'GET').toUpperCase();
+      const p=String(path||'').split('?')[0];
+      if(['POST','PATCH','PUT','DELETE'].includes(method)&&/^\/api\/admin-designs(?:\/|$)/.test(p))return true;
+      return baseMutation(path,opt);
+    };
+  }
+
+  // Aplicacion inmediata y luego confirmacion desde bootstrap.
+  if(typeof vf183AssignDesignMaster==='function'){
+    vf183AssignDesignMaster=async function(id){
+      if(!confirm('Aplicar este diseno al Administrador Master?'))return;
+      const r=await api('/api/admin-designs/'+encodeURIComponent(id)+'/assign',{
+        method:'POST',body:JSON.stringify({target:'master'})
+      });
+      if(!r.ok)return alert(r.message||'No se pudo asignar');
+      if(state.data&&r.data){
+        state.data.adminDesign={...r.data};
+        if(Array.isArray(state.data.adminDesigns)){
+          const i=state.data.adminDesigns.findIndex(x=>String(x.id)===String(r.data.id));
+          if(i>=0)state.data.adminDesigns[i]={...state.data.adminDesigns[i],...r.data};
+        }
+      }
+      if(state.user&&r.data)state.user.adminDesignId=r.data.id;
+      try{applyRoleInterfaceTheme();render();}catch(e){console.warn('[HF60 DESIGN APPLY]',e)}
+      await refresh();
+      try{applyRoleInterfaceTheme();render();}catch(e){}
+      alert('Diseno aplicado y confirmado.');
+    };
+  }
+
+  function ensureDesignPriorityStyle(){
+    if(document.getElementById('vf60-design-priority-style'))return;
+    const style=document.createElement('style');
+    style.id='vf60-design-priority-style';
+    style.textContent=`
+      /* HF60: las plantillas elegidas mandan sobre H29 y ajustes Sadmin anteriores. */
+      html body.vf-role-designed .vf184-shell,
+      html body.vf-role-designed .vf184-workspace,
+      html body.vf-role-designed .main,
+      html body.vf-role-designed .vf184-page-enter{
+        background:var(--vf-e-bg,var(--vf-admin-main))!important;
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+      }
+      html body.vf-role-designed .side.vf184-sidebar,
+      html.vf-sadmin-mobile-root body.vf-sadmin-mobile.vf-role-designed .side.vf184-sidebar,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed .vf184-sidebar{
+        background:var(--vf-e-nav,var(--vf-admin-side))!important;
+        background-image:none!important;
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+        border-color:var(--vf-e-line,var(--vf-admin-border))!important;
+      }
+      html body.vf-role-designed .vf184-nav,
+      html.vf-sadmin-ajuste-manual-v6 body.vf-role-designed .vf184-nav{
+        background:var(--vf-e-nav,var(--vf-admin-side))!important;
+      }
+      html body.vf-role-designed .vf184-side-brand,
+      html body.vf-role-designed .vf184-side-actions{
+        background:var(--vf-e-surface,var(--vf-admin-card))!important;
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+        border-color:var(--vf-e-line,var(--vf-admin-border))!important;
+      }
+      html body.vf-role-designed .vf184-brand-title,
+      html body.vf-role-designed .vf185-brand-title,
+      html body.vf-role-designed .vf184-user-mini b,
+      html body.vf-role-designed .vf184-user-mini small{
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+      }
+      html body.vf-role-designed .vf184-nav-section>span{
+        color:var(--vf-e-muted,var(--vf-admin-soft))!important;
+        text-shadow:none!important;
+      }
+      html body.vf-role-designed .vf184-nav button{
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+        background:transparent!important;
+        border-color:transparent!important;
+        text-shadow:none!important;
+      }
+      html body.vf-role-designed .vf184-nav button *,
+      html body.vf-role-designed .vf184-nav button .vf159-nav-label,
+      html body.vf-role-designed .vf184-nav button .vf159-nav-icon{
+        color:inherit!important;text-shadow:none!important;
+      }
+      html body.vf-role-designed .vf184-nav button:hover,
+      html body.vf-role-designed .vf184-nav button:focus-visible{
+        background:var(--vf-e-accent-soft)!important;
+        border-color:var(--vf-e-accent-line)!important;
+        color:var(--vf-e-text)!important;
+      }
+      html body.vf-role-designed .vf184-nav button.on,
+      html body.vf-role-designed .vf184-nav button.active,
+      html body.vf-role-designed .vf184-nav button[aria-current="page"]{
+        background:linear-gradient(135deg,var(--vf-e-accent2),var(--vf-e-accent))!important;
+        border-color:var(--vf-e-accent2)!important;
+        color:var(--vf-e-on-accent)!important;
+        box-shadow:0 7px 17px var(--vf-e-accent-shadow)!important;
+      }
+      html body.vf-role-designed .vf184-topbar,
+      html body.vf-role-designed .card,
+      html body.vf-role-designed .panel,
+      html body.vf-role-designed .box,
+      html body.vf-role-designed .modal-content,
+      html body.vf-role-designed .vf155-modal-window{
+        background:var(--vf-e-surface,var(--vf-admin-card))!important;
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+        border-color:var(--vf-e-line,var(--vf-admin-border))!important;
+      }
+      html body.vf-role-designed input:not([type="color"]),
+      html body.vf-role-designed select,
+      html body.vf-role-designed textarea,
+      html body.vf-role-designed .inp{
+        background:var(--vf-e-input,var(--vf-admin-card))!important;
+        color:var(--vf-e-text,var(--vf-admin-text))!important;
+        border-color:var(--vf-e-line,var(--vf-admin-border))!important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  const baseApply=typeof applyRoleInterfaceTheme==='function'?applyRoleInterfaceTheme:null;
+  if(baseApply){
+    applyRoleInterfaceTheme=function(){
+      const out=baseApply.apply(this,arguments);
+      ensureDesignPriorityStyle();
+      return out;
+    };
+  }
+  ensureDesignPriorityStyle();
+  try{if(typeof applyRoleInterfaceTheme==='function')applyRoleInterfaceTheme()}catch(e){}
+
+})();
