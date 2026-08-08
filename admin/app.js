@@ -6780,14 +6780,14 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
 })();
 
 
-/* LIZLOTTERY_HF62_F2_CLEAN_THEME_ENGINE_JS */
+/* LIZLOTTERY_HF62_F3_FINAL_CASCADE_JS */
 (function(){
   'use strict';
 
-  if(window.__lizHf62F2CleanThemeEngine)return;
-  window.__lizHf62F2CleanThemeEngine=true;
+  if(window.__lizHf62F3FinalCascade)return;
+  window.__lizHf62F3FinalCascade=true;
 
-  var HF62_THEMES={
+  var THEMES={
     ejecutivo:{
       name:'LIZ Ejecutivo Azul',
       desc:'Azul profesional claro y corporativo.',
@@ -6898,9 +6898,9 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     }
   };
 
-  window.HF62_THEMES=HF62_THEMES;
+  window.HF62_THEMES=THEMES;
 
-  var OLD_VISUAL_STYLE_IDS=[
+  var LEGACY_STYLE_IDS=[
     'vf60-design-priority-style',
     'vf60-v4-strict-theme',
     'vf-subadmin-theme-v2',
@@ -6908,24 +6908,17 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     'vf186-unified-theme',
     'vf186-theme-coherence-patch',
     'vf212-elegant-system',
-    'vf213-seasonal-admin-style'
+    'vf213-seasonal-admin-style',
+    'hf62-f3-priority'
   ];
 
-  var LEGACY_HEX=[
-    '#0b1422','#0f172a','#1e293b','#111c2f','#0f1a2a',
-    '#172033','#0b1220','#111827','#1b1030','#241b08',
-    '#0b2118','#0f2c1b','#0f2a1a','#07111f','#071426',
-    '#101d34','#081525','#102033','#0d1928','#10243a',
-    '#0c1727','#172554','#162235','#12304b'
-  ];
-
-  function hf62Hex(value,fallback){
+  function hex(value,fallback){
     var s=String(value||'').trim();
     return /^#[0-9a-f]{6}$/i.test(s)?s:String(fallback||'#000000');
   }
 
-  function hf62Rgb(hex){
-    var h=hf62Hex(hex,'#000000').slice(1);
+  function rgb(value){
+    var h=hex(value,'#000000').slice(1);
     return [
       parseInt(h.slice(0,2),16),
       parseInt(h.slice(2,4),16),
@@ -6933,38 +6926,30 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     ];
   }
 
-  function hf62Mix(a,b,p){
-    var x=hf62Rgb(a),y=hf62Rgb(b),t=Math.max(0,Math.min(1,Number(p)));
+  function mix(a,b,p){
+    var x=rgb(a),y=rgb(b),t=Math.max(0,Math.min(1,Number(p)));
     return '#'+x.map(function(v,i){
       return Math.round(v*(1-t)+y[i]*t).toString(16).padStart(2,'0');
     }).join('');
   }
 
-  function hf62Lum(hex){
-    var c=hf62Rgb(hex).map(function(v){
+  function lum(value){
+    var c=rgb(value).map(function(v){
       v/=255;
       return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);
     });
     return .2126*c[0]+.7152*c[1]+.0722*c[2];
   }
 
-  function hf62BestText(bg){
-    return hf62Lum(bg)>.46?'#172A3A':'#FFFFFF';
+  function bestText(bg){
+    return lum(bg)>.44?'#172A3A':'#FFFFFF';
   }
 
-  function hf62ThemeEntries(){
-    return Object.entries(HF62_THEMES);
+  function entries(){
+    return Object.entries(THEMES);
   }
 
-  function hf62FindThemeKeyByName(name){
-    var n=String(name||'');
-    var found=hf62ThemeEntries().find(function(entry){
-      return entry[1].name===n;
-    });
-    return found?found[0]:'';
-  }
-
-  function hf62ServerDesigns(){
+  function serverDesigns(){
     try{
       return Array.isArray(state.data&&state.data.adminDesigns)?state.data.adminDesigns:[];
     }catch(error){
@@ -6972,190 +6957,165 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     }
   }
 
-  function hf62FindServerDesign(key){
-    var t=HF62_THEMES[key];
+  function keyByName(name){
+    var n=String(name||'');
+    var found=entries().find(function(entry){
+      return entry[1].name===n;
+    });
+    return found?found[0]:'';
+  }
+
+  function findServerDesign(key){
+    var t=THEMES[key];
     if(!t)return null;
-    return hf62ServerDesigns().find(function(x){
+
+    return serverDesigns().find(function(x){
       return String(x&&x.name||'')===t.name;
     })||null;
   }
 
-  function hf62ActiveThemeKey(){
+  function activeKey(){
     try{
-      var d=(state.data&&state.data.adminDesign)||null;
-      var key=hf62FindThemeKeyByName(d&&d.name);
-      return key||'ejecutivo';
+      var d=state.data&&state.data.adminDesign;
+      return keyByName(d&&d.name)||'ejecutivo';
     }catch(error){
       return 'ejecutivo';
     }
   }
 
-  function hf62ActivePalette(){
-    return HF62_THEMES[hf62ActiveThemeKey()]||HF62_THEMES.ejecutivo;
+  function activeTheme(){
+    return THEMES[activeKey()]||THEMES.ejecutivo;
   }
 
-  function hf62RemoveOldStyleTags(){
-    OLD_VISUAL_STYLE_IDS.forEach(function(id){
+  function setVar(name,value){
+    document.documentElement.style.setProperty(name,String(value||''));
+    if(document.body)document.body.style.setProperty(name,String(value||''));
+  }
+
+  function removeLegacyStyles(){
+    [
+      'vf60-design-priority-style',
+      'vf60-v4-strict-theme',
+      'vf-subadmin-theme-v2',
+      'vf-admin-design-v183',
+      'vf186-unified-theme',
+      'vf186-theme-coherence-patch',
+      'vf212-elegant-system',
+      'vf213-seasonal-admin-style'
+    ].forEach(function(id){
       var el=document.getElementById(id);
       if(el&&el.parentNode)el.parentNode.removeChild(el);
     });
   }
 
-  function hf62NeutralizeSadminVisuals(){
-    var style=document.getElementById('vf-sadmin-v6-style');
-    if(!style||style.dataset.hf62VisualClean==='1')return;
+  function sanitizeSadminStyle(){
+    var st=document.getElementById('vf-sadmin-v6-style');
+    if(!st||st.dataset.hf62F3==='1')return;
 
-    var txt=String(style.textContent||'');
+    var txt=String(st.textContent||'');
 
-    txt=txt.replace(/background(?:-color|-image)?\s*:[^;{}]+!?important\s*;?/gi,'');
+    txt=txt.replace(/background-color\s*:[^;{}]+!?important\s*;?/gi,'');
+    txt=txt.replace(/background-image\s*:[^;{}]+!?important\s*;?/gi,'');
+    txt=txt.replace(/background\s*:[^;{}]+!?important\s*;?/gi,'');
     txt=txt.replace(/color\s*:[^;{}]+!?important\s*;?/gi,'');
 
-    style.textContent=txt;
-    style.dataset.hf62VisualClean='1';
+    st.textContent=txt;
+    st.dataset.hf62F3='1';
   }
 
-  function hf62IsSemantic(el){
-    if(!el||!el.matches)return false;
-    return el.matches(
-      '.status-ok,.status-wait,.status-block,.status-off,'+
-      '.vf155-state,.vf202-schedule-state,.danger,'+
-      '.vf186-log-ok,.vf186-log-error,.vf186-log-warning,'+
-      '.thermal,.vf152-ticket-paper,.vf155-thermal-paper,.vf156-ticket-paper'
-    );
-  }
-
-  function hf62HasLegacyColor(value){
-    var v=String(value||'').toLowerCase().replace(/\s+/g,'');
-    return LEGACY_HEX.some(function(c){return v.indexOf(c)>=0;});
-  }
-
-  function hf62SanitizeOne(el){
-    if(!el||!el.style||hf62IsSemantic(el))return;
-
-    ['background','backgroundColor','color','borderColor','boxShadow'].forEach(function(prop){
-      try{
-        var value=el.style[prop];
-        if(value&&hf62HasLegacyColor(value)){
-          el.style.removeProperty(prop.replace(/[A-Z]/g,function(m){return '-'+m.toLowerCase();}));
-        }
-      }catch(error){}
-    });
-  }
-
-  function hf62SanitizeTree(root){
-    if(!root)return;
-
-    if(root.nodeType===1)hf62SanitizeOne(root);
-
-    if(root.querySelectorAll){
-      root.querySelectorAll('[style]').forEach(hf62SanitizeOne);
-    }
-  }
-
-  function hf62SetVar(name,value){
-    if(!document.body)return;
-    document.body.style.setProperty(name,String(value||''));
-  }
-
-  function hf62SetCompatibilityVars(t,sideText,onAccent,surface2,surface3,input,tableHead){
-    hf62SetVar('--vf-admin-main',t.main);
-    hf62SetVar('--vf-admin-card',t.card);
-    hf62SetVar('--vf-admin-side',t.side);
-    hf62SetVar('--vf-admin-text',t.text);
-    hf62SetVar('--vf-admin-soft',t.soft);
-    hf62SetVar('--vf-admin-border',t.border);
-    hf62SetVar('--vf-admin-accent',t.accent);
-    hf62SetVar('--vf-admin-accent2',t.accent2);
-    hf62SetVar('--vf-admin-button-text',onAccent);
-    hf62SetVar('--vf-admin-radius',t.borderRadius+'px');
-    hf62SetVar('--vf-admin-button-radius',t.buttonRadius+'px');
-    hf62SetVar('--vf-admin-nav-width',t.navWidth+'px');
-    hf62SetVar('--vf-admin-bg-image','none');
-
-    hf62SetVar('--vf-ui-surface-0',t.main);
-    hf62SetVar('--vf-ui-surface-1',t.card);
-    hf62SetVar('--vf-ui-surface-2',surface2);
-    hf62SetVar('--vf-ui-surface-3',surface3);
-    hf62SetVar('--vf-ui-input',input);
-    hf62SetVar('--vf-ui-muted',t.soft);
-    hf62SetVar('--vf-ui-table-head',tableHead);
-    hf62SetVar('--vf-ui-line',t.border);
-
-    hf62SetVar('--vf-e-bg',t.main);
-    hf62SetVar('--vf-e-nav',t.side);
-    hf62SetVar('--vf-e-surface',t.card);
-    hf62SetVar('--vf-e-surface-alt',surface2);
-    hf62SetVar('--vf-e-surface-soft',surface3);
-    hf62SetVar('--vf-e-input',input);
-    hf62SetVar('--vf-e-text',t.text);
-    hf62SetVar('--vf-e-muted',t.soft);
-    hf62SetVar('--vf-e-line',t.border);
-    hf62SetVar('--vf-e-accent',t.accent);
-    hf62SetVar('--vf-e-accent2',t.accent2);
-    hf62SetVar('--vf-e-on-accent',onAccent);
-    hf62SetVar('--vf-e-radius',t.borderRadius+'px');
-
-    hf62SetVar('--vf60-bg',t.main);
-    hf62SetVar('--vf60-nav',t.side);
-    hf62SetVar('--vf60-surface',t.card);
-    hf62SetVar('--vf60-surface-soft',surface3);
-    hf62SetVar('--vf60-input',input);
-    hf62SetVar('--vf60-text',sideText);
-    hf62SetVar('--vf60-muted',t.soft);
-    hf62SetVar('--vf60-line',t.border);
-    hf62SetVar('--vf60-accent',t.accent);
-    hf62SetVar('--vf60-accent2',t.accent2);
-    hf62SetVar('--vf60-on-accent',onAccent);
-  }
-
-  function hf62ApplyTheme(){
+  function applyTheme(){
     if(!document.body)return;
 
-    var t=hf62ActivePalette();
-    var light=hf62Lum(t.main)>.42;
-    var sideText=hf62BestText(t.side);
-    var onAccent=hf62BestText(t.accent);
-    var surface2=hf62Mix(t.card,t.main,light?.38:.20);
-    var surface3=hf62Mix(t.card,t.side,light?.10:.16);
-    var input=hf62Mix(t.card,t.main,light?.20:.12);
-    var tableHead=hf62Mix(t.card,t.side,light?.12:.20);
-    var overlay=light?'rgba(15,39,64,.74)':'rgba(0,0,0,.78)';
+    var t=activeTheme();
+    var light=lum(t.main)>.42;
+    var sideText=bestText(t.side);
+    var onAccent=bestText(t.accent);
+    var surface2=mix(t.card,t.main,light?.34:.18);
+    var surface3=mix(t.card,t.side,light?.10:.15);
+    var input=mix(t.card,t.main,light?.14:.10);
+    var tableHead=mix(t.card,t.side,light?.12:.18);
+    var sideHover=mix(t.side,t.accent,light?.28:.24);
+    var sideBorder=mix(t.side,sideText,.18);
 
-    document.body.classList.add('vf-hf62-v2','vf-role-designed');
+    document.body.setAttribute('data-hf62-theme',activeKey());
+    document.body.classList.add('vf-role-designed');
     document.body.classList.toggle('vf-theme-light',light);
     document.body.classList.toggle('vf-theme-dark',!light);
     document.body.classList.remove('vf-season-christmas','vf-season-newyear');
-    document.body.dataset.hf62Theme=hf62ActiveThemeKey();
 
-    hf62SetVar('--hf62-bg',t.main);
-    hf62SetVar('--hf62-surface',t.card);
-    hf62SetVar('--hf62-surface-2',surface2);
-    hf62SetVar('--hf62-surface-3',surface3);
-    hf62SetVar('--hf62-input',input);
-    hf62SetVar('--hf62-side',t.side);
-    hf62SetVar('--hf62-side-2',t.accent2);
-    hf62SetVar('--hf62-side-text',sideText);
-    hf62SetVar('--hf62-text',t.text);
-    hf62SetVar('--hf62-muted',t.soft);
-    hf62SetVar('--hf62-border',t.border);
-    hf62SetVar('--hf62-accent',t.accent);
-    hf62SetVar('--hf62-accent-2',t.accent2);
-    hf62SetVar('--hf62-on-accent',onAccent);
-    hf62SetVar('--hf62-table-head',tableHead);
-    hf62SetVar('--hf62-shadow',light?'rgba(23,42,58,.10)':'rgba(0,0,0,.28)');
-    hf62SetVar('--hf62-overlay',overlay);
-    hf62SetVar('--hf62-radius',t.borderRadius+'px');
-    hf62SetVar('--hf62-button-radius',t.buttonRadius+'px');
+    setVar('--liz-bg',t.main);
+    setVar('--liz-surface',t.card);
+    setVar('--liz-surface-2',surface2);
+    setVar('--liz-surface-3',surface3);
+    setVar('--liz-input',input);
+    setVar('--liz-side',t.side);
+    setVar('--liz-side-hover',sideHover);
+    setVar('--liz-side-text',sideText);
+    setVar('--liz-side-border',sideBorder);
+    setVar('--liz-text',t.text);
+    setVar('--liz-muted',t.soft);
+    setVar('--liz-border',t.border);
+    setVar('--liz-accent',t.accent);
+    setVar('--liz-accent-2',t.accent2);
+    setVar('--liz-on-accent',onAccent);
+    setVar('--liz-table-head',tableHead);
+    setVar('--liz-shadow',light?'rgba(23,42,58,.10)':'rgba(0,0,0,.30)');
+    setVar('--liz-overlay',light?'rgba(15,39,64,.74)':'rgba(0,0,0,.82)');
+    setVar('--liz-radius',t.borderRadius+'px');
+    setVar('--liz-button-radius',t.buttonRadius+'px');
+    setVar('--liz-success','#1F8A5B');
+    setVar('--liz-color-scheme',light?'light':'dark');
 
-    hf62SetCompatibilityVars(t,sideText,onAccent,surface2,surface3,input,tableHead);
-    hf62RemoveOldStyleTags();
-    hf62NeutralizeSadminVisuals();
-    hf62SanitizeTree(document.body);
+    /* Compatibility vars so any surviving functional CSS reads current palette. */
+    setVar('--vf-admin-main',t.main);
+    setVar('--vf-admin-card',t.card);
+    setVar('--vf-admin-side',t.side);
+    setVar('--vf-admin-text',t.text);
+    setVar('--vf-admin-soft',t.soft);
+    setVar('--vf-admin-border',t.border);
+    setVar('--vf-admin-accent',t.accent);
+    setVar('--vf-admin-accent2',t.accent2);
+    setVar('--vf-admin-button-text',onAccent);
+    setVar('--vf-ui-surface-0',t.main);
+    setVar('--vf-ui-surface-1',t.card);
+    setVar('--vf-ui-surface-2',surface2);
+    setVar('--vf-ui-surface-3',surface3);
+    setVar('--vf-ui-input',input);
+    setVar('--vf-ui-muted',t.soft);
+    setVar('--vf-ui-table-head',tableHead);
+    setVar('--vf-ui-line',t.border);
+    setVar('--vf-e-bg',t.main);
+    setVar('--vf-e-nav',t.side);
+    setVar('--vf-e-surface',t.card);
+    setVar('--vf-e-surface-alt',surface2);
+    setVar('--vf-e-surface-soft',surface3);
+    setVar('--vf-e-input',input);
+    setVar('--vf-e-text',t.text);
+    setVar('--vf-e-muted',t.soft);
+    setVar('--vf-e-line',t.border);
+    setVar('--vf-e-accent',t.accent);
+    setVar('--vf-e-accent2',t.accent2);
+    setVar('--vf-e-on-accent',onAccent);
+    setVar('--vf60-bg',t.main);
+    setVar('--vf60-nav',t.side);
+    setVar('--vf60-surface',t.card);
+    setVar('--vf60-surface-soft',surface3);
+    setVar('--vf60-input',input);
+    setVar('--vf60-text',sideText);
+    setVar('--vf60-muted',t.soft);
+    setVar('--vf60-line',t.border);
+    setVar('--vf60-accent',t.accent);
+    setVar('--vf60-accent2',t.accent2);
+    setVar('--vf60-on-accent',onAccent);
+
+    removeLegacyStyles();
+    sanitizeSadminStyle();
+    ensurePriorityStyleLast();
   }
 
-  window.hf62ApplyTheme=hf62ApplyTheme;
+  window.hf62ApplyTheme=applyTheme;
 
-  /* Disable legacy visual engines. Their functional modules stay intact. */
+  /* Old engines become no-op. Functional modules remain untouched. */
   try{ensureRoleThemeStyle=function(){};}catch(error){}
   try{vf186EnsureUnifiedTheme=function(){};}catch(error){}
   try{vf212EnsureElegantSystemStyle=function(){};}catch(error){}
@@ -7163,11 +7123,69 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
 
   try{
     applyRoleInterfaceTheme=function(){
-      hf62ApplyTheme();
+      applyTheme();
     };
   }catch(error){}
 
-  function hf62DesignBody(t){
+  function priorityCss(){
+    return [
+      'html body[data-hf62-theme] .main .vf156-quick-access{background:var(--liz-surface)!important;color:var(--liz-text)!important;border-color:var(--liz-border)!important}',
+      'html body[data-hf62-theme] .main .vf156-filter-drawer{background:var(--liz-surface)!important;color:var(--liz-text)!important;border-color:var(--liz-border)!important}',
+      'html body[data-hf62-theme] .main .vf156-filter-drawer>summary{background:var(--liz-surface-2)!important;color:var(--liz-text)!important}',
+      'html body[data-hf62-theme] .main .vf156-kpis>div{background:var(--liz-surface)!important;background-image:none!important;color:var(--liz-text)!important;border-color:var(--liz-border)!important}',
+      'html body[data-hf62-theme] .main .vf156-kpis>div:hover{background:var(--liz-surface)!important;background-image:none!important;color:var(--liz-text)!important;border-color:var(--liz-accent)!important}',
+      'html body[data-hf62-theme] .main .vf156-kpis .net{background:var(--liz-surface)!important;background-image:none!important;color:var(--liz-text)!important;border-color:var(--liz-success)!important}',
+      'html body[data-hf62-theme] .main .vf156-chart-card{background:var(--liz-surface)!important;color:var(--liz-text)!important;border-color:var(--liz-border)!important}',
+      'html body[data-hf62-theme] .main .vendor-simple-card{background:var(--liz-surface)!important;color:var(--liz-text)!important;border-color:var(--liz-border)!important}',
+      'html body[data-hf62-theme] .main .vendor-simple-card:hover{background:var(--liz-surface)!important;color:var(--liz-text)!important;border-color:var(--liz-accent)!important}',
+      'html body[data-hf62-theme] .main .card{color:var(--liz-text)!important}',
+      'html body[data-hf62-theme] .main .card:hover{color:var(--liz-text)!important}',
+      'html body[data-hf62-theme] .vf184-nav button{color:var(--liz-side-text)!important}',
+      'html body[data-hf62-theme] .vf184-nav button:hover{background:var(--liz-side-hover)!important;color:var(--liz-side-text)!important}',
+      'html body[data-hf62-theme] table td{color:var(--liz-text)!important}',
+      'html body[data-hf62-theme] table tr:hover td{background:var(--liz-surface-3)!important;color:var(--liz-text)!important}'
+    ].join('\n');
+  }
+
+  function ensurePriorityStyleLast(){
+    if(!document.head)return;
+
+    var st=document.getElementById('hf62-f3-priority');
+
+    if(!st){
+      st=document.createElement('style');
+      st.id='hf62-f3-priority';
+      st.textContent=priorityCss();
+      document.head.appendChild(st);
+      return;
+    }
+
+    if(document.head.lastElementChild!==st){
+      document.head.appendChild(st);
+    }
+  }
+
+  function installHeadGuard(){
+    if(!document.head)return;
+
+    var queued=false;
+
+    var obs=new MutationObserver(function(){
+      if(queued)return;
+      queued=true;
+
+      setTimeout(function(){
+        queued=false;
+        removeLegacyStyles();
+        sanitizeSadminStyle();
+        ensurePriorityStyleLast();
+      },0);
+    });
+
+    obs.observe(document.head,{childList:true,subtree:false});
+  }
+
+  function designBody(t){
     return {
       name:t.name,
       scope:t.scope,
@@ -7190,25 +7208,24 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     };
   }
 
-  function hf62DesignDiffers(x,t){
+  function differs(x,t){
     if(!x)return true;
-    var fields=[
+
+    return [
       'scope','accent','accent2','side','main','card',
       'text','soft','border','buttonText',
       'borderRadius','buttonRadius','uiScale','navWidth'
-    ];
-
-    return fields.some(function(k){
+    ].some(function(k){
       return String(x[k]??'')!==String(t[k]??'');
     });
   }
 
-  async function hf62EnsureOne(key){
-    var t=HF62_THEMES[key];
-    if(!t)throw new Error('Diseno HF62 desconocido: '+key);
+  async function ensureDesign(key){
+    var t=THEMES[key];
+    if(!t)throw new Error('Diseno no disponible.');
 
-    var current=hf62FindServerDesign(key);
-    var body=hf62DesignBody(t);
+    var current=findServerDesign(key);
+    var body=designBody(t);
 
     if(!current){
       var created=await api('/api/admin-designs',{
@@ -7220,7 +7237,7 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
       return created.data||null;
     }
 
-    if(hf62DesignDiffers(current,body)){
+    if(differs(current,body)){
       var updated=await api('/api/admin-designs/'+encodeURIComponent(current.id),{
         method:'PATCH',
         body:JSON.stringify(body)
@@ -7233,20 +7250,21 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     return current;
   }
 
-  window.hf62EnsureOne=hf62EnsureOne;
+  window.hf62EnsureOne=ensureDesign;
 
-  async function hf62AssignMaster(key){
+  async function assignMaster(key){
     if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
       return alert('Solo el Master puede asignar disenos.');
     }
 
-    var t=HF62_THEMES[key];
+    var t=THEMES[key];
     if(!t)return alert('Diseno no disponible.');
 
     if(!confirm('Aplicar '+t.name+' al Administrador Master?'))return;
 
     try{
-      var d=await hf62EnsureOne(key);
+      var d=await ensureDesign(key);
+
       if(!d||!d.id)throw new Error('La API no devolvio el ID del diseno.');
 
       var r=await api('/api/admin-designs/'+encodeURIComponent(d.id)+'/assign',{
@@ -7257,19 +7275,20 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
       if(!r.ok)throw new Error(r.message||'No se pudo asignar.');
 
       await refresh();
-      hf62ApplyTheme();
+      applyTheme();
       alert(t.name+' aplicado correctamente.');
     }catch(error){
       alert(error.message||String(error));
     }
   }
 
-  window.hf62AssignMaster=hf62AssignMaster;
+  window.hf62AssignMaster=assignMaster;
 
-  function hf62Esc(s){
+  function esc(s){
     try{
       if(typeof vf152Esc==='function')return vf152Esc(String(s??''));
     }catch(error){}
+
     return String(s??'')
       .replace(/&/g,'&amp;')
       .replace(/</g,'&lt;')
@@ -7277,13 +7296,13 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
       .replace(/"/g,'&quot;');
   }
 
-  function hf62ThemeCard(key,t,d){
-    var active=hf62ActiveThemeKey()===key;
-    var exists=!!hf62FindServerDesign(key);
+  function themeCard(key,t){
+    var active=activeKey()===key;
+    var exists=!!findServerDesign(key);
 
     return '<article class="hf62-theme-card'+(active?' active':'')+'">'+
-      '<h3>'+hf62Esc(t.name)+'</h3>'+
-      '<p class="small">'+hf62Esc(t.desc)+'</p>'+
+      '<h3>'+esc(t.name)+'</h3>'+
+      '<p class="small">'+esc(t.desc)+'</p>'+
       '<div class="hf62-theme-swatches">'+
         '<i style="background:'+t.side+'"></i>'+
         '<i style="background:'+t.main+'"></i>'+
@@ -7301,26 +7320,25 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     '</article>';
   }
 
-  function hf62DesignManagerHtml(d){
+  function designManagerHtml(d){
     if(typeof isSuperAdmin==='function'&&!isSuperAdmin()){
-      var key=hf62ActiveThemeKey();
-      var t=HF62_THEMES[key]||HF62_THEMES.ejecutivo;
+      var t=activeTheme();
 
-      return '<div class="card hf62-design-intro">'+
+      return '<div class="card">'+
         '<h2>Diseno visual asignado</h2>'+
         '<p class="small">El Master controla el diseno de este panel.</p>'+
-        '<b>'+hf62Esc(t.name)+'</b>'+
+        '<b>'+esc(t.name)+'</b>'+
       '</div>';
     }
 
-    var cards=hf62ThemeEntries().map(function(entry){
-      return hf62ThemeCard(entry[0],entry[1],d);
+    var cards=entries().map(function(entry){
+      return themeCard(entry[0],entry[1]);
     }).join('');
 
-    return '<div class="card hf62-design-intro">'+
+    return '<div class="card">'+
       '<h1>Nuevos disenos LIZ</h1>'+
-      '<p>Un solo motor controla menu, dashboard, tarjetas, tablas, formularios, modales y estados de interaccion.</p>'+
-      '<p class="small">Los disenos antiguos permanecen guardados pero ya no gobiernan la interfaz. Estos seis son los disenos soportados por HF62.</p>'+
+      '<p>Un unico motor controla toda la interfaz, incluyendo el estado normal y el paso del mouse.</p>'+
+      '<p class="small">Los temas viejos ya no gobiernan el panel.</p>'+
       '</div>'+
       '<div class="card">'+
         '<h2>Disenos del Administrador</h2>'+
@@ -7328,47 +7346,50 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
       '</div>';
   }
 
-  window.hf62DesignManagerHtml=hf62DesignManagerHtml;
+  window.hf62DesignManagerHtml=designManagerHtml;
 
   try{
     vf183DesignManagerHtml=function(d){
-      return hf62DesignManagerHtml(d);
+      return designManagerHtml(d);
     };
   }catch(error){}
 
   try{
     vf183DesignTabHtml=function(d){
       var apk='';
+
       try{
-        if(typeof vf183PosDesignTemplate==='function')apk=vf183PosDesignTemplate(d);
+        if(typeof vf183PosDesignTemplate==='function'){
+          apk=vf183PosDesignTemplate(d);
+        }
       }catch(error){}
 
       return '<div class="card">'+
         '<h2>Diseno del sistema</h2>'+
         '<p class="small">El panel administrativo y el APK/POS siguen siendo independientes.</p>'+
       '</div>'+
-      hf62DesignManagerHtml(d)+
+      designManagerHtml(d)+
       apk;
     };
   }catch(error){}
 
-  function hf62SubadminThemeForm(prefix,user,withButton){
+  function subadminThemeForm(prefix,user,withButton){
     var currentId=String(user&&user.adminDesignId||'');
-    var current=hf62ServerDesigns().find(function(x){
+    var current=serverDesigns().find(function(x){
       return String(x.id)===currentId;
     });
-    var selectedKey=hf62FindThemeKeyByName(current&&current.name)||'ejecutivo';
+    var selected=keyByName(current&&current.name)||'ejecutivo';
 
-    var options=hf62ThemeEntries().map(function(entry){
+    var options=entries().map(function(entry){
       var key=entry[0],t=entry[1];
-      return '<option value="'+key+'" '+(key===selectedKey?'selected':'')+'>'+
-        hf62Esc(t.name)+
+      return '<option value="'+key+'" '+(key===selected?'selected':'')+'>'+
+        esc(t.name)+
       '</option>';
     }).join('');
 
     return '<div class="card" style="grid-column:1/-1;margin-top:8px">'+
       '<h3>Diseno de la interfaz</h3>'+
-      '<p class="small">El Master asigna uno de los nuevos disenos HF62 a este subadministrador.</p>'+
+      '<p class="small">El Master asigna uno de los nuevos disenos LIZ.</p>'+
       '<select id="'+prefix+'AdminTheme" class="inp" style="max-width:340px">'+options+'</select>'+
       (withButton?
         ' <button type="button" class="btn smallbtn" onclick="saveSubAdminTheme('+
@@ -7378,7 +7399,7 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
 
   try{
     subAdminThemeFormHtml=function(prefix,user,withButton){
-      return hf62SubadminThemeForm(prefix,user||{},withButton!==false);
+      return subadminThemeForm(prefix,user||{},withButton!==false);
     };
   }catch(error){}
 
@@ -7396,11 +7417,13 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
       }
 
       var key=readSubAdminTheme(prefix||('u'+id));
-      var t=HF62_THEMES[key];
+      var t=THEMES[key];
+
       if(!t)return alert('Diseno no disponible.');
 
       try{
-        var d=await hf62EnsureOne(key);
+        var d=await ensureDesign(key);
+
         if(!d||!d.id)throw new Error('La API no devolvio el ID del diseno.');
 
         var r=await api('/api/admin-designs/'+encodeURIComponent(d.id)+'/assign',{
@@ -7414,7 +7437,7 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
         if(!r.ok)throw new Error(r.message||'No se pudo asignar.');
 
         await refresh();
-        hf62ApplyTheme();
+        applyTheme();
         alert(t.name+' asignado al subadministrador.');
       }catch(error){
         alert(error.message||String(error));
@@ -7422,74 +7445,27 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
     };
   }catch(error){}
 
-  function hf62InstallHeadObserver(){
-    if(!document.head)return;
+  function start(){
+    removeLegacyStyles();
+    sanitizeSadminStyle();
+    applyTheme();
+    installHeadGuard();
 
-    var obs=new MutationObserver(function(){
-      hf62RemoveOldStyleTags();
-      hf62NeutralizeSadminVisuals();
-    });
-
-    obs.observe(document.head,{childList:true,subtree:true});
-  }
-
-  function hf62InstallBodyObserver(){
-    if(!document.body)return;
-
-    var pending=false;
-
-    var obs=new MutationObserver(function(mutations){
-      mutations.forEach(function(m){
-        if(m.type==='childList'){
-          m.addedNodes.forEach(function(n){
-            if(n&&n.nodeType===1)hf62SanitizeTree(n);
-          });
-        }
-
-        if(m.type==='attributes'&&m.target){
-          hf62SanitizeOne(m.target);
-        }
-      });
-
-      if(!pending){
-        pending=true;
-        requestAnimationFrame(function(){
-          pending=false;
-          hf62ApplyTheme();
-        });
-      }
-    });
-
-    obs.observe(document.body,{
-      childList:true,
-      subtree:true,
-      attributes:true,
-      attributeFilter:['style','class']
-    });
-  }
-
-  function hf62Start(){
-    hf62RemoveOldStyleTags();
-    hf62NeutralizeSadminVisuals();
-    hf62ApplyTheme();
-    hf62InstallHeadObserver();
-    hf62InstallBodyObserver();
-
-    setTimeout(hf62ApplyTheme,50);
-    setTimeout(hf62ApplyTheme,300);
-    setTimeout(hf62ApplyTheme,1200);
+    setTimeout(applyTheme,50);
+    setTimeout(applyTheme,250);
+    setTimeout(applyTheme,900);
   }
 
   if(document.readyState==='loading'){
-    document.addEventListener('DOMContentLoaded',hf62Start,{once:true});
+    document.addEventListener('DOMContentLoaded',start,{once:true});
   }else{
-    hf62Start();
+    start();
   }
 
-  window.addEventListener('pageshow',hf62ApplyTheme,false);
-  window.addEventListener('focus',hf62ApplyTheme,false);
+  window.addEventListener('pageshow',applyTheme,false);
+  window.addEventListener('focus',applyTheme,false);
 
   document.addEventListener('visibilitychange',function(){
-    if(!document.hidden)hf62ApplyTheme();
+    if(!document.hidden)applyTheme();
   },false);
 })();
