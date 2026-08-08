@@ -6778,3 +6778,162 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   setTimeout(applyTheme,100);
   setTimeout(applyTheme,800);
 })();
+
+/* LIZLOTTERY_HF61_SINGLE_THEME_ENGINE_JS */
+(function(){
+  'use strict';
+
+  if(window.__lizHf61SingleThemeEngine)return;
+  window.__lizHf61SingleThemeEngine=true;
+
+  function parseHex(value,fallback){
+    var v=String(value||'').trim();
+    if(/^#[0-9a-f]{3}$/i.test(v)){
+      v='#'+v.slice(1).split('').map(function(x){return x+x}).join('');
+    }
+    return /^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+  }
+
+  function rgb(hex){
+    var h=parseHex(hex,'#000000').slice(1);
+    return [
+      parseInt(h.slice(0,2),16),
+      parseInt(h.slice(2,4),16),
+      parseInt(h.slice(4,6),16)
+    ];
+  }
+
+  function luminance(hex){
+    var c=rgb(hex).map(function(v){
+      v=v/255;
+      return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+    });
+    return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+  }
+
+  function contrast(a,b){
+    var x=luminance(a),y=luminance(b);
+    var hi=Math.max(x,y),lo=Math.min(x,y);
+    return (hi+0.05)/(lo+0.05);
+  }
+
+  function safeText(bg,preferred){
+    bg=parseHex(bg,'#ffffff');
+    preferred=parseHex(preferred,'#172a3a');
+
+    if(contrast(bg,preferred)>=4.5)return preferred;
+
+    var dark='#10202e';
+    var light='#f8fbff';
+
+    return contrast(bg,dark)>=contrast(bg,light)?dark:light;
+  }
+
+  function mix(a,b,t){
+    var x=rgb(a),y=rgb(b),q=Math.max(0,Math.min(1,Number(t)||0));
+    return '#'+x.map(function(n,i){
+      return Math.round(n+(y[i]-n)*q).toString(16).padStart(2,'0');
+    }).join('');
+  }
+
+  function currentDesign(){
+    try{
+      if(typeof vf183ActiveAdminDesign==='function'){
+        return vf183ActiveAdminDesign()||{};
+      }
+    }catch(error){}
+    return (state&&state.data&&state.data.adminDesign)||{};
+  }
+
+  function disableSupersededVisualPatches(){
+    [
+      'vf60-design-priority-style',
+      'vf60-v4-strict-theme'
+    ].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el&&!el.dataset.hf61Disabled){
+        el.disabled=true;
+        el.dataset.hf61Disabled='1';
+      }
+    });
+  }
+
+  function apply(){
+    if(!document.body)return;
+
+    disableSupersededVisualPatches();
+
+    var d=currentDesign();
+
+    var main=parseHex(d.main,'#f4f7fa');
+    var card=parseHex(d.card,'#ffffff');
+    var side=parseHex(d.side,'#eaf2f8');
+    var preferred=parseHex(d.text,'#172a3a');
+    var soft=parseHex(d.soft,'#607286');
+    var accent=parseHex(d.accent,'#1d6fa5');
+
+    var root=document.documentElement;
+
+    root.style.setProperty('--liz-safe-main',main);
+    root.style.setProperty('--liz-safe-surface-2',mix(card,main,0.42));
+    root.style.setProperty('--liz-safe-input',mix(card,main,0.20));
+
+    root.style.setProperty('--liz-safe-text-main',safeText(main,preferred));
+    root.style.setProperty('--liz-safe-text-card',safeText(card,preferred));
+    root.style.setProperty('--liz-safe-text-nav',safeText(side,preferred));
+    root.style.setProperty(
+      '--liz-safe-text-input',
+      safeText(mix(card,main,0.20),preferred)
+    );
+
+    var mutedCandidate=soft;
+    if(contrast(card,mutedCandidate)<3.2){
+      mutedCandidate=safeText(card,preferred);
+    }
+    root.style.setProperty('--liz-safe-muted',mutedCandidate);
+    root.style.setProperty('--liz-safe-on-accent',safeText(accent,'#ffffff'));
+
+    document.body.dataset.lizThemeEngine='hf61';
+  }
+
+  var queued=0;
+  function schedule(){
+    clearTimeout(queued);
+    queued=setTimeout(apply,0);
+  }
+
+  function watchBody(){
+    if(!document.body)return;
+    var observer=new MutationObserver(function(mutations){
+      for(var i=0;i<mutations.length;i++){
+        if(mutations[i].type==='attributes'){
+          schedule();
+          return;
+        }
+      }
+    });
+    observer.observe(document.body,{
+      attributes:true,
+      attributeFilter:['style','class','data-admin-design','data-subadmin-theme']
+    });
+  }
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',function(){
+      apply();
+      watchBody();
+    },{once:true});
+  }else{
+    apply();
+    watchBody();
+  }
+
+  window.addEventListener('focus',schedule,false);
+  window.addEventListener('pageshow',schedule,false);
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden)schedule();
+  },false);
+
+  setTimeout(apply,100);
+  setTimeout(apply,800);
+})();
