@@ -17890,18 +17890,55 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     wsNotifyAdmins('apk:update',{release:db.settings.apkRelease});
     return send(res,200,{ok:true,data:db.settings.apkRelease});
   }
+  // ==================== LIZLOTTERY_OTA_FORCE_PERSIST_V1 ====================
   if(url.pathname==='/api/apk/release/notify' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'apk:remote-block'); if(!auth) return;
     const b=await readBody(req);
+    const force=!!b.force;
+
+    db.settings ||= {};
+    db.settings.apkRelease ||= {};
+
+    if(!String(db.settings.apkRelease.version||'').trim()){
+      return send(res,400,{ok:false,message:'No hay version publicada'});
+    }
+
+    if(force){
+      db.settings.apkRelease.mandatory=true;
+      db.settings.apkRelease.forcedAt=now();
+      db.settings.apkRelease.forcedBy=auth.user.username;
+      writeDb(db);
+    }
+
     const rel=currentApkRelease(db.settings);
-    if(!rel.version) return send(res,400,{ok:false,message:'No hay versión publicada'});
-    const payload={release:rel,message:String(b.message||'Nueva actualización requerida por el administrador'),force:!!b.force};
+    const payload={
+      release:rel,
+      message:String(
+        b.message||
+        (force
+          ? 'Actualizacion obligatoria disponible'
+          : 'Nueva actualizacion disponible')
+      ),
+      force
+    };
+
     wsNotifyPos('apk:update',payload);
-    if(payload.force) wsNotifyPos('force_logout',{message:payload.message,code:'APK_UPDATE_REQUIRED'});
-    audit(db,'APK_RELEASE_NOTIFY',`${rel.version} force=${payload.force}`,auth.user.username);
+    wsNotifyAdmins('apk:update',{release:rel,force});
+
+    // IMPORTANTE:
+    // La actualizacion obligatoria NO cierra sesion.
+    // Los clientes HTTP/polling reciben mandatory=true
+    // mediante GET /api/apk/release.
+    audit(
+      db,
+      'APK_RELEASE_NOTIFY',
+      `${rel.version} force=${force} mandatory=${!!rel.mandatory}`,
+      auth.user.username
+    );
+
     return send(res,200,{ok:true,data:payload});
   }
-
+  // ==================== FIN LIZLOTTERY_OTA_FORCE_PERSIST_V1 ====================
   // LIZLOTTERY_R47_H2_SYNC_HARDWARE_FORWARDING
   if(url.pathname==='/api/sync/status' && req.method==='GET'){
     const {device, code:deviceCode, legacyFallback}=resolveSyncDeviceV189(db,req,url.searchParams.get('device')||url.searchParams.get('deviceCode')||'');
