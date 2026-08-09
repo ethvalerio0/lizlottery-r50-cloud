@@ -9151,3 +9151,110 @@ if(typeof vf157AfterContentRender==='function'){
 
 setTimeout(otaV3Bind,50);
 // ==================== FIN LIZLOTTERY_OTA_INSPECT_V3_ADMIN ====================
+
+// ==================== LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
+(()=>{
+  let saveBusy=false,compareBusy=false;
+  const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+
+  function status(kind,msg){
+    let h=document.getElementById('vf193Status');
+    if(!h){
+      const url=document.getElementById('fsurl'),card=url?.closest('.card');
+      if(!card)return;
+      h=document.createElement('div');h.id='vf193Status';card.appendChild(h);
+    }
+    h.className='vf193-status '+kind;h.innerHTML=msg;
+  }
+
+  async function getSources(){
+    const r=await api('/api/result-sources?_='+Date.now());
+    return r?.ok?{ok:true,data:Array.isArray(r.data)?r.data:[]}:{ok:false,message:r?.message||'No se pudieron leer las fuentes.',data:[]};
+  }
+
+  async function saveSourceDef(){
+    if(saveBusy)return;
+    const draft=vf183ReadSource('fs');
+    const err=vf183ValidateSourceDraft(draft);
+    if(err){status('bad','<b>No se guardo.</b> '+esc(err));alert(err);return}
+    saveBusy=true;
+    status('working','<b>Guardando...</b> No se limpiara el formulario hasta confirmar.');
+    try{
+      const before=await getSources();
+      if(!before.ok){status('bad','<b>No se guardo.</b> '+esc(before.message));return}
+      const ids=new Set(before.data.map(x=>String(x.id)));
+      const r=await api('/api/result-sources',{method:'POST',body:JSON.stringify(draft)});
+      if(!r?.ok){status('bad','<b>No se guardo.</b> '+esc(r?.message||'Servidor rechazo la fuente.')+'<br><small>Lo escrito permanece intacto.</small>');return}
+      const after=await getSources();
+      if(!after.ok){status('bad','<b>Se recibio respuesta, pero no se pudo verificar.</b> '+esc(after.message));return}
+      const rid=String(r?.data?.id||r?.source?.id||'');
+      const created=rid?after.data.find(x=>String(x.id)===rid):after.data.find(x=>!ids.has(String(x.id)));
+      if(!created){status('bad','<b>No se pudo confirmar la nueva fuente.</b> El formulario queda intacto.');return}
+      state.data ||= {};state.data.resultSources=after.data;
+      state.vf192NewDraft=null;state.vf192SourceEditing=false;state.vf192RenderSkipped=false;state.vf192ForceRender=true;
+      await refresh();
+      setTimeout(()=>status('ok','<b>Fuente guardada y verificada.</b> '+esc(created.name||'Fuente')+' - ID '+esc(created.id)+'<br><small>Total: <b>'+after.data.length+'</b>. Puedes agregar otra inmediatamente, incluso con la misma URL.</small>'),80);
+    }catch(e){status('bad','<b>No se guardo.</b> '+esc(e?.message||e)+'<br><small>Lo escrito permanece intacto.</small>')}
+    finally{saveBusy=false}
+  }
+
+  async function post(path,data,timeoutMs){
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+    const headers={'Content-Type':'application/json','Cache-Control':'no-cache'};
+    if(typeof token!=='undefined'&&token)headers.Authorization='Bearer '+token;
+    try{
+      const res=await fetch(path,{method:'POST',cache:'no-store',headers,body:JSON.stringify(data||{}),signal:ctrl.signal});
+      let j={};try{j=await res.json()}catch{}
+      if(!res.ok)return {ok:false,status:res.status,message:j?.message||('Error '+res.status),...j};
+      return j;
+    }catch(e){return {ok:false,message:e?.name==='AbortError'?'La lectura tardo demasiado. Reintenta; no se perdio ninguna fuente.':String(e?.message||e)}}
+    finally{clearTimeout(timer)}
+  }
+
+  function candidate(c){
+    const nums=[c?.first,c?.second,c?.third,c?.fourth].filter(x=>String(x??'').trim()!=='');
+    return `<div class="vf193-result"><div><b>${esc(c?.lottery||c?.lotteryId||'Loteria')}</b><small>${esc(c?.date||'')} ${esc(c?.drawTime||c?.drawName||'')}</small></div><strong>${nums.map(esc).join(' ')||'-'}</strong></div>`;
+  }
+
+  function renderCompare(data){
+    const host=document.getElementById('vf190CompareHost');if(!host)return;
+    const sources=Array.isArray(data?.sources)?data.sources:[],groups=Array.isArray(data?.groups)?data.groups:[],s=data?.summary||{};
+    const cards=sources.map(x=>{
+      const cs=Array.isArray(x?.candidates)?x.candidates:[],rej=Array.isArray(x?.rejected)?x.rejected:[];
+      return `<article class="vf193-source ${x?.ok?'ok':'bad'}"><div class="vf193-head"><div><b>${esc(x?.sourceName||'Fuente')}</b><small>${esc(x?.url||'')}</small></div><span>${x?.ok?'OK':'ERROR'} - ${Number(x?.durationMs||0)} ms</span></div><p class="small">${esc(x?.message||'')}</p><div class="vf193-count">Resultados detectados: <b>${cs.length}</b></div><div class="vf193-results">${cs.map(candidate).join('')||'<div class="vf193-empty">Sin resultados detectables.</div>'}</div>${rej.length?`<details><summary>Datos rechazados (${rej.length})</summary><div class="vf193-rejected">${rej.map(r=>`<p class="small">${esc(r?.reason||'Dato rechazado')}</p>`).join('')}</div></details>`:''}</article>`;
+    }).join('');
+    const matrix=groups.map(g=>`<article class="vf193-group ${g?.agreement==='FULL'?'agree':'different'}"><div class="vf193-head"><div><b>${esc(g?.lottery||g?.lotteryId||'Loteria')}</b><small>${esc(g?.date||'')} ${esc(g?.drawTime||g?.drawName||'')}</small></div><span>${g?.agreement==='FULL'?'COINCIDEN':'DIFERENCIA'}</span></div>${(g?.variants||[]).map(v=>`<div class="vf193-variant"><strong>${esc(v?.first||'-')} ${esc(v?.second||'-')} ${esc(v?.third||'-')}</strong><span>${Number(v?.count||0)} fuente(s): ${esc((v?.sourceNames||[]).join(' + '))}</span></div>`).join('')}</article>`).join('');
+    host.innerHTML=`<div class="vf193-summary"><span>Seleccionadas <b>${sources.length}</b></span><span>Leidas <b>${Number(s.readable||0)}</b></span><span>Con resultados <b>${Number(s.withResults||0)}</b></span><span>Coincidencias <b>${Number(s.fullAgreements||0)}</b></span><span>Diferencias <b>${Number(s.differences||0)}</b></span></div><h3>Resultados encontrados ahora</h3><div class="vf193-grid">${cards||'<div class="vf193-empty">No hay fuentes.</div>'}</div><h3>Comparacion entre fuentes</h3><div class="vf193-grid">${matrix||'<div class="vf193-empty">No hay resultados comparables. Revisa arriba cada fuente.</div>'}</div>`;
+  }
+
+  async function compareDef(){
+    if(compareBusy)return;
+    const host=document.getElementById('vf190CompareHost');if(!host)return;
+    let ids=[...document.querySelectorAll('.vf190-source-check:checked')].map(x=>String(x.value||'')).filter(Boolean);
+    if(!ids.length)ids=(state.data?.resultSources||[]).map(x=>String(x.id||'')).filter(Boolean);
+    if(!ids.length){host.innerHTML='<div class="vf193-empty">Agrega al menos una fuente.</div>';return}
+    compareBusy=true;
+    host.innerHTML=`<div class="vf193-loading"><b>Leyendo ${ids.length} fuente(s)...</b><p class="small">Se procesaran todas; ya no existe el limite de 12.</p></div>`;
+    try{
+      const batches=Math.max(1,Math.ceil(ids.length/4));
+      const r=await post('/api/result-sources/compare-fast',{sourceIds:ids},Math.min(180000,Math.max(30000,batches*12000)));
+      if(!r?.ok){host.innerHTML=`<div class="vf193-error"><b>No se pudo comparar.</b><p>${esc(r?.message||'Error')}</p><button class="btn" onclick="vf192ManualCompare()">Reintentar</button></div>`;return}
+      renderCompare(r);
+    }finally{compareBusy=false}
+  }
+
+  window.vf190SaveNewDraft=saveSourceDef;
+  window.saveSource=saveSourceDef;
+  window.vf192ManualCompare=compareDef;
+  window.vf193ManualCompare=compareDef;
+
+  const style=document.createElement('style');style.id='vf193-fuentes-style';style.textContent=`
+  .vf193-status,.vf193-empty,.vf193-error,.vf193-loading,.vf193-source,.vf193-group{padding:11px;border:1px solid var(--vf-admin-border);border-radius:12px;background:var(--vf-ui-surface-1)}
+  .vf193-status{margin-top:10px}.vf193-status.ok,.vf193-source.ok,.vf193-group.agree{border-color:#22c55e}.vf193-status.bad,.vf193-source.bad{border-color:#ef4444}.vf193-group.different{border-color:#f59e0b}
+  .vf193-summary{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.vf193-summary span,.vf193-count{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:9px;background:var(--vf-ui-surface-3)}
+  .vf193-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px}.vf193-head,.vf193-result,.vf193-variant{display:flex;justify-content:space-between;gap:10px;align-items:center}.vf193-head>div,.vf193-result>div{display:flex;flex-direction:column;min-width:0}.vf193-head small{overflow-wrap:anywhere}
+  .vf193-results{max-height:520px;overflow:auto;margin-top:8px}.vf193-result,.vf193-variant{padding:8px 0;border-bottom:1px solid var(--vf-admin-border)}.vf193-result strong,.vf193-variant strong{font-size:19px;letter-spacing:1px;white-space:nowrap}.vf193-rejected{max-height:220px;overflow:auto}
+  @media(max-width:760px){.vf193-head,.vf193-result,.vf193-variant{align-items:flex-start;flex-direction:column}}`;
+  if(!document.getElementById(style.id))document.head.appendChild(style);
+})();
+// ==================== FIN LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================

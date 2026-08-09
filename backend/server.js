@@ -16236,14 +16236,16 @@ const coreRequestHandler=async(req,res)=>{
   }
 
   // V185: la vista en vivo crea el token de confirmación usando exactamente la misma lectura mostrada.
-    // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
+    // ==================== LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
+  // Sin limite 12. Lectura por lotes. Comparar NO importa resultados.
+  // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
   if(url.pathname==='/api/result-sources/compare-fast' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
     const b=await readBody(req);
     const requested=new Set((Array.isArray(b.sourceIds)?b.sourceIds:[]).map(x=>String(x)));
     let sources=[...(db.resultSources||[])];
     if(requested.size)sources=sources.filter(source=>requested.has(String(source.id)));
-    sources=sources.slice(0,12);
+    // HF72: sin limite artificial de fuentes.
 
     if(!sources.length){
       return send(res,200,{
@@ -16291,7 +16293,13 @@ const coreRequestHandler=async(req,res)=>{
       }
     };
 
-    const snapshots=await Promise.all(sources.map(readOne));
+    // HF72: todas las fuentes en lotes de 4 para proteger Render.
+    const snapshots=[];
+    const concurrency=4;
+    for(let i=0;i<sources.length;i+=concurrency){
+      const batch=await Promise.all(sources.slice(i,i+concurrency).map(readOne));
+      snapshots.push(...batch);
+    }
     const groupMap=new Map();
 
     for(const snap of snapshots){
