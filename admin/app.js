@@ -8557,3 +8557,242 @@ async function otaUploadApkV1(){
 
 window.otaUploadApkV1=otaUploadApkV1;
 // ==================== FIN LIZLOTTERY_OTA_ADMIN_UPLOAD_V1 ====================
+
+// ==================== LIZLOTTERY_OTA_AUTO_V2_ADMIN ====================
+function otaAutoV2PrepareUi(){
+  const file=document.getElementById('apkRelFile');
+  const version=document.getElementById('apkRelVersion');
+  const code=document.getElementById('apkRelVersionCode');
+  const info=document.getElementById('otaUploadInfo');
+
+  if(version){
+    version.readOnly=true;
+    version.placeholder='Se detecta automaticamente';
+  }
+
+  if(code){
+    code.readOnly=true;
+    code.placeholder='Se detecta automaticamente';
+  }
+
+  if(file && !file.dataset.otaAutoV2Bound){
+    file.dataset.otaAutoV2Bound='1';
+
+    file.addEventListener('change',()=>{
+      const selected=file.files?.[0];
+
+      if(version) version.value='';
+      if(code) code.value='';
+
+      if(!selected){
+        if(info){
+          info.textContent='Seleccione la APK firmada que desea publicar.';
+        }
+        return;
+      }
+
+      if(info){
+        info.innerHTML=
+          '<b>Archivo seleccionado:</b> '+vf152Esc(selected.name)+
+          '<br><b>Tamano:</b> '+(selected.size/1024/1024).toFixed(2)+' MB'+
+          '<br><b>Version:</b> automatica'+
+          '<br><b>versionCode:</b> automatico'+
+          '<br><small>No tienes que escribir esos datos.</small>';
+      }
+    });
+  }
+}
+
+async function otaUploadApkAutoV2(){
+  if(!isSuperAdmin()){
+    return alert('Solo el administrador Master puede publicar APK.');
+  }
+
+  const input=document.getElementById('apkRelFile');
+  const file=input?.files?.[0];
+  const notes=String(
+    document.getElementById('apkRelNotes')?.value||''
+  ).trim();
+
+  const mandatory=!!document
+    .getElementById('apkRelMandatory')
+    ?.checked;
+
+  const setMinimum=!!document
+    .getElementById('apkSetMinVersion')
+    ?.checked;
+
+  const info=document.getElementById('otaUploadInfo');
+
+  if(!file){
+    return alert('Seleccione primero la APK.');
+  }
+
+  if(!/\.apk$/i.test(file.name)){
+    return alert('El archivo debe terminar en .apk');
+  }
+
+  if(file.size>10*1024*1024){
+    return alert('La APK supera el limite OTA de 10 MB.');
+  }
+
+  if(!confirm(
+    'Publicar esta APK?\n\n'+
+    file.name+
+    '\n\nEl sistema detectara automaticamente version y versionCode.'
+  )){
+    return;
+  }
+
+  try{
+    if(info){
+      info.innerHTML=
+        '<b>Analizando APK...</b>'+
+        '<br>Calculando SHA-256 local.';
+    }
+
+    const buffer=await file.arrayBuffer();
+    const sha256=await otaSha256HexV1(buffer);
+
+    if(info){
+      info.innerHTML=
+        '<b>SHA-256 local:</b> '+vf152Esc(sha256)+
+        '<br><b>Subiendo APK...</b>'+
+        '<br>Leyendo AndroidManifest.xml en el servidor.';
+    }
+
+    const apkBase64=otaArrayBufferToBase64V1(buffer);
+
+    const r=await api('/api/apk/upload-auto-v2',{
+      method:'POST',
+      body:JSON.stringify({
+        fileName:file.name,
+        notes,
+        mandatory,
+        setMinimum,
+        sha256,
+        apkBase64
+      })
+    });
+
+    if(!r?.ok){
+      const detail=String(r?.detail||'');
+
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">No se pudo publicar.</b>'+
+          '<br>'+vf152Esc(r?.message||'Error desconocido')+
+          (detail?'<br><small>'+vf152Esc(detail)+'</small>':'');
+      }
+
+      return alert(
+        (r?.message||'No se pudo publicar la APK')+
+        (detail?'\n'+detail:'')
+      );
+    }
+
+    const release=r.data||{};
+    const detected=r.detected||{};
+
+    if(
+      String(release.sha256||'').toUpperCase()!==
+      String(sha256).toUpperCase()
+    ){
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">Error de integridad SHA-256.</b>';
+      }
+      return alert('El SHA-256 confirmado por el servidor es diferente.');
+    }
+
+    const version=document.getElementById('apkRelVersion');
+    const code=document.getElementById('apkRelVersionCode');
+    const url=document.getElementById('apkRelUrl');
+
+    if(version){
+      version.value=String(
+        release.version||
+        detected.versionName||
+        ''
+      );
+    }
+
+    if(code){
+      code.value=String(
+        release.versionCode||
+        detected.versionCode||
+        ''
+      );
+    }
+
+    if(url){
+      const path=String(release.url||'');
+      url.value=/^https?:\/\//i.test(path)
+        ? path
+        : location.origin+path;
+    }
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#22c55e">APK publicada correctamente.</b>'+
+        '<br><b>Paquete:</b> '+vf152Esc(
+          release.packageName||
+          detected.packageName||
+          ''
+        )+
+        '<br><b>Version:</b> '+vf152Esc(
+          release.version||
+          detected.versionName||
+          ''
+        )+
+        '<br><b>versionCode:</b> '+Number(
+          release.versionCode||
+          detected.versionCode||
+          0
+        )+
+        '<br><b>SHA-256:</b> '+vf152Esc(
+          release.sha256||
+          sha256
+        )+
+        '<br><b>Almacenamiento:</b> PostgreSQL permanente';
+    }
+
+    alert(
+      'APK publicada correctamente'+
+      '\n\nVersion: '+String(release.version||detected.versionName||'')+
+      '\nversionCode: '+String(release.versionCode||detected.versionCode||'')+
+      '\nPaquete: '+String(release.packageName||detected.packageName||'')+
+      '\nSHA-256: '+String(release.sha256||sha256)
+    );
+
+    await refresh();
+  }catch(error){
+    const message=String(
+      error?.message||
+      error||
+      'Error'
+    );
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">Error:</b> '+
+        vf152Esc(message);
+    }
+
+    alert('No se pudo publicar la APK: '+message);
+  }
+}
+
+window.otaUploadApkV1=otaUploadApkAutoV2;
+
+if(typeof vf157AfterContentRender==='function'){
+  const otaAutoV2After=vf157AfterContentRender;
+
+  vf157AfterContentRender=function(pos){
+    otaAutoV2After(pos);
+    setTimeout(otaAutoV2PrepareUi,30);
+  };
+}
+
+setTimeout(otaAutoV2PrepareUi,60);
+// ==================== FIN LIZLOTTERY_OTA_AUTO_V2_ADMIN ====================
