@@ -12794,7 +12794,7 @@ function validateImportedResult(db,result,source,evidence=''){
 function publicPreviewCandidate(result){return {lotteryId:result.lotteryId,lottery:result.lottery,date:result.date,drawTime:result.drawTime||'',drawName:result.drawName||'',first:result.first,second:result.second,third:result.third,evidence:result.sourceEvidence||'',warnings:result.validationWarnings||[]}}
 function collectDgiiPreviewCandidates(db,json,source){const rows=(json.resultados||json||[]).filter(isQuinielaSorteo),results=[],rejected=[];for(let i=0;i<rows.length;i++){const x=rows[i],slug=String(x.sorteo_slug||'').toLowerCase(),name=String(x.sorteo_nombre||x.name||'').toLowerCase().trim(),company=String(x.compania||'').toLowerCase(),numbers=Array.isArray(x.numeros)?x.numeros:[],date=String(x.fecha||x.date||'').slice(0,10);let matchName=DGII_LOTTERY_MAP[slug]||DGII_LOTTERY_MAP[name];if(!matchName){const lot=(db.lotteries||[]).find(l=>name.includes(String(l.name||'').toLowerCase())||company.includes(String(l.name||'').toLowerCase()));if(lot)matchName=lot.name}const row={lottery:matchName||x.sorteo_nombre||slug.replace(/-/g,' '),date,time:x.hora||x.sorteo_hora||x.draw_time,first:numbers[0],second:numbers[1],third:numbers[2],drawName:x.sorteo_nombre||slug};const evidence=JSON.stringify(x).slice(0,800),candidate=normalizeResultRow(db,row,source,evidence);if(!candidate){rejected.push({row:i+1,reason:'Sorteo sin mapeo o incompleto',evidence});continue}const check=validateImportedResult(db,candidate,source,evidence);if(!check.ok)rejected.push({row:i+1,reason:check.reason,evidence,candidate});else results.push(candidate)}return {results,rejected,totalRows:rows.length}}
 async function fetchSourcePreviewData(db,sourceDraft){const source=normalizeResultSourceConfig(sourceDraft,sourceDraft);if(!source.name)return {ok:false,message:'Nombre requerido'};if(source.type!=='dgii-rd'&&!source.url)return {ok:false,message:'URL requerida'};const urlText=source.type==='dgii-rd'?'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest':source.url;let fetched;try{fetched=await fetchText(urlText,10000)}catch(e){return {ok:false,message:'No pude conectar: '+e.message}}if(!fetched.ok)return {ok:false,message:'La fuente respondió HTTP '+fetched.status,status:fetched.status};const clone=JSON.parse(JSON.stringify(db));clone.__vfPreview=true;let parsed;try{parsed=source.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),source):parseSourcePayload(clone,fetched.text,source)}catch(e){return {ok:false,message:'No se pudo procesar: '+e.message,status:fetched.status,contentType:fetched.contentType}}const contentHash=crypto.createHash('sha256').update(fetched.text).digest('hex');return {ok:true,source,contentHash,status:fetched.status,contentType:fetched.contentType,candidates:parsed.results.map(publicPreviewCandidate),rejected:parsed.rejected.slice(0,80),totalRows:parsed.totalRows,previewText:fetched.text.slice(0,1200)}}
-async function buildSourcePreview(db,sourceDraft,auth){cleanupSourcePreviewCache();const preview=await fetchSourcePreviewData(db,sourceDraft);if(!preview.ok)return preview;const token=crypto.randomBytes(24).toString('hex');resultSourcePreviewCache.set(token,{createdMs:Date.now(),fingerprint:sourceConfigFingerprint(preview.source),contentHash:preview.contentHash,source:preview.source,userId:auth?.user?.id||0});db.resultPreviewAudit ||= [];db.resultPreviewAudit.unshift({id:uid(),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),sourceName:preview.source.name,sourceType:preview.source.type,candidates:preview.candidates.length,rejected:preview.rejected.length,previewedAt:now(),previewedBy:auth?.user?.username||'sistema'});db.resultPreviewAudit=db.resultPreviewAudit.slice(0,500);return {...preview,previewToken:token,expiresInSeconds:Math.floor(RESULT_SOURCE_PREVIEW_TTL_MS/1000)}}
+async function buildSourcePreviewLegacyV183(db,sourceDraft,auth){cleanupSourcePreviewCache();const preview=await fetchSourcePreviewData(db,sourceDraft);if(!preview.ok)return preview;const token=crypto.randomBytes(24).toString('hex');resultSourcePreviewCache.set(token,{createdMs:Date.now(),fingerprint:sourceConfigFingerprint(preview.source),contentHash:preview.contentHash,source:preview.source,userId:auth?.user?.id||0});db.resultPreviewAudit ||= [];db.resultPreviewAudit.unshift({id:uid(),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),sourceName:preview.source.name,sourceType:preview.source.type,candidates:preview.candidates.length,rejected:preview.rejected.length,previewedAt:now(),previewedBy:auth?.user?.username||'sistema'});db.resultPreviewAudit=db.resultPreviewAudit.slice(0,500);return {...preview,previewToken:token,expiresInSeconds:Math.floor(RESULT_SOURCE_PREVIEW_TTL_MS/1000)}}
 async function verifySourcePreview(db,sourceDraft,token,auth){cleanupSourcePreviewCache();const cached=resultSourcePreviewCache.get(String(token||''));if(!cached)return {ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Debe generar una vista previa nueva antes de aceptar'};if(cached.userId&&Number(cached.userId)!==Number(auth?.user?.id))return {ok:false,code:'SOURCE_PREVIEW_OWNER_MISMATCH',message:'La vista previa pertenece a otra sesión'};const source=normalizeResultSourceConfig(sourceDraft,sourceDraft);if(sourceConfigFingerprint(source)!==cached.fingerprint)return {ok:false,code:'SOURCE_CONFIG_CHANGED',message:'La configuración cambió. Genere una vista previa nueva'};const fresh=await fetchSourcePreviewData(db,source);if(!fresh.ok)return fresh;if(fresh.contentHash!==cached.contentHash)return {ok:false,code:'SOURCE_CONTENT_CHANGED',message:'La página cambió desde la vista previa. Revísela otra vez antes de aceptar'};resultSourcePreviewCache.delete(String(token));return fresh}
 async function importFromSource(db,source,authUser){
   if(!source.active)return {source:source.name,imported:0,touched:0,skipped:true,message:'Fuente inactiva'};if(source.requirePreviewApproval!==false&&!source.mappingApprovedAt)return {source:source.name,imported:0,touched:0,ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Fuente pendiente de vista previa y aprobación Master'};
@@ -16229,14 +16229,135 @@ const coreRequestHandler=async(req,res)=>{
   }
 
   // V185: la vista en vivo crea el token de confirmación usando exactamente la misma lectura mostrada.
-  if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
+    // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
+  if(url.pathname==='/api/result-sources/compare' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
+    const b=await readBody(req);
+    const requested=new Set((Array.isArray(b.sourceIds)?b.sourceIds:[]).map(x=>String(x)));
+    let sources=[...(db.resultSources||[])];
+    if(requested.size)sources=sources.filter(source=>requested.has(String(source.id)));
+    sources=sources.slice(0,30);
+    if(!sources.length)return send(res,200,{ok:true,sources:[],groups:[],summary:{configured:0,readable:0,withResults:0,groups:0,differences:0,fullAgreements:0}});
+
+    const snapshots=[];
+    for(const source of sources){
+      try{
+        const preview=await fetchSourcePreviewData(db,source);
+        snapshots.push({
+          sourceId:String(source.id),
+          sourceName:String(source.name||'Fuente'),
+          url:String(source.url||''),
+          active:source.active!==false,
+          ok:preview.ok===true,
+          message:preview.ok===true?'OK':String(preview.message||'No se pudo leer'),
+          status:Number(preview.status||0),
+          fetchedAt:now(),
+          candidates:Array.isArray(preview.candidates)?preview.candidates:[],
+          rejected:Array.isArray(preview.rejected)?preview.rejected.slice(0,20):[]
+        });
+      }catch(e){
+        snapshots.push({
+          sourceId:String(source.id),
+          sourceName:String(source.name||'Fuente'),
+          url:String(source.url||''),
+          active:source.active!==false,
+          ok:false,
+          message:String(e?.message||e||'Error'),
+          status:0,
+          fetchedAt:now(),
+          candidates:[],
+          rejected:[]
+        });
+      }
+    }
+
+    const groupMap=new Map();
+    for(const snap of snapshots){
+      const seenForSource=new Set();
+      for(const c of (snap.candidates||[])){
+        const drawPart=String(c.drawTime||c.drawName||'default').trim().toLowerCase();
+        const key=[String(c.lotteryId||c.lottery||''),String(c.date||''),drawPart].join('|');
+        const sig=[String(c.first||''),String(c.second||''),String(c.third||'')].join('-');
+        if(!key.replace(/[|]/g,'').trim()||!sig.replace(/-/g,'').trim())continue;
+        const sourceSig=key+'|'+sig+'|'+snap.sourceId;
+        if(seenForSource.has(sourceSig))continue;
+        seenForSource.add(sourceSig);
+
+        let g=groupMap.get(key);
+        if(!g){
+          g={
+            key,
+            lotteryId:c.lotteryId||null,
+            lottery:c.lottery||String(c.lotteryId||''),
+            date:c.date||'',
+            drawTime:c.drawTime||'',
+            drawName:c.drawName||'',
+            sourceIds:new Set(),
+            variants:new Map()
+          };
+          groupMap.set(key,g);
+        }
+        g.sourceIds.add(snap.sourceId);
+
+        let v=g.variants.get(sig);
+        if(!v){
+          v={signature:sig,first:c.first||'',second:c.second||'',third:c.third||'',sourceIds:[],sourceNames:[]};
+          g.variants.set(sig,v);
+        }
+        if(!v.sourceIds.includes(snap.sourceId)){
+          v.sourceIds.push(snap.sourceId);
+          v.sourceNames.push(snap.sourceName);
+        }
+      }
+    }
+
+    const groups=[...groupMap.values()].map(g=>{
+      const variants=[...g.variants.values()].map(v=>({...v,count:v.sourceIds.length})).sort((a,b)=>b.count-a.count);
+      const totalSourcesWithResult=g.sourceIds.size;
+      const topCount=variants[0]?.count||0;
+      return {
+        key:g.key,
+        lotteryId:g.lotteryId,
+        lottery:g.lottery,
+        date:g.date,
+        drawTime:g.drawTime,
+        drawName:g.drawName,
+        totalSourcesWithResult,
+        variants,
+        agreement:variants.length===1?'FULL':'DIFFERENT',
+        topCount
+      };
+    }).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.lottery).localeCompare(String(b.lottery)));
+
+    const readable=snapshots.filter(x=>x.ok).length;
+    const withResults=snapshots.filter(x=>x.ok&&(x.candidates||[]).length).length;
+    const differences=groups.filter(x=>x.agreement==='DIFFERENT').length;
+    const fullAgreements=groups.filter(x=>x.agreement==='FULL'&&x.totalSourcesWithResult>1).length;
+
+    return send(res,200,{
+      ok:true,
+      generatedAt:now(),
+      sources:snapshots,
+      groups,
+      summary:{
+        configured:sources.length,
+        readable,
+        withResults,
+        groups:groups.length,
+        differences,
+        fullAgreements
+      }
+    });
+  }
+  // ==================== FIN LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
+if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;const b=await readBody(req);if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede confirmar resultados desde URL'});const checked=validatePublicSourceUrl(b.url||b.draft?.url);if(!checked.ok)return send(res,400,{ok:false,message:checked.message});let fetched;try{fetched=await fetchText(checked.url,12000)}catch(e){return send(res,502,{ok:false,message:'No pude abrir la página: '+String(e?.message||e)})}if(!fetched.ok)return send(res,502,{ok:false,message:'La página respondió HTTP '+fetched.status,status:fetched.status});const draft=normalizeResultSourceConfig({...b.draft,url:checked.url,name:b.draft?.name||'Vista URL'},b.draft||{});let parsed;try{const clone=JSON.parse(JSON.stringify(db));clone.__vfPreview=true;parsed=draft.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),draft):parseSourcePayload(clone,fetched.text,draft)}catch(e){parsed={results:[],rejected:[{row:0,reason:'No se pudo detectar automáticamente: '+String(e?.message||e),evidence:''}],totalRows:0}}const preview={ok:true,source:draft,contentHash:crypto.createHash('sha256').update(fetched.text).digest('hex'),status:fetched.status,contentType:fetched.contentType,candidates:(parsed.results||[]).map(publicPreviewCandidate),rejected:(parsed.rejected||[]).slice(0,80),totalRows:Number(parsed.totalRows||0),previewText:stripMarkup(fetched.text).slice(0,2500)};const cached=cacheSourcePreview(db,preview,auth);writeDb(db,{bumpRevision:false});return send(res,200,{ok:true,url:checked.url,status:fetched.status,contentType:fetched.contentType,fetchedAt:now(),html:sanitizeLiveSourceHtml(fetched.text,checked.url,fetched.contentType),textPreview:preview.previewText,candidates:cached.candidates,rejected:cached.rejected,totalRows:cached.totalRows,previewToken:cached.previewToken,expiresInSeconds:cached.expiresInSeconds});
   }
   if(url.pathname==='/api/result-sources/preview' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
   }
   if(url.pathname==='/api/result-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear y activar fuentes'});const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);const dup=db.resultSources.find(x=>String(x.name||'').trim().toLowerCase()===draft.name.toLowerCase()&&String(x.url||'').trim()===draft.url);if(dup)return send(res,409,{ok:false,message:'Ya existe una fuente con ese nombre y URL',data:dup});let approved=null;if(b.previewToken){approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};let sync=null;if(approved){const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,source,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});db.resultSources.unshift(source);sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now()}else db.resultSources.unshift(source);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'premios confirmados':'borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente activada con los premios confirmados':'Fuente guardada como borrador'});
+    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear y activar fuentes'});const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);let approved=null;if(b.previewToken){approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};let sync=null;if(approved){const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,source,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});db.resultSources.unshift(source);sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now()}else db.resultSources.unshift(source);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'premios confirmados':'borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente activada con los premios confirmados':'Fuente guardada como borrador'});
   }
   const sourcePreviewV185=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/preview$/);
   if(sourcePreviewV185 && req.method==='POST'){
@@ -16251,14 +16372,14 @@ const coreRequestHandler=async(req,res)=>{
     if(!requirePerm(req,res,db,'resultSources:read')) return;
     return send(res,200,{ok:true,data:db.resultSources||[]});
   }
-  if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
+  if(false && url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;const b=await readBody(req);const checked=validatePublicSourceUrl(b.url||b.draft?.url);if(!checked.ok)return send(res,400,{ok:false,message:checked.message});let fetched;try{fetched=await fetchText(checked.url,12000)}catch(e){return send(res,502,{ok:false,message:'No pude abrir la página: '+String(e?.message||e)})}if(!fetched.ok)return send(res,502,{ok:false,message:'La página respondió HTTP '+fetched.status,status:fetched.status});let candidates=[],rejected=[],totalRows=0;try{const draft=normalizeResultSourceConfig({...b.draft,url:checked.url,name:b.draft?.name||'Vista URL'},b.draft||{}),clone=JSON.parse(JSON.stringify(db));const parsed=draft.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),draft):parseSourcePayload(clone,fetched.text,draft);candidates=parsed.results.map(publicPreviewCandidate);rejected=parsed.rejected.slice(0,80);totalRows=parsed.totalRows}catch(e){rejected=[{row:0,reason:'No se pudo detectar automáticamente: '+String(e?.message||e),evidence:''}]}return send(res,200,{ok:true,url:checked.url,status:fetched.status,contentType:fetched.contentType,fetchedAt:now(),html:sanitizeLiveSourceHtml(fetched.text,checked.url,fetched.contentType),textPreview:stripMarkup(fetched.text).slice(0,2500),candidates,rejected,totalRows});
   }
-  if(url.pathname==='/api/result-sources/preview' && req.method==='POST'){
+  if(false && url.pathname==='/api/result-sources/preview' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
   }
-  if(url.pathname==='/api/result-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);const dup=db.resultSources.find(x=>String(x.name||'').trim().toLowerCase()===draft.name.toLowerCase()&&String(x.url||'').trim()===draft.url);if(dup)return send(res,409,{ok:false,message:'Ya existe una fuente con ese nombre y URL',data:dup});
+  if(false && url.pathname==='/api/result-sources' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);
     let approved=null;if(b.previewToken){if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar la vista previa'});approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}
     const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};db.resultSources.unshift(source);const sync=approved?await synchronizeSingleResultSource(db,source,auth.user):null;db.settings.lastResultSyncAt=approved?now():(db.settings.lastResultSyncAt||null);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'vista previa aceptada':'guardada como borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente aceptada, activada y sincronizada':'Fuente guardada como borrador. Genere la vista previa para activarla'});
   }
