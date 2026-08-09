@@ -7980,3 +7980,434 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   document.head.appendChild(style);
 })();
 // ==================== FIN LIZLOTTERY_FUENTES_V2_VISUAL_FIX ====================
+
+// ==================== LIZLOTTERY_FUENTES_V2_STABLE_EDIT_FIX_V2 ====================
+(function(){
+  let vf192SaveBusy=false;
+  let vf192ManualComparePermit=false;
+
+  function vf192Esc(value){
+    return typeof vf152Esc==='function'
+      ? vf152Esc(value)
+      : String(value??'').replace(/[&<>"']/g,m=>({
+          '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+        }[m]));
+  }
+
+  function vf192IsSourceInput(el){
+    if(!el||state.tab!=='fuentes')return false;
+    if(!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))return false;
+    const id=String(el.id||'');
+    return id.startsWith('fs')||id.startsWith('src_');
+  }
+
+  function vf192CaptureDraft(){
+    if(state.tab!=='fuentes')return;
+    const data={};
+
+    document
+      .querySelectorAll('input[id^="fs"],select[id^="fs"],textarea[id^="fs"]')
+      .forEach(el=>{
+        data[el.id]={
+          value:el.value,
+          checked:!!el.checked,
+          type:String(el.type||'')
+        };
+      });
+
+    state.vf192NewDraft=data;
+  }
+
+  function vf192RestoreDraft(){
+    if(state.tab!=='fuentes'||!state.vf192NewDraft)return;
+
+    for(const [id,saved] of Object.entries(state.vf192NewDraft)){
+      const el=document.getElementById(id);
+      if(!el)continue;
+
+      if(el.type==='checkbox'||el.type==='radio'){
+        el.checked=!!saved.checked;
+      }else{
+        el.value=saved.value??'';
+      }
+    }
+  }
+
+  function vf192DraftHasContent(){
+    const d=state.vf192NewDraft||{};
+    return Object.entries(d).some(([id,x])=>{
+      if(id==='fstype')return false;
+      if(x.type==='checkbox'||x.type==='radio')return false;
+      return String(x.value||'').trim()!=='';
+    });
+  }
+
+  document.addEventListener('focusin',event=>{
+    if(vf192IsSourceInput(event.target)){
+      state.vf192SourceEditing=true;
+      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
+    }
+  },true);
+
+  document.addEventListener('input',event=>{
+    if(vf192IsSourceInput(event.target)){
+      state.vf192SourceEditing=true;
+      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
+    }
+  },true);
+
+  document.addEventListener('change',event=>{
+    if(vf192IsSourceInput(event.target)){
+      state.vf192SourceEditing=true;
+      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
+    }
+  },true);
+
+  // ----------------------------------------------------------
+  // 1. PROTECCION DEL FORMULARIO
+  // ----------------------------------------------------------
+  const vf192RealRender=render;
+
+  render=function(...args){
+    if(
+      state.tab==='fuentes' &&
+      !state.vf192ForceRender &&
+      state.vf192SourceEditing &&
+      vf192DraftHasContent()
+    ){
+      state.vf192RenderSkipped=true;
+      return;
+    }
+
+    state.vf192ForceRender=false;
+
+    const result=vf192RealRender.apply(this,args);
+
+    setTimeout(()=>{
+      if(state.tab==='fuentes'){
+        vf192RestoreDraft();
+        vf192EnhanceScreen();
+      }
+    },25);
+
+    return result;
+  };
+
+  // ----------------------------------------------------------
+  // 2. COMPARACION: BLOQUEAR LLAMADAS AUTOMATICAS
+  // ----------------------------------------------------------
+  const vf192RealCompare=vf190CompareSources;
+
+  vf190CompareSources=async function(){
+    if(!vf192ManualComparePermit){
+      // La llamada automatica de HF65 llega aqui y se ignora.
+      return {ok:false,automaticBlocked:true};
+    }
+
+    vf192ManualComparePermit=false;
+    return vf192RealCompare();
+  };
+
+  window.vf190CompareSources=vf190CompareSources;
+
+  window.vf192ManualCompare=async function(){
+    vf192ManualComparePermit=true;
+    return vf190CompareSources();
+  };
+
+  // ----------------------------------------------------------
+  // 3. GUARDADO REAL DE MULTIPLES FUENTES
+  // ----------------------------------------------------------
+  async function vf192PostJson(path,data,timeoutMs=20000){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),timeoutMs);
+    const headers={'Content-Type':'application/json'};
+
+    if(typeof token!=='undefined'&&token){
+      headers.Authorization='Bearer '+token;
+    }
+
+    try{
+      const response=await fetch(path,{
+        method:'POST',
+        cache:'no-store',
+        headers,
+        body:JSON.stringify(data||{}),
+        signal:controller.signal
+      });
+
+      let json={};
+      try{json=await response.json()}catch{}
+
+      if(!response.ok){
+        return {
+          ok:false,
+          status:response.status,
+          message:json.message||('Error servidor ('+response.status+')'),
+          ...json
+        };
+      }
+
+      return json;
+    }catch(error){
+      if(error?.name==='AbortError'){
+        return {
+          ok:false,
+          code:'VF192_SAVE_TIMEOUT',
+          message:'El servidor no confirmo el guardado dentro de 20 segundos.'
+        };
+      }
+
+      return {
+        ok:false,
+        message:String(error?.message||error||'Error de red')
+      };
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  function vf192StatusHost(){
+    let host=document.getElementById('vf192SaveStatus');
+    if(host)return host;
+
+    const url=document.getElementById('fsurl');
+    const card=url?.closest('.card');
+    if(!card)return null;
+
+    host=document.createElement('div');
+    host.id='vf192SaveStatus';
+    host.className='vf192-save-status';
+    card.appendChild(host);
+    return host;
+  }
+
+  function vf192Status(kind,html){
+    const host=vf192StatusHost();
+    if(!host)return;
+    host.className='vf192-save-status '+kind;
+    host.innerHTML=html;
+  }
+
+  async function vf192SaveNewSource(){
+    if(vf192SaveBusy)return;
+
+    vf192CaptureDraft();
+
+    const draft=vf183ReadSource('fs');
+    const error=vf183ValidateSourceDraft(draft);
+
+    if(error){
+      vf192Status(
+        'bad',
+        '<b>No se guardo.</b> '+vf192Esc(error)
+      );
+      alert(error);
+      return;
+    }
+
+    vf192SaveBusy=true;
+
+    vf192Status(
+      'working',
+      '<b>Guardando...</b> Esperando confirmacion del servidor.'
+    );
+
+    try{
+      const response=await vf192PostJson(
+        '/api/result-sources',
+        draft,
+        20000
+      );
+
+      if(!response.ok||!response.data?.id){
+        const message=response.message||'El servidor no devolvio una fuente guardada.';
+
+        vf192Status(
+          'bad',
+          '<b>No se guardo.</b> '+
+          vf192Esc(message)+
+          '<br><small>La URL permanece escrita para que puedas corregir o reintentar.</small>'
+        );
+
+        return;
+      }
+
+      const saved=response.data;
+
+      state.data ||= {};
+      state.data.resultSources ||= [];
+
+      if(
+        !state.data.resultSources.some(
+          source=>String(source.id)===String(saved.id)
+        )
+      ){
+        state.data.resultSources.unshift(saved);
+      }
+
+      const total=state.data.resultSources.length;
+
+      state.vf192NewDraft=null;
+      state.vf192SourceEditing=false;
+      state.vf192RenderSkipped=false;
+      state.vf192ForceRender=true;
+
+      render();
+
+      setTimeout(()=>{
+        vf192Status(
+          'ok',
+          '<b>Fuente guardada correctamente.</b> '+
+          vf192Esc(saved.name||'Fuente')+
+          '<br><small>ID: '+vf192Esc(saved.id)+
+          ' - Total configuradas: <b>'+Number(total)+
+          '</b>. Ya puedes introducir otra URL.</small>'
+        );
+      },60);
+
+      // Actualiza los datos en segundo plano SIN volver a pintar la pantalla.
+      if(typeof vf159BackgroundSync==='function'){
+        setTimeout(()=>void vf159BackgroundSync(),150);
+      }
+    }finally{
+      vf192SaveBusy=false;
+    }
+  }
+
+  window.vf190SaveNewDraft=vf192SaveNewSource;
+  window.saveSource=vf192SaveNewSource;
+
+  // ----------------------------------------------------------
+  // 4. VISTA PREVIA MANUAL
+  // ----------------------------------------------------------
+  const vf192RealOpenLiveSource=vf184OpenLiveSource;
+
+  vf184OpenLiveSource=function(...args){
+    const result=vf192RealOpenLiveSource.apply(this,args);
+
+    // El codigo anterior crea un interval de actualizacion.
+    // Lo cancelamos inmediatamente. La primera lectura ya fue lanzada.
+    try{
+      clearInterval(state.vf184LiveTimer);
+      state.vf184LiveTimer=null;
+    }catch{}
+
+    return result;
+  };
+
+  window.vf184OpenLiveSource=vf184OpenLiveSource;
+
+  // ----------------------------------------------------------
+  // 5. AJUSTAR BOTON DE COMPARACION Y MENSAJES
+  // ----------------------------------------------------------
+  const vf192RealSourcesHtml=vf183SourcesHtml;
+
+  vf183SourcesHtml=function(d){
+    let html=vf192RealSourcesHtml(d);
+
+    // El boton visible pasa por el permiso manual.
+    html=html.replace(
+      /onclick="vf190CompareSources\(\)"/g,
+      'onclick="vf192ManualCompare()"'
+    );
+
+    // Cambiar el texto que antes sugeria carga automatica.
+    html=html.replace(
+      'Pulse Actualizar comparacion para ver los numeros detectados ahora mismo.',
+      'Guarda primero todas las fuentes. Luego pulsa Actualizar comparacion. No se actualiza automaticamente.'
+    );
+
+    return html;
+  };
+
+  function vf192EnhanceScreen(){
+    if(state.tab!=='fuentes')return;
+
+    vf192RestoreDraft();
+
+    const compareHost=document.getElementById('vf190CompareHost');
+    if(compareHost&&!compareHost.dataset.vf192Ready){
+      compareHost.dataset.vf192Ready='1';
+
+      if(
+        !compareHost.textContent.trim() ||
+        /Leyendo .*fuente/i.test(compareHost.textContent)
+      ){
+        compareHost.innerHTML=
+          '<div class="vf192-manual-note">'+
+          '<b>Comparacion manual.</b> '+
+          'Guarda todas las URLs que quieras. '+
+          'La comparacion solo comienza cuando pulses <b>Actualizar comparacion</b>.'+
+          '</div>';
+      }
+    }
+
+    const url=document.getElementById('fsurl');
+    const card=url?.closest('.card');
+
+    if(card&&!document.getElementById('vf192SavedCounter')){
+      const total=Array.isArray(state.data?.resultSources)
+        ? state.data.resultSources.length
+        : 0;
+
+      const info=document.createElement('div');
+      info.id='vf192SavedCounter';
+      info.className='vf192-saved-counter';
+
+      info.innerHTML=
+        '<b>Fuentes configuradas actualmente: '+Number(total)+'</b>'+
+        '<br><small>Puedes guardar otra URL, incluso si es exactamente igual a una ya guardada.</small>';
+
+      card.insertBefore(info,card.firstChild.nextSibling);
+    }
+  }
+
+  if(typeof vf157AfterContentRender==='function'){
+    const vf192After=vf157AfterContentRender;
+
+    vf157AfterContentRender=function(pos){
+      vf192After(pos);
+      setTimeout(vf192EnhanceScreen,35);
+    };
+  }
+
+  const style=document.createElement('style');
+  style.id='vf192-fuentes-stable-v2-style';
+  style.textContent=`
+    .vf192-save-status,
+    .vf192-manual-note,
+    .vf192-saved-counter{
+      margin:10px 0;
+      padding:10px 12px;
+      border:1px solid var(--vf-admin-border);
+      border-radius:10px;
+      background:var(--vf-ui-surface-3);
+    }
+
+    .vf192-save-status.ok{
+      border-color:#22c55e;
+    }
+
+    .vf192-save-status.working{
+      border-color:#3b82f6;
+    }
+
+    .vf192-save-status.bad{
+      border-color:#ef4444;
+    }
+
+    .vf192-manual-note{
+      border-color:#f59e0b;
+    }
+
+    .vf192-saved-counter{
+      border-color:#22c55e;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  setTimeout(vf192EnhanceScreen,60);
+})();
+// ==================== FIN LIZLOTTERY_FUENTES_V2_STABLE_EDIT_FIX_V2 ====================
