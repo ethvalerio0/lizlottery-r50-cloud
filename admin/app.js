@@ -8796,3 +8796,358 @@ if(typeof vf157AfterContentRender==='function'){
 
 setTimeout(otaAutoV2PrepareUi,60);
 // ==================== FIN LIZLOTTERY_OTA_AUTO_V2_ADMIN ====================
+
+// ==================== LIZLOTTERY_OTA_INSPECT_V3_ADMIN ====================
+const otaV3State={
+  file:null,
+  base64:'',
+  sha256:'',
+  metadata:null,
+  busy:false
+};
+
+function otaV3Info(){
+  return document.getElementById('otaUploadInfo');
+}
+
+function otaV3SetFields(metadata){
+  const version=document.getElementById('apkRelVersion');
+  const code=document.getElementById('apkRelVersionCode');
+  const url=document.getElementById('apkRelUrl');
+
+  if(version){
+    version.readOnly=true;
+    version.placeholder='Se detecta automaticamente';
+    version.value=metadata?.versionName||metadata?.version||'';
+  }
+
+  if(code){
+    code.readOnly=true;
+    code.placeholder='Se detecta automaticamente';
+    code.value=metadata?.versionCode||'';
+  }
+
+  if(url){
+    url.readOnly=true;
+    url.placeholder='Se genera automaticamente al publicar';
+  }
+}
+
+function otaV3Reset(){
+  otaV3State.file=null;
+  otaV3State.base64='';
+  otaV3State.sha256='';
+  otaV3State.metadata=null;
+  otaV3State.busy=false;
+
+  otaV3SetFields(null);
+}
+
+async function otaV3InspectSelected(){
+  const input=document.getElementById('apkRelFile');
+  const file=input?.files?.[0];
+  const info=otaV3Info();
+
+  otaV3Reset();
+
+  if(!file){
+    if(info){
+      info.innerHTML='Seleccione una APK para detectar sus datos.';
+    }
+    return;
+  }
+
+  if(!/\.apk$/i.test(file.name)){
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">Archivo no valido.</b>'+
+        '<br>Debe seleccionar un archivo .apk';
+    }
+    return;
+  }
+
+  if(file.size>10*1024*1024){
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">APK demasiado grande.</b>';
+    }
+    return;
+  }
+
+  otaV3State.busy=true;
+  otaV3State.file=file;
+
+  try{
+    if(info){
+      info.innerHTML=
+        '<b>Detectando datos de la APK...</b>'+
+        '<br>Archivo: '+vf152Esc(file.name)+
+        '<br>Tamano: '+(file.size/1024/1024).toFixed(2)+' MB';
+    }
+
+    const buffer=await file.arrayBuffer();
+    const sha256=await otaSha256HexV1(buffer);
+    const apkBase64=otaArrayBufferToBase64V1(buffer);
+
+    otaV3State.base64=apkBase64;
+    otaV3State.sha256=sha256;
+
+    if(info){
+      info.innerHTML+=
+        '<br>Leyendo version y versionCode...';
+    }
+
+    const response=await api('/api/apk/inspect-v3',{
+      method:'POST',
+      body:JSON.stringify({
+        fileName:file.name,
+        sha256,
+        apkBase64
+      })
+    });
+
+    if(!response?.ok){
+      otaV3State.metadata=null;
+
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">No se pudo leer la APK.</b>'+
+          '<br>'+vf152Esc(response?.message||'Error desconocido');
+      }
+
+      return;
+    }
+
+    const metadata=response.data||{};
+
+    if(
+      String(metadata.sha256||'').toUpperCase()!==
+      String(sha256).toUpperCase()
+    ){
+      otaV3State.metadata=null;
+
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">Error de integridad SHA-256.</b>';
+      }
+
+      return;
+    }
+
+    otaV3State.metadata=metadata;
+    otaV3SetFields(metadata);
+
+    const packageOk=metadata.packageValid===true;
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:'+(packageOk?'#22c55e':'#ef4444')+'">'+
+        (packageOk?'APK reconocida correctamente.':'APK de otro sistema.')+
+        '</b>'+
+        '<br><b>Paquete:</b> '+vf152Esc(metadata.packageName||'')+
+        '<br><b>Version:</b> '+vf152Esc(metadata.versionName||'')+
+        '<br><b>versionCode:</b> '+Number(metadata.versionCode||0)+
+        '<br><b>Tamano:</b> '+(Number(metadata.sizeBytes||file.size)/1024/1024).toFixed(2)+' MB'+
+        '<br><b>SHA-256:</b> '+vf152Esc(metadata.sha256||sha256);
+    }
+  }catch(error){
+    otaV3State.metadata=null;
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">Error inspeccionando APK.</b>'+
+        '<br>'+vf152Esc(String(error?.message||error));
+    }
+  }finally{
+    otaV3State.busy=false;
+  }
+}
+
+async function otaV3Publish(){
+  if(!isSuperAdmin()){
+    return alert('Solo el administrador Master puede publicar APK.');
+  }
+
+  const input=document.getElementById('apkRelFile');
+  const file=input?.files?.[0];
+  const info=otaV3Info();
+
+  if(!file){
+    return alert('Seleccione primero la APK.');
+  }
+
+  if(
+    !otaV3State.metadata ||
+    otaV3State.file!==file
+  ){
+    await otaV3InspectSelected();
+  }
+
+  if(!otaV3State.metadata){
+    return alert('La APK no pudo ser identificada. Revise el mensaje mostrado.');
+  }
+
+  if(otaV3State.metadata.packageValid!==true){
+    return alert(
+      'Esta APK no pertenece a LIZLOTTERY.\nPaquete: '+
+      String(otaV3State.metadata.packageName||'')
+    );
+  }
+
+  const notes=String(
+    document.getElementById('apkRelNotes')?.value||''
+  ).trim();
+
+  const mandatory=!!document
+    .getElementById('apkRelMandatory')
+    ?.checked;
+
+  const setMinimum=!!document
+    .getElementById('apkSetMinVersion')
+    ?.checked;
+
+  const m=otaV3State.metadata;
+
+  if(!confirm(
+    'Publicar actualizacion?'+
+    '\n\nVersion: '+m.versionName+
+    '\nversionCode: '+m.versionCode+
+    '\nPaquete: '+m.packageName+
+    '\n\nContinuar?'
+  )){
+    return;
+  }
+
+  try{
+    if(info){
+      info.innerHTML=
+        '<b>Publicando APK...</b>'+
+        '<br>Version: '+vf152Esc(m.versionName)+
+        '<br>versionCode: '+Number(m.versionCode)+
+        '<br>Verificando nuevamente en el servidor.';
+    }
+
+    const response=await api('/api/apk/upload-v3',{
+      method:'POST',
+      body:JSON.stringify({
+        fileName:file.name,
+        notes,
+        mandatory,
+        setMinimum,
+        sha256:otaV3State.sha256,
+        apkBase64:otaV3State.base64
+      })
+    });
+
+    if(!response?.ok){
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">No se pudo publicar.</b>'+
+          '<br>'+vf152Esc(response?.message||'Error desconocido');
+      }
+
+      return alert(
+        response?.message||
+        'No se pudo publicar la APK'
+      );
+    }
+
+    const release=response.data||{};
+
+    if(
+      String(release.sha256||'').toUpperCase()!==
+      String(otaV3State.sha256).toUpperCase()
+    ){
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">SHA-256 final diferente.</b>';
+      }
+
+      return alert('El SHA-256 final no coincide.');
+    }
+
+    const url=document.getElementById('apkRelUrl');
+
+    if(url){
+      const path=String(release.url||'');
+
+      url.value=/^https?:\/\//i.test(path)
+        ? path
+        : location.origin+path;
+    }
+
+    otaV3SetFields({
+      versionName:release.version,
+      versionCode:release.versionCode
+    });
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#22c55e">APK publicada correctamente.</b>'+
+        '<br><b>Version:</b> '+vf152Esc(release.version||'')+
+        '<br><b>versionCode:</b> '+Number(release.versionCode||0)+
+        '<br><b>Paquete:</b> '+vf152Esc(release.packageName||'')+
+        '<br><b>SHA-256:</b> '+vf152Esc(release.sha256||'')+
+        '<br><b>Almacenamiento:</b> PostgreSQL permanente';
+    }
+
+    alert(
+      'APK publicada correctamente'+
+      '\n\nVersion: '+String(release.version||'')+
+      '\nversionCode: '+String(release.versionCode||'')+
+      '\nPaquete: '+String(release.packageName||'')
+    );
+
+    await refresh();
+  }catch(error){
+    const message=String(error?.message||error||'Error');
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">Error publicando APK.</b>'+
+        '<br>'+vf152Esc(message);
+    }
+
+    alert('No se pudo publicar la APK: '+message);
+  }
+}
+
+function otaV3Bind(){
+  const file=document.getElementById('apkRelFile');
+  const version=document.getElementById('apkRelVersion');
+  const code=document.getElementById('apkRelVersionCode');
+  const url=document.getElementById('apkRelUrl');
+
+  if(version) version.readOnly=true;
+  if(code) code.readOnly=true;
+  if(url) url.readOnly=true;
+
+  if(file && !file.dataset.otaV3Bound){
+    file.dataset.otaV3Bound='1';
+    file.addEventListener('change',otaV3InspectSelected);
+  }
+
+  const manualPublish=document.querySelector(
+    'button[onclick="publishApkRelease()"]'
+  );
+
+  if(manualPublish){
+    manualPublish.style.display='none';
+  }
+}
+
+window.otaUploadApkV1=otaV3Publish;
+window.otaV3InspectSelected=otaV3InspectSelected;
+window.otaV3Publish=otaV3Publish;
+
+if(typeof vf157AfterContentRender==='function'){
+  const otaV3OldAfter=vf157AfterContentRender;
+
+  vf157AfterContentRender=function(pos){
+    otaV3OldAfter(pos);
+    setTimeout(otaV3Bind,25);
+  };
+}
+
+setTimeout(otaV3Bind,50);
+// ==================== FIN LIZLOTTERY_OTA_INSPECT_V3_ADMIN ====================
