@@ -11452,9 +11452,16 @@ function normalizeApkVersion(v){ return String(v||'0').replace(/^WEB-/i,''); }
 function currentApkRelease(settings){
   const rel=settings?.apkRelease||{};
   return {
+    packageName:String(rel.packageName||''),
     version:String(rel.version||''),
+    versionCode:Number(rel.versionCode||0),
     url:String(rel.url||''),
     notes:String(rel.notes||''),
+    sha256:String(rel.sha256||'').replace(/:/g,'').trim().toUpperCase(),
+    sizeBytes:Number(rel.sizeBytes||0),
+    fileName:String(rel.fileName||''),
+    releaseId:String(rel.releaseId||''),
+    storage:String(rel.storage||''),
     mandatory:!!rel.mandatory,
     publishedAt:rel.publishedAt||null,
     publishedBy:rel.publishedBy||''
