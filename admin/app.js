@@ -7609,3 +7609,374 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   window.vf190SaveNewDraft=vf190SaveNewDraft;
 })();
 // ==================== FIN LIZLOTTERY_FUENTES_V2_CLEAN_UI ====================
+
+// ==================== LIZLOTTERY_FUENTES_V2_VISUAL_FIX ====================
+(function(){
+  function vf191Esc(value){
+    return typeof vf152Esc==='function'
+      ? vf152Esc(value)
+      : String(value??'').replace(/[&<>"']/g,m=>({
+          '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+        }[m]));
+  }
+
+  async function vf191FetchJson(path,body,timeoutMs=15000){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),timeoutMs);
+    const headers={'Content-Type':'application/json'};
+    if(typeof token!=='undefined'&&token)headers.Authorization='Bearer '+token;
+
+    try{
+      const response=await fetch(path,{
+        method:'POST',
+        cache:'no-store',
+        headers,
+        body:JSON.stringify(body||{}),
+        signal:controller.signal
+      });
+
+      let data={};
+      try{data=await response.json()}catch{}
+
+      if(!response.ok&&data.ok!==false){
+        data={ok:false,message:data.message||('Error servidor ('+response.status+')'),...data};
+      }
+
+      if(response.status===401){
+        try{
+          sessionStorage.removeItem('vf_token');
+          localStorage.removeItem('vf_token');
+        }catch{}
+      }
+
+      return data;
+    }catch(e){
+      if(e?.name==='AbortError'){
+        return {
+          ok:false,
+          code:'SOURCE_CLIENT_TIMEOUT',
+          message:'La pagina no respondio dentro de 15 segundos. La prueba fue detenida.'
+        };
+      }
+      return {ok:false,message:String(e?.message||e||'Error de red')};
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  function vf191Host(){
+    let host=document.getElementById('vf191SourceTestHost');
+    if(!host){
+      host=document.createElement('div');
+      host.id='vf191SourceTestHost';
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+
+  function vf191CloseTest(){
+    const host=document.getElementById('vf191SourceTestHost');
+    if(host)host.innerHTML='';
+    document.body.classList.remove('vf155-modal-open');
+  }
+
+  function vf191CandidateHtml(c){
+    return `<div class="vf191-result">
+      <div><b>${vf191Esc(c.lottery||c.lotteryId||'Loteria')}</b><small>${vf191Esc(c.date||'')} ${vf191Esc(c.drawTime||'')}</small></div>
+      <strong>${vf191Esc(c.first||'-')} ${vf191Esc(c.second||'-')} ${vf191Esc(c.third||'-')}</strong>
+    </div>`;
+  }
+
+  function vf191RenderTest(title,draft,response){
+    const host=vf191Host();
+    const candidates=response?.candidates||[];
+    const rejected=response?.rejected||[];
+    const ok=response?.ok===true;
+
+    host.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf191CloseTest()">
+      <div class="vf155-modal-window vf191-test-window">
+        <div class="vf155-modal-head">
+          <div><span class="small">PRUEBA DE URL</span><h2>${vf191Esc(title||draft?.name||'Fuente')}</h2></div>
+          <button class="vf155-modal-x" onclick="vf191CloseTest()">x</button>
+        </div>
+
+        <div class="vf191-status ${ok?'ok':'bad'}">
+          <b>${ok?'Pagina recibida correctamente':'No se pudo completar la lectura'}</b>
+          <span>${vf191Esc(response?.message||'')}</span>
+          <small>${vf191Esc(draft?.url||'')}</small>
+        </div>
+
+        <div class="grid vf191-kpis">
+          <div class="card"><small>Resultados detectados</small><div class="kpi">${candidates.length}</div></div>
+          <div class="card"><small>Filas revisadas</small><div class="kpi">${Number(response?.totalRows||0)}</div></div>
+          <div class="card"><small>Bloqueados</small><div class="kpi">${rejected.length}</div></div>
+        </div>
+
+        <div class="vf191-test-grid">
+          <section class="card">
+            <h3>Numeros detectados</h3>
+            <p class="small">Esto es exactamente lo que el sistema pudo leer de esta URL en esta prueba.</p>
+            <div class="vf191-results-list">
+              ${candidates.map(vf191CandidateHtml).join('')||
+                '<div class="vf191-empty"><b>No se detectaron numeros.</b><p class="small">Mire la pagina y el texto recibido a la derecha. Si los premios aparecen ahi, podremos ajustar el extractor; si no aparecen, la pagina probablemente los carga con JavaScript o esta bloqueando al servidor.</p></div>'}
+            </div>
+
+            ${rejected.length?`<details open><summary>Elementos rechazados (${rejected.length})</summary>
+              <div class="vf191-rejected">${rejected.slice(0,20).map(x=>`<p><b>${vf191Esc(x.reason||'Bloqueado')}</b><br><small>${vf191Esc(x.evidence||'')}</small></p>`).join('')}</div>
+            </details>`:''}
+          </section>
+
+          <section class="card">
+            <h3>Vista de la pagina recibida</h3>
+            ${response?.html
+              ? '<iframe id="vf191TestFrame" class="vf191-frame" sandbox></iframe>'
+              : '<div class="vf191-empty">No se recibio HTML para mostrar.</div>'}
+            <details style="margin-top:10px" ${candidates.length?'':'open'}>
+              <summary>Texto que recibio el servidor</summary>
+              <pre class="vf191-text">${vf191Esc(response?.textPreview||response?.previewText||'Sin texto recibido.')}</pre>
+            </details>
+          </section>
+        </div>
+
+        <div class="vf155-modal-actions">
+          <button class="btn ghost" onclick="vf191CloseTest()">Cerrar</button>
+          <button class="btn" onclick="vf191CloseTest();vf190CompareSources()">Ver comparacion general</button>
+        </div>
+      </div>
+    </div>`;
+
+    document.body.classList.add('vf155-modal-open');
+
+    const frame=document.getElementById('vf191TestFrame');
+    if(frame&&response?.html)frame.srcdoc=response.html;
+  }
+
+  async function vf191TestDraft(title,draft){
+    const host=vf191Host();
+    host.innerHTML=`<div class="vf155-modal-overlay">
+      <div class="vf155-modal-window" style="max-width:620px">
+        <div class="card">
+          <h2>Probando URL...</h2>
+          <p>La prueba tiene un limite real de <b>15 segundos</b>. Ya no se quedara cargando indefinidamente.</p>
+          <p class="small">${vf191Esc(draft?.url||'')}</p>
+        </div>
+      </div>
+    </div>`;
+    document.body.classList.add('vf155-modal-open');
+
+    const response=await vf191FetchJson(
+      '/api/result-sources/live-view',
+      {url:draft.url,draft},
+      15000
+    );
+
+    vf191RenderTest(title,draft,response);
+  }
+
+  window.testSource=async function(){
+    const draft=vf183ReadSource('fs');
+    const err=vf183ValidateSourceDraft(draft);
+    if(err)return alert(err);
+    await vf191TestDraft(draft.name||'Nueva fuente',draft);
+  };
+
+  window.testExistingSource=async function(id){
+    const draft=vf183ReadSource('src_'+id+'_');
+    const err=vf183ValidateSourceDraft(draft);
+    if(err)return alert(err);
+    await vf191TestDraft(draft.name||'Fuente',draft);
+  };
+
+  window.vf184RefreshLiveSource=async function(){
+    const x=state.vf184LiveSource;
+    if(!x||x.refreshing)return;
+
+    x.refreshing=true;
+    x.loading=true;
+
+    try{
+      const response=await vf191FetchJson(
+        '/api/result-sources/live-view',
+        {url:x.draft.url,draft:x.draft},
+        15000
+      );
+
+      if(response.ok){
+        x.response=response;
+        x.error='';
+        if((response.candidates||[]).length){
+          clearInterval(state.vf184LiveTimer);
+          state.vf184LiveTimer=null;
+        }
+      }else{
+        x.error=response.message||'No se pudo abrir la URL';
+        x.response={
+          ...response,
+          candidates:response.candidates||[],
+          rejected:[
+            ...(response.rejected||[]),
+            {reason:x.error}
+          ]
+        };
+      }
+    }finally{
+      x.loading=false;
+      x.refreshing=false;
+      if(typeof vf185RenderLiveModal==='function'){
+        vf185RenderLiveModal();
+      }else{
+        const host=document.getElementById('vf184LiveSourceHost');
+        if(host&&typeof vf184LiveSourceHtml==='function')host.innerHTML=vf184LiveSourceHtml();
+      }
+    }
+  };
+
+  function vf191RenderCompare(data){
+    const host=document.getElementById('vf190CompareHost');
+    if(!host)return;
+
+    const sources=data?.sources||[];
+    const groups=data?.groups||[];
+    const summary=data?.summary||{};
+
+    const sourceCards=sources.map(source=>`
+      <article class="vf191-source-read ${source.ok?'ok':'bad'}">
+        <div class="vf191-source-read-head">
+          <div><b>${vf191Esc(source.sourceName||'Fuente')}</b><small>${vf191Esc(source.url||'')}</small></div>
+          <span>${Number(source.durationMs||0)} ms</span>
+        </div>
+        <p class="small">${vf191Esc(source.message||'')}</p>
+        ${(source.candidates||[]).map(vf191CandidateHtml).join('')||
+          '<div class="vf191-empty small">Esta fuente no entrego numeros detectables en esta lectura.</div>'}
+        ${(source.rejected||[]).length?`<details><summary>Ver por que se rechazaron datos</summary>${(source.rejected||[]).slice(0,10).map(x=>`<p class="small">${vf191Esc(x.reason||'')}</p>`).join('')}</details>`:''}
+      </article>
+    `).join('');
+
+    const matrix=groups.map(group=>`
+      <article class="vf191-compare-group ${group.agreement==='FULL'?'agree':'different'}">
+        <div class="vf191-group-head">
+          <div><b>${vf191Esc(group.lottery||group.lotteryId||'Loteria')}</b><small>${vf191Esc(group.date||'')} ${vf191Esc(group.drawTime||group.drawName||'')}</small></div>
+          <span>${group.agreement==='FULL'?'COINCIDEN':'DIFERENCIA'}</span>
+        </div>
+        ${(group.variants||[]).map(v=>`
+          <div class="vf191-variant">
+            <strong>${vf191Esc(v.first||'-')} ${vf191Esc(v.second||'-')} ${vf191Esc(v.third||'-')}</strong>
+            <span>${Number(v.count||0)} fuente(s)<br>${vf191Esc((v.sourceNames||[]).join(' + '))}</span>
+          </div>
+        `).join('')}
+      </article>
+    `).join('');
+
+    host.innerHTML=`
+      <div class="vf191-summary">
+        <span>Seleccionadas <b>${Number(summary.configured||0)}</b></span>
+        <span>Leidas <b>${Number(summary.readable||0)}</b></span>
+        <span>Con numeros <b>${Number(summary.withResults||0)}</b></span>
+        <span>Coincidencias <b>${Number(summary.fullAgreements||0)}</b></span>
+        <span>Diferencias <b>${Number(summary.differences||0)}</b></span>
+      </div>
+      <h3>Resultados encontrados ahora</h3>
+      <div class="vf191-source-read-grid">${sourceCards||'<p class="small">No hay fuentes seleccionadas.</p>'}</div>
+      <h3>Comparacion entre fuentes</h3>
+      <div class="vf191-compare-grid">${matrix||'<div class="vf191-empty"><b>No hay resultados comparables.</b><p class="small">Revise arriba cada fuente: vera si la pagina respondio, cuantos numeros encontro y cualquier rechazo.</p></div>'}</div>
+    `;
+  }
+
+  window.vf190CompareSources=async function(){
+    const host=document.getElementById('vf190CompareHost');
+    if(!host)return;
+
+    const sourceIds=[...document.querySelectorAll('.vf190-source-check:checked')].map(x=>x.value);
+    if(!sourceIds.length){
+      host.innerHTML='<p class="small">Seleccione al menos una fuente.</p>';
+      return;
+    }
+
+    host.innerHTML=`<div class="vf191-loading">
+      <b>Leyendo ${sourceIds.length} fuente(s) al mismo tiempo...</b>
+      <p class="small">La pantalla mostrara un resultado o un error claro. No quedara cargando indefinidamente.</p>
+    </div>`;
+
+    const response=await vf191FetchJson(
+      '/api/result-sources/compare-fast',
+      {sourceIds},
+      16000
+    );
+
+    if(!response.ok){
+      host.innerHTML=`<div class="vf191-error-box"><b>No se pudo completar la comparacion.</b><p>${vf191Esc(response.message||'Error')}</p><button class="btn" onclick="vf190CompareSources()">Reintentar</button></div>`;
+      return;
+    }
+
+    vf191RenderCompare(response);
+  };
+
+  window.vf191CloseTest=vf191CloseTest;
+
+  const oldSourcesHtml=vf183SourcesHtml;
+  vf183SourcesHtml=function(d){
+    let html=oldSourcesHtml(d);
+
+    const needle=`<button class="btn" onclick="vf184OpenLiveSource('new','fs','')">Ver pagina y numeros</button>`;
+    const extra=`${needle}<button class="btn ghost" onclick="testSource()">Probar URL y ver resultados</button>`;
+
+    if(html.includes(needle))html=html.replace(needle,extra);
+    return html;
+  };
+
+  if(typeof vf157AfterContentRender==='function'){
+    const oldAfter=vf157AfterContentRender;
+    vf157AfterContentRender=function(pos){
+      oldAfter(pos);
+
+      if(state.tab==='fuentes'){
+        setTimeout(()=>{
+          const host=document.getElementById('vf190CompareHost');
+          if(host&&!host.dataset.vf191Loaded){
+            host.dataset.vf191Loaded='1';
+            vf190CompareSources();
+          }
+        },350);
+      }
+    };
+  }
+
+  const style=document.createElement('style');
+  style.id='vf191-source-visual-style';
+  style.textContent=`
+    .vf191-test-window{max-width:1280px!important}
+    .vf191-status{display:flex;flex-direction:column;gap:4px;padding:11px 12px;border:1px solid var(--vf-admin-border);border-radius:12px;margin-bottom:10px}
+    .vf191-status.ok{border-color:#22c55e}.vf191-status.bad{border-color:#ef4444}
+    .vf191-status small{overflow-wrap:anywhere}
+    .vf191-test-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px}
+    .vf191-frame{width:100%;height:520px;border:1px solid var(--vf-admin-border);border-radius:10px;background:#fff}
+    .vf191-text{max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px}
+    .vf191-result{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--vf-admin-border)}
+    .vf191-result div{display:flex;flex-direction:column}.vf191-result strong{font-size:21px;letter-spacing:2px}
+    .vf191-empty{padding:12px;border:1px dashed var(--vf-admin-border);border-radius:10px}
+    .vf191-rejected{max-height:220px;overflow:auto}
+    .vf191-loading,.vf191-error-box{padding:14px;border:1px solid var(--vf-admin-border);border-radius:12px}
+    .vf191-error-box{border-color:#ef4444}
+    .vf191-summary{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+    .vf191-summary span{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:9px;background:var(--vf-ui-surface-3)}
+    .vf191-source-read-grid,.vf191-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+    .vf191-source-read,.vf191-compare-group{padding:11px;border:1px solid var(--vf-admin-border);border-radius:12px;background:var(--vf-ui-surface-1)}
+    .vf191-source-read.ok{border-color:#22c55e}.vf191-source-read.bad{border-color:#ef4444}
+    .vf191-source-read-head,.vf191-group-head,.vf191-variant{display:flex;justify-content:space-between;gap:9px;align-items:flex-start}
+    .vf191-source-read-head>div,.vf191-group-head>div{display:flex;flex-direction:column;min-width:0}
+    .vf191-source-read-head small{overflow-wrap:anywhere}
+    .vf191-compare-group.agree{border-color:#22c55e}.vf191-compare-group.different{border-color:#f59e0b}
+    .vf191-group-head>span{font-size:10px;font-weight:900}
+    .vf191-variant{padding:8px 0;border-top:1px solid var(--vf-admin-border);align-items:center}
+    .vf191-variant strong{font-size:20px;letter-spacing:2px}
+    .vf191-variant span{text-align:right;font-size:11px}
+    @media(max-width:850px){
+      .vf191-test-grid{grid-template-columns:1fr}
+      .vf191-frame{height:420px}
+      .vf191-variant{flex-direction:column;align-items:flex-start}
+      .vf191-variant span{text-align:left}
+    }
+  `;
+  document.head.appendChild(style);
+})();
+// ==================== FIN LIZLOTTERY_FUENTES_V2_VISUAL_FIX ====================

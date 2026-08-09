@@ -16229,7 +16229,151 @@ const coreRequestHandler=async(req,res)=>{
   }
 
   // V185: la vista en vivo crea el token de confirmación usando exactamente la misma lectura mostrada.
-    // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
+    // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
+  if(url.pathname==='/api/result-sources/compare-fast' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
+    const b=await readBody(req);
+    const requested=new Set((Array.isArray(b.sourceIds)?b.sourceIds:[]).map(x=>String(x)));
+    let sources=[...(db.resultSources||[])];
+    if(requested.size)sources=sources.filter(source=>requested.has(String(source.id)));
+    sources=sources.slice(0,12);
+
+    if(!sources.length){
+      return send(res,200,{
+        ok:true,
+        generatedAt:now(),
+        sources:[],
+        groups:[],
+        summary:{configured:0,readable:0,withResults:0,groups:0,differences:0,fullAgreements:0}
+      });
+    }
+
+    const readOne=async(source)=>{
+      const started=Date.now();
+      try{
+        const preview=await fetchSourcePreviewData(db,source);
+        return {
+          sourceId:String(source.id),
+          sourceName:String(source.name||'Fuente'),
+          url:String(source.url||''),
+          active:source.active!==false,
+          ok:preview.ok===true,
+          message:preview.ok===true
+            ? ((preview.candidates||[]).length?'Resultados detectados':'Pagina leida, sin resultados detectados')
+            : String(preview.message||'No se pudo leer'),
+          status:Number(preview.status||0),
+          durationMs:Date.now()-started,
+          candidates:Array.isArray(preview.candidates)?preview.candidates:[],
+          rejected:Array.isArray(preview.rejected)?preview.rejected.slice(0,20):[],
+          textPreview:String(preview.previewText||'').slice(0,1200)
+        };
+      }catch(e){
+        return {
+          sourceId:String(source.id),
+          sourceName:String(source.name||'Fuente'),
+          url:String(source.url||''),
+          active:source.active!==false,
+          ok:false,
+          message:String(e?.message||e||'Error leyendo la fuente'),
+          status:0,
+          durationMs:Date.now()-started,
+          candidates:[],
+          rejected:[],
+          textPreview:''
+        };
+      }
+    };
+
+    const snapshots=await Promise.all(sources.map(readOne));
+    const groupMap=new Map();
+
+    for(const snap of snapshots){
+      for(const c of (snap.candidates||[])){
+        const drawPart=String(c.drawTime||c.drawName||'default').trim().toLowerCase();
+        const key=[String(c.lotteryId||c.lottery||''),String(c.date||''),drawPart].join('|');
+        const sig=[String(c.first||''),String(c.second||''),String(c.third||'')].join('-');
+        if(!key.replace(/[|]/g,'').trim()||!sig.replace(/-/g,'').trim())continue;
+
+        let group=groupMap.get(key);
+        if(!group){
+          group={
+            key,
+            lotteryId:c.lotteryId||null,
+            lottery:c.lottery||String(c.lotteryId||''),
+            date:c.date||'',
+            drawTime:c.drawTime||'',
+            drawName:c.drawName||'',
+            sourceIds:new Set(),
+            variants:new Map()
+          };
+          groupMap.set(key,group);
+        }
+
+        group.sourceIds.add(snap.sourceId);
+
+        let variant=group.variants.get(sig);
+        if(!variant){
+          variant={
+            signature:sig,
+            first:c.first||'',
+            second:c.second||'',
+            third:c.third||'',
+            sourceIds:[],
+            sourceNames:[]
+          };
+          group.variants.set(sig,variant);
+        }
+
+        if(!variant.sourceIds.includes(snap.sourceId)){
+          variant.sourceIds.push(snap.sourceId);
+          variant.sourceNames.push(snap.sourceName);
+        }
+      }
+    }
+
+    const groups=[...groupMap.values()].map(group=>{
+      const variants=[...group.variants.values()]
+        .map(v=>({...v,count:v.sourceIds.length}))
+        .sort((a,b)=>b.count-a.count);
+
+      return {
+        key:group.key,
+        lotteryId:group.lotteryId,
+        lottery:group.lottery,
+        date:group.date,
+        drawTime:group.drawTime,
+        drawName:group.drawName,
+        totalSourcesWithResult:group.sourceIds.size,
+        variants,
+        agreement:variants.length===1?'FULL':'DIFFERENT'
+      };
+    }).sort((a,b)=>
+      String(b.date||'').localeCompare(String(a.date||'')) ||
+      String(a.lottery||'').localeCompare(String(b.lottery||''))
+    );
+
+    const readable=snapshots.filter(x=>x.ok).length;
+    const withResults=snapshots.filter(x=>x.ok&&(x.candidates||[]).length).length;
+    const differences=groups.filter(x=>x.agreement==='DIFFERENT').length;
+    const fullAgreements=groups.filter(x=>x.agreement==='FULL'&&x.totalSourcesWithResult>1).length;
+
+    return send(res,200,{
+      ok:true,
+      generatedAt:now(),
+      sources:snapshots,
+      groups,
+      summary:{
+        configured:sources.length,
+        readable,
+        withResults,
+        groups:groups.length,
+        differences,
+        fullAgreements
+      }
+    });
+  }
+  // ==================== FIN LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
+  // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
   if(url.pathname==='/api/result-sources/compare' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
     const b=await readBody(req);
