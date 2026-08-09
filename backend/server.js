@@ -16723,6 +16723,204 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     if(!requirePerm(req,res,db,'sync:admin')) return;
     return send(res,200,{ok:true,data:wsStats()});
   }
+  // ==================== LIZLOTTERY_OTA_UPLOAD_V1 ====================
+  const otaFileMatch=url.pathname.match(/^\/api\/apk\/files\/([0-9a-f-]{36})\.apk$/i);
+  if(otaFileMatch && (req.method==='GET' || req.method==='HEAD')){
+    if(!durableReady || !durablePool){
+      return send(res,503,{ok:false,code:'OTA_STORAGE_UNAVAILABLE',message:'Almacenamiento OTA no disponible'});
+    }
+
+    await durablePool.query(`
+      CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.apk_release_files(
+        id UUID PRIMARY KEY,
+        file_name TEXT NOT NULL,
+        apk_bytes BYTEA NOT NULL,
+        sha256 TEXT NOT NULL,
+        size_bytes BIGINT NOT NULL,
+        version TEXT NOT NULL,
+        version_code BIGINT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const fileResult=await durablePool.query(
+      `SELECT file_name,apk_bytes,sha256,size_bytes,version,version_code
+       FROM ${DURABLE_STATE_SCHEMA}.apk_release_files
+       WHERE id=$1`,
+      [otaFileMatch[1]]
+    );
+
+    const row=fileResult.rows?.[0];
+    if(!row){
+      res.statusCode=404;
+      res.setHeader('Content-Type','text/plain; charset=utf-8');
+      return res.end('APK no encontrada');
+    }
+
+    const safeName=String(row.file_name||('lizlottery-'+String(row.version||'release')+'.apk'))
+      .replace(/[^a-zA-Z0-9._-]/g,'_')
+      .slice(0,160);
+
+    const bytes=Buffer.isBuffer(row.apk_bytes)
+      ? row.apk_bytes
+      : Buffer.from(row.apk_bytes||'');
+
+    res.statusCode=200;
+    res.setHeader('Content-Type','application/vnd.android.package-archive');
+    res.setHeader('Content-Length',String(bytes.length));
+    res.setHeader('Content-Disposition',`attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control','public, max-age=31536000, immutable');
+    res.setHeader('ETag',`"sha256-${String(row.sha256||'')}"`);
+    res.setHeader('X-APK-SHA256',String(row.sha256||''));
+    res.setHeader('X-APK-Version',String(row.version||''));
+    if(row.version_code!==null && row.version_code!==undefined){
+      res.setHeader('X-APK-Version-Code',String(row.version_code));
+    }
+
+    if(req.method==='HEAD') return res.end();
+    return res.end(bytes);
+  }
+
+  if(url.pathname==='/api/apk/upload' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'settings:update'); if(!auth) return;
+    if(!isSuperAdmin(auth)){
+      return send(res,403,{ok:false,message:'Solo el administrador principal puede subir APK'});
+    }
+
+    if(!durableReady || !durablePool){
+      return send(res,503,{
+        ok:false,
+        code:'OTA_STORAGE_UNAVAILABLE',
+        message:'PostgreSQL permanente no esta disponible para guardar la APK'
+      });
+    }
+
+    const b=await readBody(req,16*1024*1024);
+    const fileName=String(b.fileName||'').trim();
+    const version=String(b.version||'').trim();
+    const versionCode=Number(b.versionCode||0);
+    const notes=String(b.notes||'').slice(0,2000);
+    const apkBase64=String(b.apkBase64||'').replace(/\s+/g,'');
+    const clientSha=String(b.sha256||'').trim().replace(/:/g,'').toUpperCase();
+
+    if(!fileName.toLowerCase().endsWith('.apk')){
+      return send(res,400,{ok:false,message:'Seleccione un archivo .apk valido'});
+    }
+    if(!version || version.length>30){
+      return send(res,400,{ok:false,message:'Version requerida (maximo 30 caracteres)'});
+    }
+    if(!Number.isInteger(versionCode) || versionCode<1){
+      return send(res,400,{ok:false,message:'versionCode requerido y debe ser mayor que cero'});
+    }
+    if(!apkBase64){
+      return send(res,400,{ok:false,message:'Archivo APK requerido'});
+    }
+
+    let apkBytes;
+    try{
+      apkBytes=Buffer.from(apkBase64,'base64');
+    }catch{
+      return send(res,400,{ok:false,message:'Contenido APK invalido'});
+    }
+
+    if(apkBytes.length<1024){
+      return send(res,400,{ok:false,message:'El archivo APK esta vacio o incompleto'});
+    }
+    if(apkBytes.length>10*1024*1024){
+      return send(res,413,{ok:false,message:'La APK supera el limite OTA de 10 MB'});
+    }
+
+    if(apkBytes[0]!==0x50 || apkBytes[1]!==0x4b){
+      return send(res,400,{ok:false,message:'El archivo no tiene estructura ZIP/APK valida'});
+    }
+
+    const sha256=crypto.createHash('sha256').update(apkBytes).digest('hex').toUpperCase();
+
+    if(clientSha && clientSha!==sha256){
+      return send(res,400,{
+        ok:false,
+        code:'OTA_SHA_MISMATCH',
+        message:'El SHA-256 recibido no coincide con la APK'
+      });
+    }
+
+    await durablePool.query(`
+      CREATE TABLE IF NOT EXISTS ${DURABLE_STATE_SCHEMA}.apk_release_files(
+        id UUID PRIMARY KEY,
+        file_name TEXT NOT NULL,
+        apk_bytes BYTEA NOT NULL,
+        sha256 TEXT NOT NULL,
+        size_bytes BIGINT NOT NULL,
+        version TEXT NOT NULL,
+        version_code BIGINT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const releaseId=crypto.randomUUID();
+
+    await durablePool.query(
+      `INSERT INTO ${DURABLE_STATE_SCHEMA}.apk_release_files
+       (id,file_name,apk_bytes,sha256,size_bytes,version,version_code)
+       VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        releaseId,
+        fileName.slice(0,180),
+        apkBytes,
+        sha256,
+        apkBytes.length,
+        version,
+        versionCode
+      ]
+    );
+
+    const downloadPath=`/api/apk/files/${releaseId}.apk`;
+
+    db.settings ||= {};
+    db.settings.apkRelease={
+      version,
+      versionCode,
+      url:downloadPath,
+      notes,
+      mandatory:!!b.mandatory,
+      sha256,
+      sizeBytes:apkBytes.length,
+      fileName:fileName.slice(0,180),
+      releaseId,
+      storage:'postgres',
+      publishedAt:now(),
+      publishedBy:auth.user.username
+    };
+
+    if(
+      b.setMinimum===true &&
+      compareVersions(version,db.settings.minimumApkVersion)>0
+    ){
+      db.settings.minimumApkVersion=version;
+    }
+
+    audit(
+      db,
+      'APK_RELEASE_UPLOAD',
+      `${version} code=${versionCode} sha256=${sha256} bytes=${apkBytes.length}`,
+      auth.user.username
+    );
+
+    writeDb(db);
+
+    wsNotifyPos('apk:update',{
+      release:db.settings.apkRelease,
+      message:'Nueva version APK disponible'
+    });
+    wsNotifyAdmins('apk:update',{release:db.settings.apkRelease});
+
+    return send(res,200,{
+      ok:true,
+      data:db.settings.apkRelease,
+      downloadPath
+    });
+  }
+  // ==================== FIN LIZLOTTERY_OTA_UPLOAD_V1 ====================
   if(url.pathname==='/api/apk/release' && req.method==='GET'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,200,{ok:true,data:currentApkRelease(db.settings)});

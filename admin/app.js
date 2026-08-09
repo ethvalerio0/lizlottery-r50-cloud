@@ -2745,7 +2745,15 @@ if(state.tab==='compatibilidad')return layout(`<h1>Compatibilidad de dispositivo
 if(state.tab==='diseno')return layout(vf183DesignTabHtml(d));
 
 
-if(state.tab==='syncapk')return layout(`<h1>Sincronización y Control APK</h1><div class="grid"><div class="card"><h2>Tiempo real WebSocket</h2><p>Conexiones activas: <b id="wsStatsBox">cargando...</b></p><p class="small">El POS/APK recibe cambios al instante (ventas, resultados, bloqueos, permisos). Si WS cae, usa polling cada 45 s.</p><button class="btn" onclick="loadWsStats()">Actualizar conexiones WS</button></div><div class="card"><h2>APK sincronizado</h2><p>Servidor central para ventas, tickets, resultados y reportes en tiempo real.</p><button class="btn" onclick="adminApkSync()">Probar sincronización admin ↔ APK</button><div id="syncApkBox" class="small"></div></div><div class="card"><h2>Permisos de pantallas APK</h2><label><input type="checkbox" id="permResumen" ${d.settings.screenPermissions?.resumen!==false?'checked':''}> Mostrar pantalla Resumen</label><br><label><input type="checkbox" id="permDetalle" ${d.settings.screenPermissions?.detalle!==false?'checked':''}> Mostrar pantalla Detalle</label><br><br><button class="btn" onclick="saveScreenPermissions()">Guardar permisos APK</button></div></div><div class="card"><h2>OTA / Actualización APK</h2><p class="small">Versión publicada: <b>${d.settings.apkRelease?.version||'Sin publicar'}</b> · Obligatoria: <b>${d.settings.apkRelease?.mandatory?'Sí':'No'}</b></p><input id="apkRelVersion" class="inp" placeholder="Versión ej: 1.0.69" value="${d.settings.apkRelease?.version||''}"><input id="apkRelUrl" class="inp" placeholder="URL descarga APK" value="${d.settings.apkRelease?.url||''}"><input id="apkRelNotes" class="inp" placeholder="Notas de versión" value="${d.settings.apkRelease?.notes||''}"><label><input id="apkRelMandatory" type="checkbox" ${d.settings.apkRelease?.mandatory?'checked':''}> Actualización obligatoria</label><br><label><input id="apkSetMinVersion" type="checkbox"> También fijar como versión mínima</label><br><br><button class="btn" onclick="publishApkRelease()">Publicar versión</button><button class="btn ghost" onclick="notifyApkUpdate(false)">Notificar actualización</button><button class="btn danger" onclick="notifyApkUpdate(true)">Forzar actualización</button></div><div class="card vf155-rd-sync-card"><h2>🇩🇴 Resultados automáticos RD</h2><p>Importa desde fuentes activas del backend. Si no existe ninguna fuente activa, usa Demo RD de prueba.</p><label><input type="checkbox" id="vf155AutoRdEnabled" ${d.settings.resultAutoSyncEnabled!==false?'checked':''}> Auto-importación habilitada</label><div class="vf155-actions" style="margin-top:10px"><button class="btn" onclick="importRDResults()">🔄 Importar ahora</button><button class="btn ghost" onclick="vf155LoadRdStatus()">📡 Actualizar estado</button><button class="btn ghost" onclick="vf155SaveAutoRd()">💾 Guardar automático</button></div><div id="vf155RdStatusBox" class="vf155-rd-status"><span class="small">Última sincronización: ${vf152Esc(d.settings.lastResultSyncAt||'Sin ejecutar')}</span></div></div><div class="card" style="border-color:#ef4444"><h2>🛡 Anti-fraude (reloj y validación)</h2><p class="small">Bloquea venta, validación y pago si el reloj del APK no coincide con el servidor.</p><label><input type="checkbox" id="reqTimeSync" ${d.settings.requireTimeSync!==false?'checked':''}> Exigir sincronía fecha/hora con servidor</label><br><label class="small">Tolerancia máxima (segundos)</label><input id="maxClockSkew" class="inp" type="number" min="30" max="600" value="${d.settings.maxClockSkewSeconds??120}"><br><button class="btn" onclick="saveAntiFraudSettings()">Guardar anti-fraude</button><p class="small">Recomendado: offline = Nunca · tolerancia 120 s · hora automática en Android.</p></div><div class="card"><h2>Control remoto</h2><p>Para bloquear un APK usa Dispositivos → Bloquear. El POS/APK recibirá <b>force_logout</b> por WebSocket al instante.</p></div>`);
+if(state.tab==='syncapk')return layout(`<h1>Sincronización y Control APK</h1><div class="grid"><div class="card"><h2>Tiempo real WebSocket</h2><p>Conexiones activas: <b id="wsStatsBox">cargando...</b></p><p class="small">El POS/APK recibe cambios al instante (ventas, resultados, bloqueos, permisos). Si WS cae, usa polling cada 45 s.</p><button class="btn" onclick="loadWsStats()">Actualizar conexiones WS</button></div><div class="card"><h2>APK sincronizado</h2><p>Servidor central para ventas, tickets, resultados y reportes en tiempo real.</p><button class="btn" onclick="adminApkSync()">Probar sincronización admin ↔ APK</button><div id="syncApkBox" class="small"></div></div><div class="card"><h2>Permisos de pantallas APK</h2><label><input type="checkbox" id="permResumen" ${d.settings.screenPermissions?.resumen!==false?'checked':''}> Mostrar pantalla Resumen</label><br><label><input type="checkbox" id="permDetalle" ${d.settings.screenPermissions?.detalle!==false?'checked':''}> Mostrar pantalla Detalle</label><br><br><button class="btn" onclick="saveScreenPermissions()">Guardar permisos APK</button></div></div><div class="card"><h2>OTA / Actualización APK</h2><p class="small">Versión publicada: <b>${d.settings.apkRelease?.version||'Sin publicar'}</b> · Obligatoria: <b>${d.settings.apkRelease?.mandatory?'Sí':'No'}</b></p><input id="apkRelVersion" class="inp" placeholder="Versión ej: 1.0.69" value="${d.settings.apkRelease?.version||''}"><input id="apkRelVersionCode" class="inp" type="number" min="1"
+       placeholder="versionCode ej: 3458"
+       value="${Number(d.settings.apkRelease?.versionCode||0)||''}"><label>Archivo APK
+  <input id="apkRelFile" class="inp" type="file"
+         accept=".apk,application/vnd.android.package-archive">
+</label>
+<div id="otaUploadInfo" class="small" style="margin:6px 0 10px">
+  Seleccione la APK firmada que desea publicar.
+</div><input id="apkRelUrl" class="inp" placeholder="URL descarga APK" value="${d.settings.apkRelease?.url||''}"><input id="apkRelNotes" class="inp" placeholder="Notas de versión" value="${d.settings.apkRelease?.notes||''}"><label><input id="apkRelMandatory" type="checkbox" ${d.settings.apkRelease?.mandatory?'checked':''}> Actualización obligatoria</label><br><label><input id="apkSetMinVersion" type="checkbox"> También fijar como versión mínima</label><br><br><button class="btn" onclick="otaUploadApkV1()">Subir y publicar APK</button><button class="btn" onclick="publishApkRelease()">Publicar versión</button><button class="btn ghost" onclick="notifyApkUpdate(false)">Notificar actualización</button><button class="btn danger" onclick="notifyApkUpdate(true)">Forzar actualización</button></div><div class="card vf155-rd-sync-card"><h2>🇩🇴 Resultados automáticos RD</h2><p>Importa desde fuentes activas del backend. Si no existe ninguna fuente activa, usa Demo RD de prueba.</p><label><input type="checkbox" id="vf155AutoRdEnabled" ${d.settings.resultAutoSyncEnabled!==false?'checked':''}> Auto-importación habilitada</label><div class="vf155-actions" style="margin-top:10px"><button class="btn" onclick="importRDResults()">🔄 Importar ahora</button><button class="btn ghost" onclick="vf155LoadRdStatus()">📡 Actualizar estado</button><button class="btn ghost" onclick="vf155SaveAutoRd()">💾 Guardar automático</button></div><div id="vf155RdStatusBox" class="vf155-rd-status"><span class="small">Última sincronización: ${vf152Esc(d.settings.lastResultSyncAt||'Sin ejecutar')}</span></div></div><div class="card" style="border-color:#ef4444"><h2>🛡 Anti-fraude (reloj y validación)</h2><p class="small">Bloquea venta, validación y pago si el reloj del APK no coincide con el servidor.</p><label><input type="checkbox" id="reqTimeSync" ${d.settings.requireTimeSync!==false?'checked':''}> Exigir sincronía fecha/hora con servidor</label><br><label class="small">Tolerancia máxima (segundos)</label><input id="maxClockSkew" class="inp" type="number" min="30" max="600" value="${d.settings.maxClockSkewSeconds??120}"><br><button class="btn" onclick="saveAntiFraudSettings()">Guardar anti-fraude</button><p class="small">Recomendado: offline = Nunca · tolerancia 120 s · hora automática en Android.</p></div><div class="card"><h2>Control remoto</h2><p>Para bloquear un APK usa Dispositivos → Bloquear. El POS/APK recibirá <b>force_logout</b> por WebSocket al instante.</p></div>`);
 
 if(state.tab==='limites')return layout(`<h1>Límites especiales y permisos POS</h1>
 <div class="grid">
@@ -8411,3 +8419,141 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   setTimeout(vf192EnhanceScreen,60);
 })();
 // ==================== FIN LIZLOTTERY_FUENTES_V2_STABLE_EDIT_FIX_V2 ====================
+
+// ==================== LIZLOTTERY_OTA_ADMIN_UPLOAD_V1 ====================
+async function otaSha256HexV1(buffer){
+  const digest=await crypto.subtle.digest('SHA-256',buffer);
+  return [...new Uint8Array(digest)]
+    .map(x=>x.toString(16).padStart(2,'0'))
+    .join('')
+    .toUpperCase();
+}
+
+function otaArrayBufferToBase64V1(buffer){
+  const bytes=new Uint8Array(buffer);
+  const step=0x6000;
+  let binary='';
+
+  for(let i=0;i<bytes.length;i+=step){
+    binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+step,bytes.length)));
+  }
+
+  return btoa(binary);
+}
+
+async function otaUploadApkV1(){
+  if(!isSuperAdmin()) return alert('Solo el administrador Master puede publicar APK.');
+
+  const input=document.getElementById('apkRelFile');
+  const file=input?.files?.[0];
+  const version=String(document.getElementById('apkRelVersion')?.value||'').trim();
+  const versionCode=Number(document.getElementById('apkRelVersionCode')?.value||0);
+  const notes=String(document.getElementById('apkRelNotes')?.value||'').trim();
+  const mandatory=!!document.getElementById('apkRelMandatory')?.checked;
+  const setMinimum=!!document.getElementById('apkSetMinVersion')?.checked;
+  const info=document.getElementById('otaUploadInfo');
+
+  if(!file) return alert('Seleccione primero la APK.');
+  if(!/\.apk$/i.test(file.name)) return alert('El archivo debe terminar en .apk');
+  if(!version) return alert('Indique la version.');
+  if(!Number.isInteger(versionCode)||versionCode<1){
+    return alert('Indique el versionCode de la APK.');
+  }
+  if(file.size>10*1024*1024){
+    return alert('La APK supera el limite OTA de 10 MB.');
+  }
+
+  if(!confirm(
+    'Publicar '+file.name+
+    '\nVersion: '+version+
+    '\nversionCode: '+versionCode+
+    '\n\nLa APK quedara disponible para los equipos. Continuar?'
+  )) return;
+
+  try{
+    if(info) info.innerHTML='<b>Leyendo APK...</b>';
+
+    const buffer=await file.arrayBuffer();
+    const sha256=await otaSha256HexV1(buffer);
+
+    if(info){
+      info.innerHTML=
+        '<b>SHA-256:</b> '+vf152Esc(sha256)+
+        '<br><b>Tamano:</b> '+(file.size/1024/1024).toFixed(2)+' MB'+
+        '<br>Preparando subida...';
+    }
+
+    const apkBase64=otaArrayBufferToBase64V1(buffer);
+
+    if(info){
+      info.innerHTML+=
+        '<br><b>Subiendo al almacenamiento permanente...</b>';
+    }
+
+    const r=await api('/api/apk/upload',{
+      method:'POST',
+      body:JSON.stringify({
+        fileName:file.name,
+        version,
+        versionCode,
+        notes,
+        mandatory,
+        setMinimum,
+        sha256,
+        apkBase64
+      })
+    });
+
+    if(!r?.ok){
+      if(info){
+        info.innerHTML=
+          '<b style="color:#ef4444">No se pudo publicar:</b> '+
+          vf152Esc(r?.message||'Error desconocido');
+      }
+      return alert(r?.message||'No se pudo subir la APK');
+    }
+
+    const release=r.data||{};
+
+    if(String(release.sha256||'').toUpperCase()!==sha256){
+      if(info){
+        info.innerHTML='<b style="color:#ef4444">Error de integridad SHA-256.</b>';
+      }
+      return alert('La confirmacion del servidor devolvio un SHA-256 diferente.');
+    }
+
+    const urlField=document.getElementById('apkRelUrl');
+    if(urlField){
+      const rel=String(release.url||'');
+      urlField.value=/^https?:\/\//i.test(rel)?rel:(location.origin+rel);
+    }
+
+    if(info){
+      info.innerHTML=
+        '<b style="color:#22c55e">APK publicada correctamente.</b>'+
+        '<br>Version: '+vf152Esc(release.version||version)+
+        ' - versionCode: '+Number(release.versionCode||versionCode)+
+        '<br>SHA-256: '+vf152Esc(release.sha256||sha256)+
+        '<br>Almacenamiento: PostgreSQL permanente';
+    }
+
+    alert(
+      'APK publicada correctamente'+
+      '\nVersion: '+(release.version||version)+
+      '\nversionCode: '+Number(release.versionCode||versionCode)+
+      '\nSHA-256: '+String(release.sha256||sha256)
+    );
+
+    await refresh();
+  }catch(error){
+    const message=String(error?.message||error||'Error');
+    if(info){
+      info.innerHTML=
+        '<b style="color:#ef4444">Error:</b> '+vf152Esc(message);
+    }
+    alert('No se pudo publicar la APK: '+message);
+  }
+}
+
+window.otaUploadApkV1=otaUploadApkV1;
+// ==================== FIN LIZLOTTERY_OTA_ADMIN_UPLOAD_V1 ====================
