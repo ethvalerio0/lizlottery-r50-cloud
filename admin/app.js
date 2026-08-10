@@ -9258,3 +9258,194 @@ setTimeout(otaV3Bind,50);
   if(!document.getElementById(style.id))document.head.appendChild(style);
 })();
 // ==================== FIN LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
+// ==================== LIZLOTTERY_FUENTES_API_HF74 ====================
+(()=>{
+  const vf194DefaultsBase=vf183SourceDefaults;
+  const vf194EditorBase=vf183SourceEditorHtml;
+  const vf194ReadBase=vf183ReadSource;
+  const vf194ValidateBase=vf183ValidateSourceDraft;
+  const vf194ApplyDefaultsBase=vf183ApplySourceDefaults;
+
+  vf183SourceDefaults=function(type){
+    const t=String(type||'json').toLowerCase();
+
+    if(t==='api-json'){
+      return {
+        rowsPath:'resultados|results|data|items|draws',
+        rowSelector:'',
+        lottery:'lottery|loteria|lotteryName|nombreLoteria|sorteo_nombre|name',
+        date:'date|fecha|drawDate',
+        time:'time|hora|drawTime|sorteo_hora',
+        first:'first|primero|numero1|number1|n1|numeros[0]|numbers[0]',
+        second:'second|segundo|numero2|number2|n2|numeros[1]|numbers[1]',
+        third:'third|tercero|numero3|number3|n3|numeros[2]|numbers[2]',
+        drawName:'drawName|sorteo_nombre|sorteo|draw'
+      };
+    }
+
+    return vf194DefaultsBase(type);
+  };
+
+  function vf194ApiPanel(prefix,isApi){
+    return `<div id="${prefix}apiPanel" class="vf194-api-panel" style="${isApi?'':'display:none'}">
+      <div>
+        <b>API JSON</b>
+        <small>Consulta GET desde el servidor. Configure la ruta del arreglo y los campos que trae el JSON.</small>
+      </div>
+      <div class="vf194-api-actions">
+        <span class="vf194-api-chip">GET</span>
+        <span class="vf194-api-chip">JSON</span>
+        <span class="vf194-api-chip">AUTO-SYNC</span>
+        <button type="button" class="btn ghost smallbtn" onclick="vf194TestApi('${prefix}')">Probar API</button>
+      </div>
+      <small class="vf194-api-note">HF74 admite APIs JSON publicas sin token. Si la API exige API Key/Bearer, no coloque la clave en la URL; se agregara autenticacion segura por encabezado en una fase separada.</small>
+    </div>`;
+  }
+
+  vf183SourceEditorHtml=function(prefix,s={},lotteries=[]){
+    const type=String(s?.type||'json').toLowerCase();
+    const isApi=type==='api-json';
+    let html=vf194EditorBase(prefix,s,lotteries);
+
+    if(!html.includes('value="api-json"')){
+      html=html.replace(
+        /<option value="json"[^>]*>JSON<\/option>/,
+        `<option value="api-json" ${isApi?'selected':''}>API JSON</option>$&`
+      );
+    }
+
+    html=html.replace(
+      '</div><details ',
+      `</div>${vf194ApiPanel(prefix,isApi)}<details `
+    );
+
+    if(isApi){
+      html=html
+        .replace('Configurar cómo leer esta página','Configurar respuesta JSON de la API')
+        .replace('Ruta de filas JSON','Ruta del arreglo JSON')
+        .replace('Selector/fila HTML o XML','Selector HTML/XML (no usado por API)')
+        .replace('URL<input','Endpoint API<input');
+    }
+
+    return html;
+  };
+
+  window.vf194UpdateApiUi=function(prefix){
+    const type=String(document.getElementById(prefix+'type')?.value||'').toLowerCase();
+    const panel=document.getElementById(prefix+'apiPanel');
+    if(panel)panel.style.display=type==='api-json'?'':'none';
+  };
+
+  vf183ApplySourceDefaults=function(prefix){
+    vf194ApplyDefaultsBase(prefix);
+    vf194UpdateApiUi(prefix);
+  };
+
+  vf183ReadSource=function(prefix){
+    const draft=vf194ReadBase(prefix);
+    const selected=String(document.getElementById(prefix+'type')?.value||draft.type||'json').toLowerCase();
+
+    if(selected==='api-json'){
+      draft.type='api-json';
+      draft.apiMode=true;
+      draft.simpleMode=false;
+    }
+
+    return draft;
+  };
+
+  vf183ValidateSourceDraft=function(draft){
+    const d=draft||{};
+
+    if(String(d.type||'').toLowerCase()==='api-json'){
+      if(!String(d.name||'').trim())return 'Escriba el nombre de la API';
+      if(!/^https?:\/\//i.test(String(d.url||'').trim()))return 'La API necesita un endpoint http:// o https://';
+      if(!String(d.mapping?.first||'').trim())return 'Indique el campo del primer numero de la API';
+      if(!String(d.mapping?.date||'').trim()&&!d.validation?.allowServerDateFallback)return 'Indique el campo fecha o active la fecha del servidor';
+      return '';
+    }
+
+    return vf194ValidateBase(draft);
+  };
+
+  window.vf194TestApi=async function(prefix){
+    const draft=vf183ReadSource(prefix);
+
+    if(String(draft.type||'').toLowerCase()!=='api-json'){
+      return alert('Seleccione Tipo: API JSON.');
+    }
+
+    const err=vf183ValidateSourceDraft(draft);
+    if(err)return alert(err);
+
+    const button=document.activeElement;
+    const oldText=button?.textContent||'';
+
+    try{
+      if(button&&button.tagName==='BUTTON'){
+        button.disabled=true;
+        button.textContent='Probando...';
+      }
+
+      const r=await api('/api/result-sources/test',{
+        method:'POST',
+        body:JSON.stringify(draft)
+      });
+
+      if(!r?.ok){
+        return alert(r?.message||'No se pudo probar la API');
+      }
+
+      const candidates=Array.isArray(r.candidates)?r.candidates:[];
+      const rejected=Array.isArray(r.rejected)?r.rejected:[];
+      const sample=candidates.slice(0,3).map(x=>{
+        const nums=[x.first,x.second,x.third].filter(Boolean).join(' - ');
+        return `${x.lottery||x.lotteryId||'Loteria'}: ${nums}`;
+      });
+
+      alert(
+        `API conectada correctamente\n`+
+        `HTTP: ${Number(r.status||200)}\n`+
+        `Tipo: ${r.contentType||'application/json'}\n`+
+        `Filas: ${Number(r.totalRows||0)}\n`+
+        `Validos: ${candidates.length}\n`+
+        `Bloqueados: ${rejected.length}`+
+        (sample.length?`\n\nEjemplo:\n${sample.join('\n')}`:'')
+      );
+    }finally{
+      if(button&&button.tagName==='BUTTON'){
+        button.disabled=false;
+        button.textContent=oldText;
+      }
+    }
+  };
+
+  const style=document.createElement('style');
+  style.id='vf194-fuentes-api-style';
+  style.textContent=`
+    .vf194-api-panel{
+      margin:10px 0 2px;
+      padding:11px 12px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      flex-wrap:wrap;
+      border:1px solid #3b82f6;
+      border-radius:12px;
+      background:color-mix(in srgb,var(--vf-ui-surface-1) 88%,#2563eb 12%);
+    }
+    .vf194-api-panel>div:first-child{display:flex;flex-direction:column;gap:2px}
+    .vf194-api-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .vf194-api-chip{
+      padding:4px 7px;
+      border:1px solid var(--vf-admin-border);
+      border-radius:999px;
+      font-size:11px;
+      font-weight:700;
+    }
+    .vf194-api-note{width:100%;opacity:.78}
+  `;
+  if(!document.getElementById(style.id))document.head.appendChild(style);
+})();
+// ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================

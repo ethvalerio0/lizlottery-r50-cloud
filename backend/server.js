@@ -14024,6 +14024,22 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // Salud pública mínima: conectividad y reloj. Los diagnósticos internos requieren sesión Master.
+  if(url.pathname==='/api/hf74-status'){
+    return send(res,200,{
+      ok:true,
+      repair:'HF74',
+      apiSources:true,
+      apiType:'api-json',
+      method:'GET',
+      jsonMapping:true,
+      preview:true,
+      manualTest:true,
+      autoSync:true,
+      compare:true,
+      authMode:'none',
+      serverTime:now()
+    });
+  }
   if(url.pathname==='/api/hf73-status'){
     const rs=resultSyncStatus(db);
     return send(res,200,{
@@ -19219,6 +19235,78 @@ function createRuntimeServer(){
   if(REQUIRE_TLS&&!TRUST_PROXY) throw new Error('VF_REQUIRE_TLS=true exige certificado directo o VF_TRUST_PROXY=true');
   return http.createServer(requestHandler);
 }
+
+// ==================== LIZLOTTERY_FUENTES_API_HF74 ====================
+// API JSON generica por GET. Mantiene SSRF, validaciones, conflictos y auto-sync existentes.
+// No guarda credenciales en esta fase: endpoint publico HTTPS/HTTP permitido por la politica actual.
+const vf194NormalizeResultSourceConfigBase=normalizeResultSourceConfig;
+normalizeResultSourceConfig=function(raw={},current={}){
+  const input=raw&&typeof raw==='object'&&!Array.isArray(raw)?{...raw}:{};
+  const existing=current&&typeof current==='object'&&!Array.isArray(current)?{...current}:{};
+  const hasExplicitType=input.type!==undefined&&input.type!==null&&String(input.type).trim()!=='';
+  const requestedType=String(
+    hasExplicitType?input.type:(existing.type!==undefined?existing.type:'json')
+  ).trim().toLowerCase();
+  const apiMode=hasExplicitType
+    ? (requestedType==='api-json'||input.apiMode===true)
+    : (requestedType==='api-json'||existing.apiMode===true);
+
+  const baseInput=apiMode?{...input,type:'json'}:input;
+  const baseCurrent=apiMode?{...existing,type:'json'}:existing;
+  const clean=vf194NormalizeResultSourceConfigBase(baseInput,baseCurrent);
+
+  if(apiMode){
+    clean.type='api-json';
+    clean.apiMode=true;
+    clean.simpleMode=false;
+  }else{
+    clean.apiMode=false;
+  }
+
+  return clean;
+};
+
+const vf194SourceConfigFingerprintBase=sourceConfigFingerprint;
+sourceConfigFingerprint=function(source){
+  const clean=normalizeResultSourceConfig(source,source);
+  if(clean.type!=='api-json')return vf194SourceConfigFingerprintBase(clean);
+
+  const stable={
+    name:clean.name,
+    url:clean.url,
+    type:clean.type,
+    apiMode:true,
+    lotteryId:clean.lotteryId,
+    defaultLottery:clean.defaultLottery,
+    autoCreateLotteries:clean.autoCreateLotteries,
+    mapping:clean.mapping,
+    validation:clean.validation
+  };
+
+  return crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex');
+};
+
+const vf194ParseSourcePayloadBase=parseSourcePayload;
+parseSourcePayload=function(db,text,source){
+  const clean=normalizeResultSourceConfig(source,source);
+
+  if(clean.type!=='api-json'){
+    return vf194ParseSourcePayloadBase(db,text,clean);
+  }
+
+  try{
+    JSON.parse(String(text||''));
+  }catch(error){
+    throw new Error('La API no devolvio JSON valido: '+String(error?.message||error));
+  }
+
+  return vf194ParseSourcePayloadBase(
+    db,
+    text,
+    {...clean,type:'json',apiMode:true,simpleMode:false}
+  );
+};
+// ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================
 const server=createRuntimeServer();
 const runtimeScheme=(HTTPS_KEY_FILE&&HTTPS_CERT_FILE)?'https':'http';
 async function startRuntimeServer(){
