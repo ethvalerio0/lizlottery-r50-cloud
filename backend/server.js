@@ -12666,15 +12666,91 @@ function validatePublicSourceUrl(urlText){
   return {ok:true,url:u.toString()};
 }
 async function resolveSafeExternalUrl(urlText){
-  const checked=validatePublicSourceUrl(urlText);if(!checked.ok)throw httpRequestError(400,'SOURCE_URL_BLOCKED',checked.message);
-  const u=new URL(checked.url),host=String(u.hostname||'').replace(/^\[|\]$/g,'');
+  const checked=validatePublicSourceUrl(urlText);
+  if(!checked.ok)throw httpRequestError(400,'SOURCE_URL_BLOCKED',checked.message);
+
+  const u=new URL(checked.url);
+  const host=String(u.hostname||'').replace(/^\[|\]$/g,'');
   let resolved=[];
-  try{resolved=await dns.lookup(host,{all:true,verbatim:true})}
-  catch{throw httpRequestError(502,'SOURCE_DNS_FAILED','No se pudo resolver el dominio de la fuente')}
-  if(!resolved.length)throw httpRequestError(502,'SOURCE_DNS_EMPTY','El dominio de la fuente no devolvió direcciones');
-  if(!RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST.has(host.toLowerCase())&&resolved.some(item=>isPrivateOrReservedIp(item.address)))throw httpRequestError(400,'SOURCE_PRIVATE_ADDRESS','La fuente apunta a una red privada o reservada');
+  const failures=[];
+
+  // LIZLOTTERY_RESULT_SOURCE_DNS_HF73
+  // Primero: resolver del sistema con reintentos cortos.
+  for(let attempt=1;attempt<=3&&!resolved.length;attempt++){
+    try{
+      const rows=await dns.lookup(host,{all:true,verbatim:true});
+      if(Array.isArray(rows)&&rows.length)resolved=rows;
+    }catch(error){
+      failures.push(`lookup-${attempt}:${String(error?.code||error?.message||error)}`);
+      if(attempt<3)await new Promise(done=>setTimeout(done,150*attempt));
+    }
+  }
+
+  // Segundo: c-ares A/AAAA. Mantiene la validacion de IP antes de conectar.
+  if(!resolved.length){
+    const answers=await Promise.allSettled([
+      dns.resolve4(host),
+      dns.resolve6(host)
+    ]);
+
+    if(answers[0].status==='fulfilled'){
+      for(const address of answers[0].value||[]){
+        if(net.isIP(String(address))===4)resolved.push({address:String(address),family:4});
+      }
+    }else{
+      failures.push(`resolve4:${String(answers[0].reason?.code||answers[0].reason?.message||answers[0].reason)}`);
+    }
+
+    if(answers[1].status==='fulfilled'){
+      for(const address of answers[1].value||[]){
+        if(net.isIP(String(address))===6)resolved.push({address:String(address),family:6});
+      }
+    }else{
+      failures.push(`resolve6:${String(answers[1].reason?.code||answers[1].reason?.message||answers[1].reason)}`);
+    }
+  }
+
+  const seen=new Set();
+  resolved=resolved.filter(item=>{
+    const address=String(item?.address||'').trim();
+    const family=Number(item?.family)||net.isIP(address);
+    if(!address||![4,6].includes(family))return false;
+    const key=`${family}:${address}`;
+    if(seen.has(key))return false;
+    seen.add(key);
+    item.address=address;
+    item.family=family;
+    return true;
+  });
+
+  if(!resolved.length){
+    const detail=failures.filter(Boolean).slice(0,6).join(' | ');
+    throw httpRequestError(
+      502,
+      'SOURCE_DNS_FAILED',
+      'No se pudo resolver el dominio de la fuente'+
+      (detail?` (${host}; ${detail})`:` (${host})`)
+    );
+  }
+
+  if(
+    !RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST.has(host.toLowerCase())&&
+    resolved.some(item=>isPrivateOrReservedIp(item.address))
+  ){
+    throw httpRequestError(
+      400,
+      'SOURCE_PRIVATE_ADDRESS',
+      'La fuente apunta a una red privada o reservada'
+    );
+  }
+
   const selected=resolved.find(item=>Number(item.family)===4)||resolved[0];
-  return {url:u,address:selected.address,family:Number(selected.family)||net.isIP(selected.address)};
+
+  return {
+    url:u,
+    address:selected.address,
+    family:Number(selected.family)||net.isIP(selected.address)
+  };
 }
 function requestSafeExternalText(target,timeoutMs){
   return new Promise((resolve,reject)=>{
@@ -13948,6 +14024,21 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // Salud pública mínima: conectividad y reloj. Los diagnósticos internos requieren sesión Master.
+  if(url.pathname==='/api/hf73-status'){
+    const rs=resultSyncStatus(db);
+    return send(res,200,{
+      ok:true,
+      repair:'HF73',
+      serverReady:rs.serverReady===true,
+      state:String(rs.state||''),
+      activeSourceCount:Number(rs.activeSourceCount||0),
+      lastAttemptAt:rs.lastAttemptAt||null,
+      lastSyncAt:rs.lastSyncAt||null,
+      lastSummary:rs.lastSummary||null,
+      hasError:!!rs.lastError,
+      serverTime:now()
+    });
+  }
   if(url.pathname==='/api/health'){
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
@@ -19312,34 +19403,122 @@ function startPostRestoreSchedulers(){
 function seedDominicanSources(){
   try{
     const db=readDb();
-    if(!db.resultSources) db.resultSources=[];
-    const existingNames=db.resultSources.map(s=>s.name.toLowerCase());
-    const sources=[
+    db.resultSources ||= [];
+
+    // LIZLOTTERY_RESULT_SOURCE_SYSTEM_SEED_HF73
+    const trusted=[
       {
+        systemKey:'dgii-rd',
         name:'Loterías RD — dgiiapicloud (GRATIS)',
         url:'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest',
         type:'dgii-rd',
-        active:true,
         priority:1,
-        notes:'API gratuita con Nacional, Leidsa, Real, Loteka, La Primera, Anguila, King Lottery, NY, Florida. Se actualiza 3 veces al día.'
+        pollEverySeconds:300,
+        notes:'Fuente interna de respaldo para resultados RD.'
       },
+      {
+        systemKey:'enloteria',
+        name:'EnLoteria — resultados de hoy',
+        url:'https://enloteria.com/resultados-loterias-hoy',
+        type:'web',
+        priority:2,
+        scraperProfile:'enloteria',
+        simpleMode:true,
+        pollEverySeconds:300,
+        scheduleMode:'interval',
+        onlyDominican:true,
+        includeAnguilla:true,
+        validation:{
+          requireThreeNumbers:true,
+          allowServerDateFallback:true
+        },
+        notes:'Fuente interna administrada por LIZLOTTERY.'
+      }
     ];
-    let added=0;
-    sources.forEach(s=>{
-      if(!existingNames.includes(s.name.toLowerCase())){
-        db.resultSources.push({id:uid(),...s,createdAt:now()});
-        added++;
+
+    let changed=0;
+
+    for(const spec of trusted){
+      let source=(db.resultSources||[]).find(item=>
+        item.systemManaged===true&&
+        String(item.systemKey||'')===spec.systemKey
+      );
+
+      if(!source&&spec.systemKey==='dgii-rd'){
+        source=(db.resultSources||[]).find(item=>
+          String(item.name||'').trim().toLowerCase()===
+          'loterías rd — dgiiapicloud (gratis)'.toLowerCase()
+        );
       }
-    });
-    if(added>0){ writeDb(db); console.log(`[SEED] ${added} fuentes de resultados agregadas (dgiiapicloud RD)`); }
-    // Desactivar fuentes demo obsoletas
-    (db.resultSources||[]).forEach(s=>{
-      if(String(s.url||'').includes('localhost')||String(s.name||'').toLowerCase().includes('demo')){
-        if(s.active){ s.active=false; s.notes=(s.notes||'')+' [desactivada automáticamente]'; }
+
+      if(!source){
+        db.resultSources.push({
+          id:uid(),
+          ...spec,
+          active:true,
+          systemManaged:true,
+          requirePreviewApproval:false,
+          mappingApprovedAt:now(),
+          mappingApprovedBy:'sistema-hf73',
+          createdAt:now()
+        });
+        changed++;
+        continue;
       }
-    });
-    writeDb(db);
-  }catch(e){ console.error('[SEED] Error en seedDominicanSources:',e.message); }
+
+      const before=JSON.stringify({
+        active:source.active,
+        systemManaged:source.systemManaged,
+        systemKey:source.systemKey,
+        requirePreviewApproval:source.requirePreviewApproval,
+        mappingApprovedAt:source.mappingApprovedAt,
+        url:source.url,
+        type:source.type,
+        scraperProfile:source.scraperProfile
+      });
+
+      Object.assign(source,spec,{
+        active:true,
+        systemManaged:true,
+        requirePreviewApproval:false,
+        mappingApprovedAt:source.mappingApprovedAt||now(),
+        mappingApprovedBy:source.mappingApprovedBy||'sistema-hf73',
+        updatedAt:now()
+      });
+
+      const after=JSON.stringify({
+        active:source.active,
+        systemManaged:source.systemManaged,
+        systemKey:source.systemKey,
+        requirePreviewApproval:source.requirePreviewApproval,
+        mappingApprovedAt:source.mappingApprovedAt,
+        url:source.url,
+        type:source.type,
+        scraperProfile:source.scraperProfile
+      });
+
+      if(before!==after)changed++;
+    }
+
+    for(const source of (db.resultSources||[])){
+      if(
+        String(source.url||'').includes('localhost')||
+        String(source.name||'').toLowerCase().includes('demo')
+      ){
+        if(source.active){
+          source.active=false;
+          changed++;
+        }
+      }
+    }
+
+    if(changed>0){
+      writeDb(db);
+      console.log(`[HF73][SEED] ${changed} ajuste(s) de fuentes internas.`);
+    }
+  }catch(error){
+    console.error('[HF73][SEED] Error:',String(error?.message||error));
+  }
 }
 // R50 H3 ejecuta el seed después de restaurar PostgreSQL.
 
