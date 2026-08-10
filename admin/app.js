@@ -9449,3 +9449,159 @@ setTimeout(otaV3Bind,50);
   if(!document.getElementById(style.id))document.head.appendChild(style);
 })();
 // ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================
+
+// ==================== LIZLOTTERY_RESULT_HUB_HF75_UI ====================
+(()=>{
+  window.vf196SyncSelectedResultDates=async function(rawDates){
+    const dates=[...new Set(
+      (Array.isArray(rawDates)?rawDates:[rawDates])
+        .map(value=>String(value||'').trim().slice(0,10))
+        .filter(value=>/^\d{4}-\d{2}-\d{2}$/.test(value))
+    )].slice(0,31);
+
+    state.resultFilterDates=dates;
+
+    if(!dates.length){
+      state.vf196DateSyncStatus='';
+      render();
+      return;
+    }
+
+    if(state.vf196DateSyncing){
+      state.vf196PendingDates=dates;
+      state.vf196DateSyncStatus='Esperando sincronización anterior...';
+      render();
+      return;
+    }
+
+    state.vf196DateSyncing=true;
+    state.vf196DateSyncStatus='Sincronizando '+(dates.length===1?dates[0]:dates.length+' fechas')+'...';
+    render();
+
+    try{
+      const r=await api('/api/results/sync-dates',{
+        method:'POST',
+        body:JSON.stringify({dates})
+      });
+
+      if(!r?.ok){
+        state.vf196DateSyncStatus='Error: '+String(r?.message||r?.sync?.error||'No se pudo sincronizar');
+        render();
+        alert(state.vf196DateSyncStatus);
+        return;
+      }
+
+      const x=r.sync||{};
+      state.vf196DateSyncStatus=
+        'Sincronizado · reconocidos '+Number(x.recognized||0)+
+        ' · nuevos '+Number(x.imported||0)+
+        ' · revisión '+Number(x.conflicts||0);
+
+      await refresh();
+
+      state.resultFilterDates=dates;
+      render();
+    }catch(error){
+      state.vf196DateSyncStatus='Error de sincronización';
+      render();
+      alert('No se pudo sincronizar la fecha: '+String(error?.message||error));
+    }finally{
+      state.vf196DateSyncing=false;
+
+      const pending=state.vf196PendingDates;
+      state.vf196PendingDates=null;
+
+      if(Array.isArray(pending)&&pending.join('|')!==dates.join('|')){
+        setTimeout(()=>vf196SyncSelectedResultDates(pending),0);
+      }
+    }
+  };
+
+  window.vf196ResultDatesChanged=function(input){
+    const dates=MultiDatePicker.getDates(input);
+    vf196SyncSelectedResultDates(dates);
+  };
+
+  window.vf196SetResultDates=function(dates){
+    vf196SyncSelectedResultDates(dates);
+  };
+
+  resultFilterBarHtml=function(){
+    const today=adminToday();
+    const dates=state.resultFilterDates!==undefined
+      ? state.resultFilterDates
+      : [today];
+
+    const yesterdayDate=new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate()-1);
+    const yesterday=yesterdayDate.toISOString().slice(0,10);
+
+    const status=String(state.vf196DateSyncStatus||'');
+
+    return `<div class="card row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
+      <div>
+        <div class="small">Buscar resultados por fecha</div>
+        <input
+          id="resFilterDate"
+          class="inp multi-date"
+          type="date"
+          data-multi-date
+          value="${dates.join(',')}"
+          placeholder="Desde — Hasta"
+          onchange="vf196ResultDatesChanged(this)">
+      </div>
+
+      <button class="btn ghost" onclick="vf196SetResultDates(['${today}'])">Hoy</button>
+      <button class="btn ghost" onclick="vf196SetResultDates(['${yesterday}'])">Ayer</button>
+      <button class="btn ghost" onclick="state.resultFilterDates=[];state.vf196DateSyncStatus='';render()">Todas las fechas</button>
+
+      <span class="small">
+        ${dates.length
+          ? (dates.length===1?'Mostrando: '+dates[0]:'Rango: '+dates.length+' días')
+          : 'Sin filtro de fecha'}
+      </span>
+
+      ${status
+        ? `<span class="small" style="color:#38bdf8"><b>${vf152Esc(status)}</b></span>`
+        : ''}
+
+      <span class="small" style="width:100%;opacity:.8">
+        Al cambiar la fecha, LIZLOTTERY consulta automáticamente las fuentes activas.
+        LIZ Result Hub usa su JSON validado para la fecha seleccionada.
+      </span>
+    </div>`;
+  };
+
+  const vf196SourcesHtmlBase=vf183SourcesHtml;
+  vf183SourcesHtml=function(d){
+    let html=vf196SourcesHtmlBase(d);
+
+    const hub=(d.resultSources||[]).find(source=>
+      String(source?.systemKey||'').toLowerCase()==='liz-result-hub'||
+      String(source?.url||'').includes('liz-result-hub.onrender.com/compartir/resultados.json')
+    );
+
+    const card=`<div class="card" style="border-color:#38bdf8">
+      <h2 style="margin-top:0">🔗 LIZ Result Hub</h2>
+      <p>
+        <b>${hub&&hub.active?'🟢 Conectado como fuente':'🟡 Fuente pendiente'}</b>
+      </p>
+      <p class="small">
+        JSON validado:
+        <code>https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}</code>
+      </p>
+      <p class="small">
+        La fecha se sustituye automáticamente por el día seleccionado.
+        La IP privada 10.x.x.x no se utiliza desde Render.
+      </p>
+    </div>`;
+
+    const h1End=html.indexOf('</h1>');
+    if(h1End>=0){
+      html=html.slice(0,h1End+5)+card+html.slice(h1End+5);
+    }
+
+    return html;
+  };
+})();
+// ==================== FIN LIZLOTTERY_RESULT_HUB_HF75_UI ====================

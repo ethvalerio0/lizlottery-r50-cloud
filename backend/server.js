@@ -256,6 +256,7 @@ function requestNeedsMutationLock(req){
   const method=String(req.method||'GET').toUpperCase();
   let pathname='/'; try{pathname=new URL(req.url,'http://localhost').pathname}catch{}
   if(!pathname.startsWith('/api/')) return false;
+  if(method==='POST'&&pathname==='/api/results/sync-dates') return false;
   if(['POST','PATCH','PUT','DELETE'].includes(method)) return true;
   if(method!=='GET') return false;
   if(['/api/tickets','/api/sync/pull','/api/backups/export'].includes(pathname)) return true;
@@ -14024,6 +14025,156 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // Salud pública mínima: conectividad y reloj. Los diagnósticos internos requieren sesión Master.
+  if(url.pathname==='/api/results/sync-dates' && req.method==='POST'){
+    const auth=requirePerm(req,res,db,'results:create');
+    if(!auth)return;
+
+    const body=await readBody(req);
+    const dates=vf196NormalizeDates(
+      Array.isArray(body?.dates)?body.dates:body?.date,
+      db,
+      31
+    );
+
+    if(!dates.length){
+      return send(res,400,{
+        ok:false,
+        code:'RESULT_SYNC_DATE_REQUIRED',
+        message:'Seleccione al menos una fecha válida'
+      });
+    }
+
+    const sync=await vf196SyncResultDates(dates,auth.user);
+
+    return send(
+      res,
+      sync.ok===false?502:200,
+      {
+        ok:sync.ok!==false,
+        sync
+      }
+    );
+  }
+
+  if(url.pathname==='/api/hf75-status'){
+    const today=systemDateKey(now(),db);
+
+    const hubSource=(db.resultSources||[]).find(source=>
+      String(source?.systemKey||'').trim().toLowerCase()==='liz-result-hub'
+    );
+
+    const autoEnloteriaPresent=(db.resultSources||[]).some(source=>
+      source?.systemManaged===true&&
+      String(source?.systemKey||'').trim().toLowerCase()==='enloteria'
+    );
+
+    const deletedKeys=new Set(
+      (Array.isArray(db.settings?.deletedSystemResultSourceKeys)
+        ? db.settings.deletedSystemResultSourceKeys
+        : []
+      ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
+    );
+
+    let hubCheck={
+      ok:false,
+      status:0,
+      jsonValid:false,
+      rows:0,
+      recognized:0,
+      rejected:0,
+      date:today,
+      message:hubSource?'':'Fuente LIZ Result Hub no encontrada'
+    };
+
+    if(hubSource){
+      try{
+        const fetched=await vf189FetchSourcePayload(
+          JSON.parse(JSON.stringify(hubSource)),
+          today
+        );
+
+        let jsonValid=false,rows=0,recognized=0,rejected=0;
+
+        if(fetched.ok){
+          try{
+            const json=JSON.parse(String(fetched.text||''));
+            jsonValid=true;
+            const rawRows=Array.isArray(json)
+              ? json
+              : (Array.isArray(json?.results)
+                  ? json.results
+                  : (Array.isArray(json?.resultados)
+                      ? json.resultados
+                      : (Array.isArray(json?.data)?json.data:[])));
+            rows=rawRows.length;
+
+            const clone=JSON.parse(JSON.stringify(db));
+            clone.__vfPreview=true;
+            const parsed=parseSourcePayload(
+              clone,
+              fetched.text,
+              {
+                ...hubSource,
+                url:fetched.requestedUrl||hubSource.url
+              }
+            );
+
+            recognized=(parsed.results||[])
+              .filter(item=>String(item?.date||'')===today)
+              .length;
+            rejected=(parsed.rejected||[]).length;
+          }catch{}
+        }
+
+        hubCheck={
+          ok:fetched.ok===true&&jsonValid,
+          status:Number(fetched.status||0),
+          jsonValid,
+          rows,
+          recognized,
+          rejected,
+          date:today,
+          message:fetched.ok?'':String(fetched.message||'Error de Result Hub')
+        };
+      }catch(error){
+        hubCheck={
+          ok:false,
+          status:0,
+          jsonValid:false,
+          rows:0,
+          recognized:0,
+          rejected:0,
+          date:today,
+          message:String(error?.message||error)
+        };
+      }
+    }
+
+    return send(res,200,{
+      ok:true,
+      repair:'HF75',
+      resultHub:{
+        configured:!!hubSource,
+        active:hubSource?.active===true,
+        priority:Number(hubSource?.priority||0),
+        template:String(hubSource?.url||''),
+        lastRunAt:hubSource?.lastRunAt||null,
+        lastStatus:String(hubSource?.lastStatus||''),
+        lastImported:Number(hubSource?.lastImported||0),
+        lastRejected:Number(hubSource?.lastRejected||0),
+        check:hubCheck
+      },
+      enloteriaDefaultEnabled:false,
+      autoEnloteriaPresent,
+      enloteriaTombstoned:deletedKeys.has('enloteria'),
+      systemDeleteTombstones:true,
+      dateSyncEnabled:true,
+      hf74ApiPreserved:true,
+      hf73DnsPreserved:true,
+      serverTime:now()
+    });
+  }
+
   if(url.pathname==='/api/hf74-status'){
     return send(res,200,{
       ok:true,
@@ -16822,6 +16973,20 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     const index=(db.resultSources||[]).findIndex(source=>String(source.id)===String(id));
     if(index===-1) return send(res,404,{ok:false,message:'Fuente no encontrada'});
     const [removed]=db.resultSources.splice(index,1);
+
+    // LIZLOTTERY_RESULT_SOURCE_DELETE_TOMBSTONE_HF75
+    if(removed?.systemManaged===true&&String(removed?.systemKey||'').trim()){
+      db.settings ||= {};
+      const deletedKeys=new Set(
+        (Array.isArray(db.settings.deletedSystemResultSourceKeys)
+          ? db.settings.deletedSystemResultSourceKeys
+          : []
+        ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
+      );
+      deletedKeys.add(String(removed.systemKey).trim().toLowerCase());
+      db.settings.deletedSystemResultSourceKeys=[...deletedKeys].slice(0,100);
+    }
+
     const cleanup=cleanupDeletedResultSource(db,removed,auth.user.username);
     audit(db,'RESULT_SOURCE_DELETE',`Fuente ${removed.name} · resultados eliminados ${cleanup.removedResults} · protegidos ${cleanup.protectedPaidResults} · loterías eliminadas ${cleanup.removedLotteries}`,auth.user.username);
     writeDb(db);
@@ -19307,6 +19472,490 @@ parseSourcePayload=function(db,text,source){
   );
 };
 // ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================
+
+// ==================== LIZLOTTERY_RESULT_HUB_HF75 ====================
+const VF196_RESULT_HUB_TEMPLATE='https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}';
+
+function vf196NormalizeDates(value,db,max=31){
+  const list=Array.isArray(value)?value:[value];
+  const out=[];
+
+  for(const raw of list){
+    const date=String(raw||'').trim().slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+
+    const parsed=new Date(date+'T00:00:00Z');
+    if(Number.isNaN(parsed.getTime()))continue;
+    if(parsed.toISOString().slice(0,10)!==date)continue;
+
+    if(!out.includes(date))out.push(date);
+    if(out.length>=max)break;
+  }
+
+  return out;
+}
+
+function vf196ResultHubSource(source){
+  return (
+    String(source?.systemKey||'').trim().toLowerCase()==='liz-result-hub'||
+    String(source?.provider||'').trim().toLowerCase()==='liz-result-hub'||
+    String(source?.url||'').toLowerCase().includes('liz-result-hub.onrender.com/compartir/resultados.json')
+  );
+}
+
+function vf196DateAwareSource(source){
+  return vf196ResultHubSource(source)||String(source?.url||'').includes('{date}');
+}
+
+function vf196SourceUrlForDate(source,db,dateOverride=''){
+  const target=vf196NormalizeDates(
+    dateOverride||systemDateKey(now(),db),
+    db,
+    1
+  )[0]||systemDateKey(now(),db);
+
+  let raw=String(source?.url||'').trim();
+
+  if(vf196ResultHubSource(source)&&!raw){
+    raw=VF196_RESULT_HUB_TEMPLATE;
+  }
+
+  if(raw.includes('{date}')){
+    return raw.replace(/\{date\}/g,encodeURIComponent(target));
+  }
+
+  if(vf196ResultHubSource(source)){
+    try{
+      const u=new URL(raw||VF196_RESULT_HUB_TEMPLATE.replace('{date}',target));
+      u.searchParams.set('date',target);
+      return u.toString();
+    }catch{
+      return VF196_RESULT_HUB_TEMPLATE.replace('{date}',encodeURIComponent(target));
+    }
+  }
+
+  return raw;
+}
+
+const vf196FetchPreviewBase=fetchSourcePreviewData;
+fetchSourcePreviewData=async function(db,sourceDraft){
+  const original=normalizeResultSourceConfig(sourceDraft,sourceDraft);
+
+  if(!vf196DateAwareSource(original)){
+    return vf196FetchPreviewBase(db,original);
+  }
+
+  const expanded={
+    ...original,
+    url:vf196SourceUrlForDate(original,db,'')
+  };
+
+  const preview=await vf196FetchPreviewBase(db,expanded);
+
+  if(preview?.ok){
+    preview.source=original;
+    preview.requestedUrl=expanded.url;
+    preview.requestedDate=systemDateKey(now(),db);
+  }
+
+  return preview;
+};
+
+const vf196FetchPayloadBase=vf189FetchSourcePayload;
+vf189FetchSourcePayload=async function(source,dateOverride=''){
+  if(!vf196DateAwareSource(source)){
+    return vf196FetchPayloadBase(source);
+  }
+
+  let db;
+  try{db=readDb()}catch{db={settings:{utcOffsetMinutes:-240}}}
+
+  const date=vf196NormalizeDates(
+    dateOverride||systemDateKey(now(),db),
+    db,
+    1
+  )[0]||systemDateKey(now(),db);
+
+  const expandedUrl=vf196SourceUrlForDate(source,db,date);
+  const clone={...source,url:expandedUrl};
+  const fetched=await vf196FetchPayloadBase(clone);
+
+  return {
+    ...fetched,
+    sourceId:source?.id,
+    requestedDate:date,
+    requestedUrl:expandedUrl
+  };
+};
+
+const vf196SyncSingleBase=synchronizeSingleResultSource;
+synchronizeSingleResultSource=async function(db,source,authUser){
+  if(!vf196DateAwareSource(source)){
+    return vf196SyncSingleBase(db,source,authUser);
+  }
+
+  const requestedDate=vf196NormalizeDates(
+    source?.__vfRequestedDate||systemDateKey(now(),db),
+    db,
+    1
+  )[0]||systemDateKey(now(),db);
+
+  const fetched=await vf189FetchSourcePayload(
+    JSON.parse(JSON.stringify(source)),
+    requestedDate
+  );
+
+  return vf189ApplyFetchedSource(db,source,fetched,authUser);
+};
+
+function vf196ApplyFetchedForDates(db,source,fetched,authUser,dates){
+  const startedAt=Date.now();
+  const wanted=new Set(vf196NormalizeDates(dates,db,31));
+
+  source.lastAttemptAt=now();
+
+  if(!fetched?.ok){
+    source.lastRunAt=now();
+    source.lastStatus='ERROR';
+    source.lastError=String(fetched?.message||'No se pudo conectar');
+    source.lastErrorAt=now();
+    source.failureCount=Number(source.failureCount||0)+1;
+
+    const result={
+      ok:false,
+      source:source.name,
+      recognized:0,
+      imported:0,
+      corrected:0,
+      conflicts:0,
+      rejected:0,
+      touched:0,
+      message:source.lastError
+    };
+
+    vf186WriteSourceLog(
+      db,
+      source,
+      result,
+      Number(fetched?.durationMs||Date.now()-startedAt)
+    );
+
+    return result;
+  }
+
+  let parsed;
+
+  try{
+    if(String(source.type||'').toLowerCase()==='dgii-rd'){
+      parsed=collectDgiiPreviewCandidates(db,JSON.parse(fetched.text),source);
+    }else{
+      parsed=parseSourcePayload(db,fetched.text,source);
+    }
+  }catch(error){
+    source.lastRunAt=now();
+    source.lastStatus='ERROR';
+    source.lastError='No se pudo procesar: '+String(error?.message||error);
+    source.lastErrorAt=now();
+    source.failureCount=Number(source.failureCount||0)+1;
+
+    const result={
+      ok:false,
+      source:source.name,
+      recognized:0,
+      imported:0,
+      corrected:0,
+      conflicts:0,
+      rejected:0,
+      touched:0,
+      message:source.lastError
+    };
+
+    vf186WriteSourceLog(
+      db,
+      source,
+      result,
+      Number(fetched.durationMs||Date.now()-startedAt)
+    );
+
+    return result;
+  }
+
+  const allResults=Array.isArray(parsed?.results)?parsed.results:[];
+  const results=wanted.size
+    ? allResults.filter(item=>wanted.has(String(item?.date||'')))
+    : allResults;
+
+  const rawRejected=Array.isArray(parsed?.rejected)?parsed.rejected:[];
+  const rejected=wanted.size
+    ? rawRejected.filter(item=>{
+        const candidateDate=String(item?.candidate?.date||'');
+        return !candidateDate||wanted.has(candidateDate);
+      })
+    : rawRejected;
+
+  let imported=0,corrected=0,conflicts=0,touched=0;
+
+  for(const candidate of results){
+    candidate.userId=authUser?.id||0;
+
+    const up=upsertOfficialResult(
+      db,
+      candidate,
+      authUser?.username||'date-sync'
+    );
+
+    if(up.action==='inserted')imported++;
+    if(up.action==='corrected')corrected++;
+    if(up.action==='conflict')conflicts++;
+
+    touched+=Number(up.touched||0);
+  }
+
+  source.lastRunAt=now();
+  source.lastImported=imported;
+  source.lastCorrected=corrected;
+  source.lastConflicts=conflicts;
+  source.lastRejected=rejected.length;
+  source.lastStatus=conflicts
+    ? 'CONFLICTO'
+    : (results.length?'OK':(rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));
+  source.lastError='';
+  source.failureCount=0;
+  source.lastContentHash=crypto
+    .createHash('sha256')
+    .update(String(fetched.text||''))
+    .digest('hex');
+
+  const result={
+    ok:true,
+    source:source.name,
+    recognized:results.length,
+    imported,
+    corrected,
+    conflicts,
+    rejected:rejected.length,
+    rejectedDetails:rejected.slice(0,20),
+    touched,
+    requestedDates:[...wanted],
+    requestedUrl:fetched.requestedUrl||'',
+    message:conflicts
+      ? `${conflicts} resultado(s) enviados a Revisión Master`
+      : (results.length
+          ? `${imported} nuevo(s); ${rejected.length} bloqueado(s)`
+          : `Sin resultados válidos para la fecha solicitada; ${rejected.length} bloqueado(s)`)
+  };
+
+  vf186WriteSourceLog(
+    db,
+    source,
+    result,
+    Number(fetched.durationMs||Date.now()-startedAt)
+  );
+
+  return result;
+}
+
+async function vf196MapLimit(items,limit,worker){
+  const list=Array.from(items||[]);
+  const output=new Array(list.length);
+  let cursor=0;
+
+  async function runner(){
+    while(true){
+      const index=cursor++;
+      if(index>=list.length)return;
+      output[index]=await worker(list[index],index);
+    }
+  }
+
+  const runners=[];
+  const count=Math.max(1,Math.min(Number(limit)||1,list.length||1));
+
+  for(let i=0;i<count;i++)runners.push(runner());
+
+  await Promise.all(runners);
+  return output;
+}
+
+async function vf196SyncResultDates(rawDates,authUser){
+  const snapshot=readDb();
+  ensureResultSourceSettings(snapshot);
+
+  const dates=vf196NormalizeDates(rawDates,snapshot,31);
+
+  if(!dates.length){
+    return {
+      ok:false,
+      code:'RESULT_SYNC_DATE_REQUIRED',
+      message:'Seleccione al menos una fecha válida'
+    };
+  }
+
+  const sources=(snapshot.resultSources||[])
+    .filter(source=>
+      source.active&&
+      (source.requirePreviewApproval===false||source.mappingApprovedAt)
+    )
+    .sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
+
+  if(!sources.length){
+    return {
+      ok:false,
+      code:'NO_ACTIVE_RESULT_SOURCES',
+      message:'No hay fuentes activas y aprobadas'
+    };
+  }
+
+  const tasks=[];
+
+  for(const source of sources){
+    if(vf196DateAwareSource(source)){
+      for(const date of dates){
+        tasks.push({
+          source:JSON.parse(JSON.stringify(source)),
+          requestedDates:[date],
+          date
+        });
+      }
+    }else{
+      tasks.push({
+        source:JSON.parse(JSON.stringify(source)),
+        requestedDates:dates.slice(),
+        date:''
+      });
+    }
+  }
+
+  // Red fuera del lock para no detener ventas ni otras operaciones.
+  const fetched=await vf196MapLimit(tasks,4,async task=>{
+    const payload=await vf189FetchSourcePayload(task.source,task.date);
+
+    return {
+      ...task,
+      payload
+    };
+  });
+
+  const completed=await enqueueSerializedMutation(async()=>{
+    const db=readDb();
+    ensureResultSourceSettings(db);
+    ensureResultLedgerV189(db);
+
+    const details=[];
+    let imported=0,corrected=0,conflicts=0,rejected=0,recognized=0,touched=0;
+
+    for(const item of fetched){
+      const source=(db.resultSources||[])
+        .find(x=>String(x.id)===String(item.source?.id));
+
+      if(!source||!source.active)continue;
+
+      const result=vf196ApplyFetchedForDates(
+        db,
+        source,
+        item.payload,
+        authUser,
+        item.requestedDates
+      );
+
+      details.push({
+        ...result,
+        sourceId:source.id,
+        sourceName:source.name
+      });
+
+      imported+=Number(result.imported||0);
+      corrected+=Number(result.corrected||0);
+      conflicts+=Number(result.conflicts||0);
+      rejected+=Number(result.rejected||0);
+      recognized+=Number(result.recognized||0);
+      touched+=Number(result.touched||0);
+    }
+
+    const at=now();
+    const anyOk=details.some(item=>item.ok!==false);
+    const errors=details
+      .filter(item=>item.ok===false)
+      .map(item=>String(item.message||'Error de fuente'))
+      .filter(Boolean);
+
+    db.settings.lastResultSyncAttemptAt=at;
+    if(anyOk)db.settings.lastResultSyncAt=at;
+    db.settings.lastResultSourceUsed=details
+      .filter(item=>Number(item.recognized||0)>0)
+      .map(item=>item.sourceName)
+      .filter((value,index,array)=>array.indexOf(value)===index)
+      .join(', ');
+    db.settings.lastResultSyncError=anyOk?'':errors.join(' | ').slice(0,1000);
+    db.settings.resultSyncState=anyOk?'ok':'error';
+    db.settings.lastResultSyncSummary={
+      at,
+      dates,
+      imported,
+      corrected,
+      conflicts,
+      rejected,
+      recognized,
+      touched
+    };
+
+    audit(
+      db,
+      'RESULT_SYNC_BY_DATE',
+      `Fechas ${dates.join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,
+      authUser?.username||'date-sync'
+    );
+
+    writeDb(db);
+
+    if(imported||corrected||conflicts||rejected||recognized||touched){
+      wsNotifyPos('results:update',{
+        dates,
+        imported,
+        corrected,
+        conflicts,
+        rejected,
+        recognized,
+        touched,
+        dataRevision:dataRevisionOf(db),
+        resultRevision:resultRevisionOf(db),
+        lastResultSyncAt:db.settings.lastResultSyncAt,
+        resultSync:resultSyncStatus(db)
+      });
+    }
+
+    wsEmitSyncRefresh(null,db,{
+      source:'result-date-sync',
+      dates,
+      imported,
+      corrected,
+      conflicts,
+      rejected,
+      recognized,
+      touched
+    });
+
+    broadcastResultSyncStatus(db);
+
+    return {
+      ok:anyOk,
+      dates,
+      imported,
+      corrected,
+      conflicts,
+      rejected,
+      recognized,
+      touched,
+      details,
+      lastResultSyncAt:db.settings.lastResultSyncAt,
+      error:db.settings.lastResultSyncError
+    };
+  },{method:'POST',path:'/api/results/sync-dates'});
+
+  return completed;
+}
+// ==================== FIN LIZLOTTERY_RESULT_HUB_HF75 ====================
+
 const server=createRuntimeServer();
 const runtimeScheme=(HTTPS_KEY_FILE&&HTTPS_CERT_FILE)?'https':'http';
 async function startRuntimeServer(){
@@ -19500,33 +20149,88 @@ function seedDominicanSources(){
         name:'Loterías RD — dgiiapicloud (GRATIS)',
         url:'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest',
         type:'dgii-rd',
-        priority:1,
+        priority:2,
         pollEverySeconds:300,
         notes:'Fuente interna de respaldo para resultados RD.'
       },
+
       {
-        systemKey:'enloteria',
-        name:'EnLoteria — resultados de hoy',
-        url:'https://enloteria.com/resultados-loterias-hoy',
-        type:'web',
-        priority:2,
-        scraperProfile:'enloteria',
-        simpleMode:true,
-        pollEverySeconds:300,
+        systemKey:'liz-result-hub',
+        name:'LIZ Result Hub — resultados validados',
+        url:'https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}',
+        type:'api-json',
+        provider:'liz-result-hub',
+        priority:1,
+        pollEverySeconds:60,
         scheduleMode:'interval',
         onlyDominican:true,
         includeAnguilla:true,
+        // Result Hub no puede crear loterías a partir de tarjetas de estadísticas.
+        // Solo se aceptan loterías que LIZLOTTERY ya conoce/mapea.
+        autoCreateLotteries:false,
+        mapping:{
+          rowsPath:'results',
+          lottery:'draw',
+          date:'date',
+          time:'time',
+          first:'numbers[0]',
+          second:'numbers[1]',
+          third:'numbers[2]',
+          drawName:'draw'
+        },
         validation:{
           requireThreeNumbers:true,
-          allowServerDateFallback:true
+          requireTime:false,
+          maxAgeDays:365,
+          futureGraceMinutes:10,
+          allowFutureDate:false,
+          allowServerDateFallback:false,
+          dateFormat:'ymd'
         },
-        notes:'Fuente interna administrada por LIZLOTTERY.'
+        notes:'Fuente principal desde LIZ Result Hub. Consume únicamente resultados validados/publicados.'
       }
     ];
 
     let changed=0;
 
+    // LIZLOTTERY_RESULT_SOURCE_DEFAULTS_HF75
+    // El Master decide qué fuentes del sistema conserva.
+    db.settings ||= {};
+    const deletedSystemSourceKeys=new Set(
+      (Array.isArray(db.settings.deletedSystemResultSourceKeys)
+        ? db.settings.deletedSystemResultSourceKeys
+        : []
+      ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
+    );
+
+    // EnLoteria deja de ser fuente predeterminada.
+    // Se elimina SOLO la fuente automatica creada por LIZLOTTERY.
+    // Una EnLoteria agregada manualmente por el Master se conserva.
+    for(let i=db.resultSources.length-1;i>=0;i--){
+      const source=db.resultSources[i];
+      if(
+        source?.systemManaged===true&&
+        String(source?.systemKey||'').trim().toLowerCase()==='enloteria'
+      ){
+        const [removed]=db.resultSources.splice(i,1);
+        const cleanup=cleanupDeletedResultSource(db,removed,'sistema-hf75');
+        deletedSystemSourceKeys.add('enloteria');
+        changed++;
+        audit(
+          db,
+          'RESULT_SOURCE_DEFAULT_REMOVED',
+          `EnLoteria retirada como default · resultados eliminados ${Number(cleanup?.removedResults||0)} · protegidos ${Number(cleanup?.protectedPaidResults||0)}`,
+          'sistema-hf75'
+        );
+      }
+    }
+
+    deletedSystemSourceKeys.add('enloteria');
+    db.settings.deletedSystemResultSourceKeys=[...deletedSystemSourceKeys].slice(0,100);
+
+
     for(const spec of trusted){
+      if(deletedSystemSourceKeys.has(String(spec.systemKey||'').trim().toLowerCase()))continue;
       let source=(db.resultSources||[]).find(item=>
         item.systemManaged===true&&
         String(item.systemKey||'')===spec.systemKey
@@ -19536,6 +20240,12 @@ function seedDominicanSources(){
         source=(db.resultSources||[]).find(item=>
           String(item.name||'').trim().toLowerCase()===
           'loterías rd — dgiiapicloud (gratis)'.toLowerCase()
+        );
+      }
+
+      if(!source&&spec.systemKey==='liz-result-hub'){
+        source=(db.resultSources||[]).find(item=>
+          String(item.url||'').includes('liz-result-hub.onrender.com/compartir/resultados.json')
         );
       }
 
