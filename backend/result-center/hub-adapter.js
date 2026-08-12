@@ -15,6 +15,8 @@ function approvedHubResults(payload) {
     .map(item => ({
       draw: item.draw || item.canonicalDraw || '',
       date: item.date || payload.date || '',
+      dateConfirmed: Boolean(item.date || payload.date),
+      dateEvidence: item.date ? 'hub-json-item-date' : (payload.date ? 'hub-json-payload-date' : ''),
       time: item.time || '',
       numbers: Array.isArray(item.numbers) ? item.numbers.map(String) : [],
       adapter: 'hub-json-final',
@@ -83,7 +85,7 @@ async function fetchHubResults(date, options = {}) {
   });
   const extracted = extractSimpleHubHtml(String(response.data || ''), { date });
   const now = new Date().toISOString();
-  const results = extracted.map(item => ({
+  const results = extracted.filter(item => item.dateConfirmed === true).map(item => ({
     ...item,
     adapter: 'hub-html-final',
     confidence: 100,

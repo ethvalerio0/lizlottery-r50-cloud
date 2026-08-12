@@ -43,12 +43,16 @@ function sourceNameFor(origin, scan) {
 function normalizeScannedResults(origin, scan, date, nowIso) {
   const output = [];
   for (const item of scan.results || []) {
+    if (origin.type !== 'hub') {
+      if (item.dateConfirmed !== true || !item.date) continue;
+      if (date && item.date !== date) continue;
+    }
     try {
       const normalized = engine.normalizer.normalizeResult({
         sourceId: origin.id,
         sourceType: origin.type === 'hub' ? 'hub' : 'url',
         draw: item.draw,
-        date: item.date || date,
+        date: item.date,
         time: item.time || '',
         numbers: item.numbers,
         source: sourceNameFor(origin, scan),
@@ -59,7 +63,10 @@ function normalizeScannedResults(origin, scan, date, nowIso) {
         metadata: {
           ...(item.metadata || {}),
           requestedUrl: scan.requestedUrl || '',
-          finalUrl: scan.finalUrl || ''
+          finalUrl: scan.finalUrl || '',
+          dateConfirmed: item.dateConfirmed === true || origin.type === 'hub',
+          dateEvidence: item.dateEvidence || (origin.type === 'hub' ? 'trusted-hub' : ''),
+          requestedDate: date || ''
         }
       }, { date });
       output.push(normalized);
@@ -310,6 +317,11 @@ function createResultCenterService(deps = {}, adapters = {}) {
         finalUrl: scan.finalUrl,
         mode: scan.mode,
         detectedCount: normalized.length,
+        scannedCount: Number(scan.detectedCount || 0),
+        confirmedDateCount: Number(scan.confirmedDateCount || 0),
+        matchedDateCount: Number(scan.matchedDateCount || 0),
+        unconfirmedDateCount: Number(scan.unconfirmedDateCount || 0),
+        otherDateCount: Number(scan.otherDateCount || 0),
         xhrResponses: scan.xhrResponses,
         apiUrlsFound: scan.apiUrlsFound,
         browserAvailable: scan.browserAvailable,
@@ -514,12 +526,25 @@ function createResultCenterService(deps = {}, adapters = {}) {
             source: scan.source,
             mode: scan.mode,
             detectedCount: scan.detectedCount,
+            normalizedUrl: scan.normalizedUrl || scan.finalUrl || scan.requestedUrl,
+            inputSchemeAdded: scan.inputSchemeAdded === true,
+            inputAttempts: Array.isArray(scan.inputAttempts) ? scan.inputAttempts.slice(0, 4) : [],
+            confirmedDateCount: scan.confirmedDateCount,
+            matchedDateCount: scan.matchedDateCount,
+            otherDateCount: scan.otherDateCount,
+            unconfirmedDateCount: scan.unconfirmedDateCount,
+            requestedDate: scan.requestedDate || scanDate,
+            dateSearch: scan.dateSearch || null,
             browserAvailable: scan.browserAvailable,
             browserReason: scan.browserReason || null,
             stages: scan.stages,
             results: scan.results.map(item => ({
               draw: item.draw,
-              date: item.date || scanDate,
+              date: item.date || '',
+              dateConfirmed: item.dateConfirmed === true,
+              requestedDateMatch: item.requestedDateMatch === true,
+              dateStatus: item.dateStatus || (item.date ? 'confirmed' : 'unconfirmed'),
+              dateEvidence: item.dateEvidence || '',
               time: item.time || '',
               numbers: item.numbers,
               adapter: item.adapter,

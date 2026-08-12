@@ -1,5 +1,10 @@
 'use strict';
 
+const {
+  normalizeDateValue,
+  inferDocumentDate
+} = require('./date-discovery');
+
 function cleanText(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim();
 }
@@ -15,11 +20,27 @@ function normalizeCandidateNumbers(value) {
   return out;
 }
 
-function objectValue(obj, keys) {
+function objectEntry(obj, keys) {
   for (const key of keys) {
-    if (obj && obj[key] !== undefined && obj[key] !== null && cleanText(obj[key]) !== '') return obj[key];
+    if (obj && obj[key] !== undefined && obj[key] !== null && cleanText(obj[key]) !== '') {
+      return { key, value: obj[key] };
+    }
   }
-  return undefined;
+  return null;
+}
+
+function objectValue(obj, keys) {
+  return objectEntry(obj, keys)?.value;
+}
+
+function objectDateInfo(obj) {
+  const entry = objectEntry(obj, [
+    'date','drawDate','fecha','resultDate','drawingDate','fechaSorteo',
+    'draw_date','result_date','drawing_date','fecha_sorteo'
+  ]);
+  if (!entry) return null;
+  const date = normalizeDateValue(entry.value);
+  return date ? { date, evidence: `json-field:${entry.key}` } : null;
 }
 
 function candidateFromObject(obj, context = {}) {
@@ -43,9 +64,19 @@ function candidateFromObject(obj, context = {}) {
   const normalizedNumbers = normalizeCandidateNumbers(numbers);
   if (!draw || !normalizedNumbers.length) return null;
 
+  const ownDate = objectDateInfo(obj);
+  const inherited = context.inheritedDate && normalizeDateValue(context.inheritedDate.date || context.inheritedDate);
+  const documentDate = context.documentDate && normalizeDateValue(context.documentDate.date || context.documentDate);
+  const date = ownDate?.date || inherited || documentDate || '';
+  const dateEvidence = ownDate?.evidence ||
+    (inherited ? String(context.inheritedDate.evidence || 'json-parent-date') : '') ||
+    (documentDate ? String(context.documentDate.evidence || 'document-date') : '');
+
   return {
     draw: cleanText(draw),
-    date: cleanText(objectValue(obj, ['date', 'drawDate', 'fecha']) || context.date || ''),
+    date,
+    dateConfirmed: Boolean(date),
+    dateEvidence,
     time: cleanText(objectValue(obj, ['time', 'drawTime', 'hora']) || ''),
     numbers: normalizedNumbers,
     adapter: context.adapter || 'json',
@@ -60,33 +91,32 @@ function extractJsonCandidates(payload, context = {}) {
   let visited = 0;
   const maxNodes = Number(context.maxNodes || 12000);
 
-  function walk(value, depth) {
+  function walk(value, depth, inheritedDate) {
     if (visited++ > maxNodes || depth > 20) return;
     if (!value || typeof value !== 'object') return;
 
+    let nextInherited = inheritedDate || null;
     if (!Array.isArray(value)) {
       if (seenObjects.has(value)) return;
       seenObjects.add(value);
-      const candidate = candidateFromObject(value, context);
+      const own = objectDateInfo(value);
+      if (own) nextInherited = own;
+      const candidate = candidateFromObject(value, { ...context, inheritedDate });
       if (candidate) found.push(candidate);
     }
 
     const values = Array.isArray(value) ? value : Object.values(value);
     for (const child of values) {
-      if (child && typeof child === 'object') walk(child, depth + 1);
+      if (child && typeof child === 'object') walk(child, depth + 1, nextInherited);
     }
   }
 
-  walk(payload, 0);
+  walk(payload, 0, context.inheritedDate || null);
   return dedupeCandidates(found);
 }
 
 function parseDateFromText(text, fallback = '') {
-  const iso = String(text || '').match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  if (iso) return iso[1];
-  const slash = String(text || '').match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
-  if (slash) return `${slash[3]}-${slash[2].padStart(2, '0')}-${slash[1].padStart(2, '0')}`;
-  return fallback;
+  return normalizeDateValue(text) || normalizeDateValue(fallback);
 }
 
 function parseTimeFromText(text) {
@@ -106,6 +136,14 @@ function labeledNumbers(text) {
     const m = String(text || '').match(re);
     return m ? m[1].padStart(2, '0') : null;
   }).filter(Boolean);
+}
+
+function candidateDateFromText(text, context={}) {
+  const local = normalizeDateValue(text);
+  if (local) return { date: local, evidence: 'html-result-block' };
+  const doc = context.documentDate && normalizeDateValue(context.documentDate.date || context.documentDate);
+  if (doc) return { date: doc, evidence: String(context.documentDate.evidence || 'document-date') };
+  return { date: '', evidence: '' };
 }
 
 function parseEmbeddedJsonScripts(html, context = {}) {
@@ -133,9 +171,12 @@ function extractSimpleHubHtml(html, context = {}) {
     const text = cleanText(block[2].replace(/<[^>]+>/g, ' '));
     const nums = labeledNumbers(text);
     if (draw && nums.length) {
+      const info=candidateDateFromText(text,context);
       out.push({
         draw,
-        date: parseDateFromText(text, context.date || ''),
+        date: info.date,
+        dateConfirmed: Boolean(info.date),
+        dateEvidence: info.evidence,
         time: parseTimeFromText(text),
         numbers: nums,
         adapter: context.adapter || 'simple-html',
@@ -147,9 +188,11 @@ function extractSimpleHubHtml(html, context = {}) {
 }
 
 function extractHtmlCandidates(html, context = {}) {
+  const documentDate = context.documentDate || inferDocumentDate(html, context.sourceUrl || '');
+  const localContext = { ...context, documentDate };
   const out = [
-    ...extractSimpleHubHtml(html, context),
-    ...parseEmbeddedJsonScripts(html, context)
+    ...extractSimpleHubHtml(html, localContext),
+    ...parseEmbeddedJsonScripts(html, localContext)
   ];
 
   let cheerio;
@@ -172,10 +215,13 @@ function extractHtmlCandidates(html, context = {}) {
     const heading = cleanText(node.find('h1,h2,h3,h4,h5,strong,b').first().text());
     const nums = labeledNumbers(text);
     if (!heading || !nums.length) return;
+    const info=candidateDateFromText(text,localContext);
 
     out.push({
       draw: heading,
-      date: parseDateFromText(text, context.date || ''),
+      date: info.date,
+      dateConfirmed: Boolean(info.date),
+      dateEvidence: info.evidence,
       time: parseTimeFromText(text),
       numbers: nums,
       adapter: context.adapter || 'html-dom',
@@ -205,7 +251,22 @@ function discoverApiUrls(html, baseUrl) {
     }
   }
 
-  return [...matches].slice(0, 20);
+  return [...matches].slice(0, 30);
+}
+
+function annotateRequestedDate(candidates, requestedDate='') {
+  const target=normalizeDateValue(requestedDate);
+  return (candidates||[]).map(candidate=>{
+    const date=normalizeDateValue(candidate.date||'');
+    const dateConfirmed=Boolean(date);
+    return {
+      ...candidate,
+      date,
+      dateConfirmed,
+      requestedDateMatch: Boolean(target&&date&&date===target),
+      dateStatus: !dateConfirmed?'unconfirmed':(!target||date===target?'confirmed':'other_date')
+    };
+  });
 }
 
 function dedupeCandidates(candidates) {
@@ -215,6 +276,7 @@ function dedupeCandidates(candidates) {
     const key = [
       cleanText(candidate.draw).toLowerCase(),
       cleanText(candidate.date),
+      cleanText(candidate.time).toLowerCase(),
       candidate.numbers.join('|')
     ].join('::');
 
@@ -235,5 +297,7 @@ module.exports = {
   parseEmbeddedJsonScripts,
   extractHtmlCandidates,
   discoverApiUrls,
-  dedupeCandidates
+  annotateRequestedDate,
+  dedupeCandidates,
+  parseDateFromText
 };

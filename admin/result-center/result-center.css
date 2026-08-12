@@ -4,3 +4,30 @@
 .liz-rc-panel{max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding-bottom:24px;scrollbar-gutter:stable}
 .liz-rc-scan-preview .liz-rc-results-list{max-height:min(58vh,620px);max-height:min(58dvh,620px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding-right:4px}
 @media(max-width:820px){.liz-rc-panel{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}.liz-rc-scan-preview .liz-rc-results-list{max-height:56vh;max-height:56dvh}}
+
+/* HF81 V3 · organización profesional y controles estables */
+.liz-rc-toolbar{width:100%;min-width:0;isolation:isolate}
+.liz-rc-head{display:block!important;align-items:initial!important;padding:17px 18px!important}
+.liz-rc-brand{min-width:0}
+.liz-rc-controlbar{display:grid;grid-template-columns:minmax(240px,1fr) auto;gap:18px;align-items:center;margin-top:10px;padding:12px 14px;background:var(--card,#fff);border:1px solid rgba(80,108,170,.16);border-radius:14px}
+.liz-rc-control-copy{display:grid;gap:2px;min-width:0}.liz-rc-control-copy>b{font-size:12px}.liz-rc-control-copy>span{font-size:11px;color:var(--muted,#687086)}
+.liz-rc-datebox{display:grid!important;grid-template-columns:168px auto;gap:9px!important;align-items:end!important;flex:initial!important}
+.liz-rc-datebox label{display:grid;gap:4px;margin:0}.liz-rc-datebox label>span{font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.liz-rc-datebox input{width:100%;box-sizing:border-box;margin:0!important;min-height:38px}
+.liz-rc-sync-btn{min-height:38px;white-space:nowrap}
+.liz-rc-tabs{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;padding:1px 1px 5px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.liz-rc-tab{flex:0 0 auto}
+.liz-rc-scan-form{display:grid;grid-template-columns:minmax(320px,1fr) 190px auto;gap:10px;align-items:end;margin-top:12px}
+.liz-rc-field{display:grid;gap:5px;min-width:0}.liz-rc-field>span{font-size:11px;font-weight:900}.liz-rc-field>small{font-size:10px;color:var(--muted,#687086);min-height:14px}
+.liz-rc-field .inp{width:100%;box-sizing:border-box;min-height:40px}
+.liz-rc-scan-btn{min-height:40px;white-space:nowrap;padding-inline:18px}
+.liz-rc-scan-error{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid #f0b4ae;border-radius:11px;background:#fff4f2;color:#922018}.liz-rc-scan-error span{font-size:12px}.liz-rc-scan-error small{font-size:10px;color:#7e4b47}
+[data-liz-rc-enhanced="1"] .vf189-filter-grid{display:grid!important;grid-template-columns:repeat(5,minmax(145px,1fr));gap:10px!important;align-items:end}
+[data-liz-rc-enhanced="1"] .vf189-filter-grid>label{display:grid;gap:5px;min-width:0;font-size:11px;font-weight:800}
+[data-liz-rc-enhanced="1"] .vf189-filter-grid .inp{width:100%;box-sizing:border-box;min-height:39px}
+[data-liz-rc-enhanced="1"] .vf189-filter-actions{display:flex!important;align-items:center;gap:8px!important;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid rgba(80,108,170,.14)}
+[data-liz-rc-enhanced="1"] .vf189-filter-actions>label{margin-right:auto;min-width:260px}
+[data-liz-rc-enhanced="1"] .vf189-result-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:1100px){[data-liz-rc-enhanced="1"] .vf189-filter-grid{grid-template-columns:repeat(2,minmax(180px,1fr))}.liz-rc-scan-form{grid-template-columns:minmax(260px,1fr) 180px}.liz-rc-scan-btn{grid-column:1/-1;justify-self:start}}
+@media(max-width:820px){.liz-rc-controlbar{grid-template-columns:1fr;gap:10px}.liz-rc-datebox{grid-template-columns:1fr auto}.liz-rc-scan-form{grid-template-columns:1fr}.liz-rc-scan-btn{width:100%;justify-self:stretch}[data-liz-rc-enhanced="1"] .vf189-filter-grid{grid-template-columns:1fr}[data-liz-rc-enhanced="1"] .vf189-filter-actions{align-items:stretch}[data-liz-rc-enhanced="1"] .vf189-filter-actions>label{width:100%;min-width:0;margin-right:0}[data-liz-rc-enhanced="1"] .vf189-filter-actions>.btn{flex:1 1 140px}}
+@media(max-width:520px){.liz-rc-datebox{grid-template-columns:1fr}.liz-rc-sync-btn{width:100%}.liz-rc-controlbar{padding:11px}.liz-rc-head{padding:14px!important}}

@@ -47,7 +47,7 @@ function makeDb(){
         ok:true,requestedUrl:url,finalUrl:url,source:'raw.test',mode:'json-api',
         detectedCount:1,xhrResponses:0,apiUrlsFound:1,browserAvailable:false,
         stages:[{stage:'json-api',found:1,ok:true}],
-        results:[{draw:'Real',date,time:'1:00 PM',numbers:['15','27','03'],adapter:'json-api',confidence:95,updatedAt:'2026-08-11T17:01:00Z'}]
+        results:[{draw:'Real',date,dateConfirmed:true,dateEvidence:'test-explicit-date',time:'1:00 PM',numbers:['15','27','03'],adapter:'json-api',confidence:95,updatedAt:'2026-08-11T17:01:00Z'}]
       };
     }
   };
@@ -85,7 +85,7 @@ function makeDb(){
   scanner.scanUrl=async(url,{date})=>({
     ok:true,requestedUrl:url,finalUrl:url,source:'raw.test',mode:'json-api',
     detectedCount:1,xhrResponses:0,apiUrlsFound:1,browserAvailable:false,stages:[],
-    results:[{draw:'Real',date,time:'1:00 PM',numbers:['15','27','08'],adapter:'json-api',confidence:95,updatedAt:'2026-08-11T17:03:00Z'}]
+    results:[{draw:'Real',date,dateConfirmed:true,dateEvidence:'test-explicit-date',time:'1:00 PM',numbers:['15','27','08'],adapter:'json-api',confidence:95,updatedAt:'2026-08-11T17:03:00Z'}]
   });
   out=await service.syncDate(db,'2026-08-11','test',['src-raw']);
   assert(out.comparisons[0].state==='conflict','Corrección divergente debe ser conflicto');

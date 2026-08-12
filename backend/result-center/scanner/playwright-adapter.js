@@ -14,12 +14,42 @@ function capability() {
   }
 }
 
+async function tryApplyDateControl(page, requestedDate) {
+  if (!requestedDate) return false;
+  const selectors=[
+    'input[type="date"]',
+    'input[name*="date" i]',
+    'input[name*="fecha" i]',
+    'input[id*="date" i]',
+    'input[id*="fecha" i]'
+  ];
+  for(const selector of selectors){
+    const loc=page.locator(selector).first();
+    try{
+      if(await loc.count()===0||!(await loc.isVisible()))continue;
+      await loc.fill(requestedDate);
+      await loc.dispatchEvent('input');
+      await loc.dispatchEvent('change');
+      const form=loc.locator('xpath=ancestor::form[1]');
+      if(await form.count()){
+        const method=String(await form.getAttribute('method')||'GET').toUpperCase();
+        if(method==='GET'){
+          const submit=form.locator('button[type="submit"],input[type="submit"]').first();
+          if(await submit.count()&&await submit.isVisible())await submit.click();
+          else await loc.press('Enter').catch(()=>{});
+          await page.waitForLoadState('networkidle',{timeout:5000}).catch(()=>{});
+        }
+      }
+      return true;
+    }catch{}
+  }
+  return false;
+}
+
 async function scanWithPlaywright(url, options = {}) {
   const cap = capability();
   if (!cap.available) return { ok: false, unavailable: true, ...cap, candidates: [], responses: 0 };
 
-  // Defensa SSRF también dentro del navegador. No basta con validar la URL inicial:
-  // una página pública puede redirigir o intentar hacer fetch/XHR hacia localhost/LAN.
   await assertPublicHttpUrl(url, options);
 
   const { chromium } = require('playwright');
@@ -70,11 +100,13 @@ async function scanWithPlaywright(url, options = {}) {
 
     await page.goto(url, { waitUntil: 'networkidle', timeout: Number(options.timeoutMs || 15000) });
     await assertBrowserUrl(page.url());
+    const dateControlApplied=await tryApplyDateControl(page,options.requestedDate||options.date||'');
+    await assertBrowserUrl(page.url());
     const html = await page.content();
-    return { ok: true, available: true, html, bodies, responses: bodies.length, finalUrl: page.url() };
+    return { ok: true, available: true, html, bodies, responses: bodies.length, finalUrl: page.url(), dateControlApplied };
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
 }
 
-module.exports = { capability, scanWithPlaywright };
+module.exports = { capability, scanWithPlaywright, tryApplyDateControl };

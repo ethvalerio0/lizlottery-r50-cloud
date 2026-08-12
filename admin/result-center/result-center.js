@@ -7,6 +7,9 @@
     state: null,
     preview: null,
     busy: false,
+    scanning: false,
+    scanUrl: sessionStorage.getItem('liz_rc_scan_url') || '',
+    scanError: '',
     enhancedRoot: null
   };
 
@@ -82,15 +85,21 @@
 
   function toolbarHtml() {
     return `<div class="liz-rc-head">
-      <div>
+      <div class="liz-rc-brand">
         <div class="liz-rc-title">Centro de Resultados</div>
-        <div class="liz-rc-sub">Hub, escaneo directo, comparación y diagnóstico en un solo lugar.</div>
+        <div class="liz-rc-sub">Resultados oficiales, búsqueda por fecha, fuentes y comparación.</div>
+      </div>
+    </div>
+    <div class="liz-rc-controlbar">
+      <div class="liz-rc-control-copy">
+        <b>Fecha de trabajo</b>
+        <span>Esta fecha se usa para consultar las fuentes; nunca se inventa como fecha del resultado.</span>
       </div>
       <div class="liz-rc-datebox">
-        <label>Fecha
+        <label><span>Fecha</span>
           <input id="lizRcDate" type="date" value="${esc(RC.date)}">
         </label>
-        <button class="btn" data-rc-action="sync-date">Sincronizar fecha</button>
+        <button class="btn liz-rc-sync-btn" data-rc-action="sync-date">Sincronizar fecha</button>
       </div>
     </div>
     <div class="liz-rc-tabs">
@@ -189,26 +198,54 @@
     else if (RC.tab === 'diagnostico') panel.innerHTML = diagnosticsHtml();
   }
 
+  function normalizeScanUrl(value) {
+    const raw=String(value||'').trim();
+    if(!raw) throw new Error('Escribe la dirección de la página de resultados.');
+    const candidate=/^https?:\/\//i.test(raw)?raw:`https://${raw.replace(/^\/+/, '')}`;
+    let parsed;
+    try{parsed=new URL(candidate)}catch{throw new Error('La dirección no parece válida. Puedes pegar ejemplo.com/resultados.')}
+    if(!['http:','https:'].includes(parsed.protocol)||!parsed.hostname)throw new Error('La dirección debe ser una página web válida.');
+    return parsed.toString();
+  }
+
+  function friendlyScanError(error) {
+    const raw=String(error?.message||error||'No se pudo analizar la página.');
+    if(/URL_DNS|PRIVATE|LOCALHOST|SSRF|URL_HOST/i.test(raw))return 'La dirección apunta a una red privada o no es accesible desde el servidor.';
+    if(/TIMEOUT|ECONNABORTED|ETIMEDOUT/i.test(raw))return 'La página tardó demasiado en responder. Intenta otra vez o verifica la dirección.';
+    if(/ENOTFOUND|EAI_AGAIN|DNS/i.test(raw))return 'No se encontró ese dominio. Revisa que la dirección esté escrita correctamente.';
+    if(/NO_SE_PUDO_ABRIR_URL/i.test(raw))return 'No se pudo abrir esa página. Revisa la dirección o prueba la página principal del sitio.';
+    return raw.replace(/^NO_SE_PUDO_ABRIR_URL:/,'').slice(0,300);
+  }
+
   function scannerHtml() {
     const preview = RC.preview;
     return `<div class="card">
       <h2>Escáner de resultados por URL</h2>
-      <p class="small">Analiza JSON/API, HTML, JSON incrustado y endpoints detectables. Si el navegador dinámico está disponible, se usa cuando hace falta.</p>
-      <div class="liz-rc-scan-row">
-        <input id="lizRcScanUrl" class="inp" type="url" placeholder="https://pagina-de-loterias.com/" maxlength="2048">
-        <input id="lizRcScanDate" class="inp" type="date" value="${esc(RC.date)}">
-        <button class="btn" data-rc-action="scan-url">Escanear URL</button>
+      <p class="small">Pega la página donde aparecen los resultados. Puedes escribir el dominio sin https://; LIZLOTTERY lo completa automáticamente.</p>
+      <div class="liz-rc-scan-form">
+        <label class="liz-rc-field liz-rc-url-field"><span>Dirección de resultados</span>
+          <input id="lizRcScanUrl" class="inp" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="ejemplo.com/resultados" maxlength="2048" value="${esc(RC.scanUrl||'')}">
+          <small>Ejemplo: loteria.com/resultados o https://loteria.com/resultados</small>
+        </label>
+        <label class="liz-rc-field"><span>Fecha que deseas buscar</span>
+          <input id="lizRcScanDate" class="inp" type="date" value="${esc(RC.date)}">
+          <small>La fuente debe confirmar esta fecha.</small>
+        </label>
+        <button class="btn liz-rc-scan-btn" data-rc-action="scan-url" ${RC.scanning?'disabled':''}>${RC.scanning?'Buscando…':'Buscar resultados'}</button>
       </div>
+      ${RC.scanError?`<div class="liz-rc-scan-error"><b>No se pudo completar la búsqueda</b><span>${esc(RC.scanError)}</span><small>La URL quedó guardada para que puedas corregirla sin volver a escribirla.</small></div>`:''}
     </div>
     ${preview ? `<div class="card liz-rc-scan-preview">
       <div class="liz-rc-scan-summary">
         <div><b>Escaneo completado</b><div class="small">${esc(preview.source || preview.finalUrl || '')}</div></div>
         <div>${Number(preview.detectedCount || 0)} resultado(s)</div>
       </div>
+      <div class="small">URL utilizada: <b>${esc(preview.normalizedUrl || preview.finalUrl || preview.requestedUrl || '—')}</b></div>
       <div class="small">Modo: ${esc(preview.mode || '—')}</div>
+      <div class="liz-rc-note">Fecha solicitada: <b>${esc(preview.requestedDate || RC.date)}</b> · Coinciden con la fecha: <b>${Number(preview.matchedDateCount||0)}</b> · Otras fechas: <b>${Number(preview.otherDateCount||0)}</b> · FECHA NO CONFIRMADA: <b>${Number(preview.unconfirmedDateCount||0)}</b> · búsquedas directas en fuente: <b>${Number(preview.dateSearch?.attempts||0)}</b></div>
       ${preview.browserReason ? `<div class="liz-rc-note">${esc(preview.browserReason)}</div>` : ''}
       <div class="liz-rc-results-list">${(preview.results || []).map(row => `<div class="liz-rc-result-row">
-        <div><b>${esc(row.draw)}</b><small>${esc(row.time || '')}</small></div>
+        <div><b>${esc(row.draw)}</b><small>${row.dateConfirmed ? `Fecha: ${esc(row.date)}${row.requestedDateMatch?' · CONFIRMADA':' · OTRA FECHA'}` : 'FECHA NO CONFIRMADA'}${row.dateEvidence?` · ${esc(row.dateEvidence)}`:''}${row.time?` · ${esc(row.time)}`:''}</small></div>
         <div class="liz-rc-numbers">${row.numbers.map(n => `<span>${esc(n)}</span>`).join('')}</div>
       </div>`).join('') || '<div class="small">No se detectaron resultados reconocibles.</div>'}</div>
       <div class="liz-rc-actions">
@@ -345,16 +382,28 @@
     if (action === 'sync-date') return void syncDate();
 
     if (action === 'scan-url') {
-      const url = document.getElementById('lizRcScanUrl')?.value?.trim();
+      const rawUrl = document.getElementById('lizRcScanUrl')?.value?.trim();
       const date = document.getElementById('lizRcScanDate')?.value || RC.date;
-      if (!url) return toast('Escribe una URL.', true);
       try {
-        const data = await request('/api/results-center/scan', { method: 'POST', body: { url, date } });
-        RC.preview = data.data;
+        normalizeScanUrl(rawUrl);
+        RC.scanUrl=rawUrl;
+        RC.scanError='';
+        RC.scanning=true;
+        sessionStorage.setItem('liz_rc_scan_url',RC.scanUrl);
         renderPanel();
-        requestAnimationFrame(() => document.querySelector('.liz-rc-scan-preview')?.scrollIntoView({block:'nearest',behavior:'smooth'}));
-        toast(`Escaneo completado: ${Number(data.data.detectedCount||0)} resultado(s).`);
-      } catch (error) { toast(error.message, true); }
+        const data = await request('/api/results-center/scan', { method: 'POST', body: { url: rawUrl, date } });
+        RC.preview = data.data;
+        RC.scanError='';
+        toast(`Búsqueda completada: ${Number(data.data.matchedDateCount||0)} resultado(s) de la fecha solicitada.`);
+      } catch (error) {
+        RC.preview=null;
+        RC.scanError=friendlyScanError(error);
+        toast(RC.scanError,true);
+      } finally {
+        RC.scanning=false;
+        renderPanel();
+        requestAnimationFrame(() => document.querySelector(RC.preview?'.liz-rc-scan-preview':'.liz-rc-scan-error')?.scrollIntoView({block:'nearest',behavior:'smooth'}));
+      }
       return;
     }
 
