@@ -24,8 +24,7 @@ const ADMIN_BUILD_VERSION='1.0.233-hf14-login-reliable-native-touch-normal';
 // LIZLOTTERY_SUBADMIN_DEVICE_LIMIT_UI_V1
 // LIZLOTTERY_SUBADMIN_TERRITORY_UI_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_UI_V2
-// LIZLOTTERY_SOURCES_RESULTS_FIX_UI_V3
-const ADMIN_BUILD_ID='LIZLOTTERY-R50-H43-SP-GEO1-HF14-LOGIN-RELIABLE-NATIVE-TOUCH-NORMAL-TICKET-SCROLL';
+const ADMIN_BUILD_ID='LIZLOTTERY-R50-HF77A-MANUAL-SOURCES-REMOVED';
 let vf172Runtime=null;
 const VF_SADMIN_MODE=!!window.__VF_SADMIN_MODE__||location.pathname==='/sadmin'||location.pathname.startsWith('/sadmin/');
 const ADMIN_TOKEN_KEY=VF_SADMIN_MODE?'vf_sadmin_token':'vf_token';
@@ -62,7 +61,7 @@ try{
   localStorage.removeItem(ADMIN_TOKEN_KEY);
   if(token)sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
 }catch(e){console.warn('[SESION WEB SEGURA]',e)}
-const ADMIN_NAV_TABS=['dashboard','subadmins','seguridad','equipos','control','usuarios','lotuser','superpale','roles','bancas','dispositivos','loterias','horarios','ventas','recargas','ventasgeneral','tickets','validar','clientes','resultados','fuentes','premios','monitoreo','caja','cierre','reportes','auditoria','impresion','ticketdiseno','compatibilidad','syncapk','limites','diseno','ajustes'];
+const ADMIN_NAV_TABS=['dashboard','subadmins','seguridad','equipos','control','usuarios','lotuser','superpale','roles','bancas','dispositivos','loterias','horarios','ventas','recargas','ventasgeneral','tickets','validar','clientes','resultados','premios','monitoreo','caja','cierre','reportes','auditoria','impresion','ticketdiseno','compatibilidad','syncapk','limites','diseno','ajustes'];
 function loadSavedAdminTab(){
   try{
     const hash=String(location.hash||'').replace(/^#/,'').trim();
@@ -106,7 +105,7 @@ function vf163SettingsRevisionOf(x){const n=Number(x?.settingsRevision??x?.data?
 function vf163RememberRevisions(x){const d=vf163DataRevisionOf(x),s=vf163SettingsRevisionOf(x);if(d>vf163HighestDataRevision)vf163HighestDataRevision=d;if(s>vf163HighestSettingsRevision)vf163HighestSettingsRevision=s;state._dataRevision=vf163HighestDataRevision;state._settingsRevision=vf163HighestSettingsRevision}
 function vf163IsStalePayload(x){const d=vf163DataRevisionOf(x),s=vf163SettingsRevisionOf(x);return (d>0&&vf163HighestDataRevision>0&&d<vf163HighestDataRevision)||(s>0&&vf163HighestSettingsRevision>0&&s<vf163HighestSettingsRevision)}
 function vf163ApplyBootstrap(next,source='bootstrap'){if(!next||next.ok===false)return false;if(vf163IsStalePayload(next)){console.warn('[V163 STALE IGNORADO]',source,vf163DataRevisionOf(next),vf163HighestDataRevision);return false}vf163RememberRevisions(next);state.data=vf224MergeMonitoringBootstrap(next,state.data);if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;return true}
-function vf163IsConfigMutation(path,opt={}){const m=String(opt.method||'GET').toUpperCase();if(!['POST','PATCH','PUT','DELETE'].includes(m))return false;const p=String(path||'').split('?')[0];return /^\/api\/(settings(?:\/|$)|lotteries(?:\/|$)|branches(?:\/|$)|result-sources(?:\/|$)|special-limits(?:\/|$)|schedules(?:\/|$)|printers(?:\/|$)|apk\/release(?:\/|$)|users\/[^/]+\/(?:permissions|lotteries|superpale)|devices(?:\/|$))/.test(p)}
+function vf163IsConfigMutation(path,opt={}){const m=String(opt.method||'GET').toUpperCase();if(!['POST','PATCH','PUT','DELETE'].includes(m))return false;const p=String(path||'').split('?')[0];return /^\/api\/(settings(?:\/|$)|lotteries(?:\/|$)|branches(?:\/|$)|special-limits(?:\/|$)|schedules(?:\/|$)|printers(?:\/|$)|apk\/release(?:\/|$)|users\/[^/]+\/(?:permissions|lotteries|superpale)|devices(?:\/|$))/.test(p)}
 function vf217EnsureSmoothRefreshStyle(){
   if(document.getElementById('vf217-smooth-refresh-style'))return;
   const st=document.createElement('style');st.id='vf217-smooth-refresh-style';st.textContent=`
@@ -437,23 +436,6 @@ function uniqueResultsDisplay(results,limit=60){
   return rows;
 }
 
-function resultSourceLabel(result){
-  const names=[];
-  const add=value=>{
-    if(Array.isArray(value)){value.forEach(add);return;}
-    const clean=String(value??'').trim();
-    if(clean&&clean.toLowerCase()!=='manual'&&!names.includes(clean)) names.push(clean);
-  };
-  add(result?.sourceName);add(result?.sourceNames||[]);add(result?.source);
-  return names.length?names.join(' + '):'Automático';
-}
-function resultSourceBadge(result){
-  if(String(result?.source||'').toLowerCase()==='manual') return '<span class="vf155-state warn">✍️ MANUAL</span>';
-  const label=vf152Esc(resultSourceLabel(result));
-  if(result?.requiresMasterReview||result?.sourceOrphaned) return `<span class="vf155-state off">⚠️ REVISIÓN PENDIENTE</span><br><span class="small">${label}</span>`;
-  const count=Array.isArray(result?.sourceIds)?result.sourceIds.length:1;
-  return `<span class="vf155-state ok">🔄 ${label}</span>${count>1?`<br><span class="small">${count} fuentes confirman</span>`:''}`;
-}
 
 function adminToday(){return new Date().toISOString().slice(0,10)}
 function filterResultsByDates(results, dates){
@@ -986,7 +968,7 @@ function vf153DashboardHtml(d){
       <details class="vf154-collapse"><summary>👤 Ventas por usuario / vendedor <span>${userRows.length}</span></summary>${vf153SummaryTable('Ventas por usuario / vendedor',userRows,'general')}</details>
       <details class="vf154-collapse"><summary>🎰 Ventas por lotería <span>${lotRows.length}</span></summary>${vf153SummaryTable('Ventas por lotería',lotRows,'lottery')}</details>
       <details class="vf154-collapse"><summary>🎟 Tickets del período <span>${rows.length}</span></summary><div class="card"><div class="vf153-card-head"><span class="small">Últimos 12 del filtro activo</span><button type="button" class="btn ghost vf154-mini-btn" onclick="go('tickets')">Abrir Tickets</button></div><div class="vf153-table-wrap"><table class="table"><tr><th>Código</th><th>Estado</th><th>Banca</th><th>Usuario</th><th>Vendido</th><th>Premio</th><th>Fecha UTC−4</th></tr>${latest.map(t=>{const m=vf152MonitorStatusMeta(t.status),b=branches.find(x=>Number(x.id)===Number(t.branchId)),u=users.find(x=>Number(x.id)===Number(t.userId));return `<tr><td><b>${vf152Esc(t.code)}</b></td><td><span style="color:${m.color}">${m.icon} ${vf152Esc(m.label)}</span></td><td>${vf152Esc(b?.name||String(t.branchId??'—'))}</td><td>${vf152Esc(u?.name||u?.username||String(t.userId??'—'))}</td><td>RD$ ${Number(tSold(t)).toLocaleString('es-DO')}</td><td>RD$ ${Number(tPrize(t)).toLocaleString('es-DO')}</td><td>${vf152Esc(vf152Utc4DateTime(t.createdAt))}</td></tr>`}).join('')||'<tr><td colspan="7">Sin tickets en este período.</td></tr>'}</table></div></div></details>
-      <details class="vf154-collapse"><summary>🎯 Resultados del período <span>${results.length}</span></summary><div class="card"><div class="vf153-card-head"><span class="small">Mismo período y lotería seleccionada</span><button type="button" class="btn ghost vf154-mini-btn" onclick="go('resultados')">Abrir Resultados</button></div><div class="vf153-table-wrap"><table class="table"><tr><th>Lotería</th><th>Fecha</th><th>1ro</th><th>2do</th><th>3ro</th><th>Hora</th><th>Fuente</th></tr>${uniqueResultsDisplay(results,30).map(r=>`<tr><td><b>${vf152Esc(r.lottery||String(r.lotteryId||'—'))}</b></td><td>${vf152Esc(r.date||'—')}</td><td style="color:#22c55e;font-weight:900">${vf152Esc(r.first||'—')}</td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td class="small">${vf152Esc(r.source||'manual')}</td></tr>`).join('')||'<tr><td colspan="7">Sin resultados en este período.</td></tr>'}</table></div></div></details>
+      <details class="vf154-collapse"><summary>🎯 Resultados del período <span>${results.length}</span></summary><div class="card"><div class="vf153-card-head"><span class="small">Mismo período y lotería seleccionada</span><button type="button" class="btn ghost vf154-mini-btn" onclick="go('resultados')">Abrir Resultados</button></div><div class="vf153-table-wrap"><table class="table"><tr><th>Lotería</th><th>Fecha</th><th>1ro</th><th>2do</th><th>3ro</th><th>Hora</th></tr>${uniqueResultsDisplay(results,30).map(r=>`<tr><td><b>${vf152Esc(r.lottery||String(r.lotteryId||'—'))}</b></td><td>${vf152Esc(r.date||'—')}</td><td style="color:#22c55e;font-weight:900">${vf152Esc(r.first||'—')}</td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td></tr>`).join('')||'<tr><td colspan="6">Sin resultados en este período.</td></tr>'}</table></div></div></details>
     </div>
   </section>`;
 }
@@ -1110,7 +1092,7 @@ function restoreAdminScroll(pos){
   }));
 }
 const VF159_NAV_ICONS={
-  dashboard:'📊',subadmins:'🧩',seguridad:'🔐',equipos:'⭐',control:'🛡️',usuarios:'👤',lotuser:'🎯',superpale:'🔗',roles:'🔐',bancas:'🏪',dispositivos:'📱',loterias:'🎰',horarios:'🕒',ventas:'💵',ventasgeneral:'📈',tickets:'🎟️',validar:'✅',clientes:'👥',resultados:'🎯',fuentes:'🌐',premios:'🏆',monitoreo:'👁️',caja:'💰',cierre:'🔒',reportes:'📊',auditoria:'📜',impresion:'🖨️',ticketdiseno:'🧾',compatibilidad:'🔧',syncapk:'🔄',limites:'🎚️',diseno:'🎨',ajustes:'⚙️'
+  dashboard:'📊',subadmins:'🧩',seguridad:'🔐',equipos:'⭐',control:'🛡️',usuarios:'👤',lotuser:'🎯',superpale:'🔗',roles:'🔐',bancas:'🏪',dispositivos:'📱',loterias:'🎰',horarios:'🕒',ventas:'💵',ventasgeneral:'📈',tickets:'🎟️',validar:'✅',clientes:'👥',resultados:'🎯',premios:'🏆',monitoreo:'👁️',caja:'💰',cierre:'🔒',reportes:'📊',auditoria:'📜',impresion:'🖨️',ticketdiseno:'🧾',compatibilidad:'🔧',syncapk:'🔄',limites:'🎚️',diseno:'🎨',ajustes:'⚙️'
 };
 function vf159NavContent(t,label){const icon=VF159_NAV_ICONS[t]||'•';return `<span class="vf159-nav-icon" aria-hidden="true">${icon}</span><span class="vf159-nav-label">${vf152Esc(label)}</span>`}
 function vf157NavButtonHtml(t,lbl,cls){
@@ -1155,8 +1137,7 @@ function vf157AfterContentRender(scrollSnapshot){
     }
     if(state.tab==='equipos'){restoreEquiposUiState();bindEquiposFocusGuard();updateEquiposPendingBanner()}
     if(state.tab==='lotuser'){const m=document.getElementById('lotUserMode')?.value||'all';setLotUserMode(m)}
-    if(state.tab==='syncapk')setTimeout(vf155LoadRdStatus,40);
-    if(state.tab==='seguridad')setTimeout(()=>{vfSecLoadStatus();vf245LoadWorkspaceAudit();vf260LoadFinalReadiness()},40);
+        if(state.tab==='seguridad')setTimeout(()=>{vfSecLoadStatus();vf245LoadWorkspaceAudit();vf260LoadFinalReadiness()},40);
     if(state.tab==='ajustes'&&isSuperAdmin())setTimeout(vf230LoadSettingsCards,50);
     if(state.tab==='ventasgeneral')setTimeout(()=>vf230LoadSalesPro(false),40);
     restoreAdminScroll(scrollSnapshot);
@@ -1220,7 +1201,7 @@ function lizV2Icon(tab){
     dashboard:'⌂',control:'◫',subadmins:'♙',seguridad:'◇',
     usuarios:'♙',lotuser:'◉',bancas:'▦',dispositivos:'▣',equipos:'▣',
     loterias:'◉',horarios:'◷',ventas:'◆',ventasgeneral:'◆',
-    tickets:'▤',validar:'✓',premios:'★',resultados:'♛',fuentes:'⌁',
+    tickets:'▤',validar:'✓',premios:'★',resultados:'♛',
     monitoreo:'⌁',reportes:'▥',caja:'▰',cierre:'◫',auditoria:'◇',
     superpale:'∞',limites:'⌁',ticketdiseno:'✦',diseno:'✦',
     impresion:'▣',ajustes:'⚙',syncapk:'↻',compatibilidad:'▦'
@@ -1247,7 +1228,6 @@ function lizV2Label(tab){
     validar:'Validar tickets',
     premios:'Premios',
     resultados:'Resultados',
-    fuentes:'Fuentes de resultados',
     monitoreo:'Monitoreo',
     reportes:'Reportes',
     caja:'Caja',
@@ -1295,7 +1275,6 @@ function lizV2PageSubtitle(tab){
     validar:'Confirma el estado y autenticidad de los tickets.',
     premios:'Gestiona premios, pagos y pendientes.',
     resultados:'Administra y publica resultados de loterías.',
-    fuentes:'Configura fuentes oficiales y de respaldo.',
     monitoreo:'Observa ventas, tickets y actividad en tiempo real.',
     reportes:'Genera reportes claros para la toma de decisiones.',
     caja:'Controla aperturas, cierres y movimientos de caja.',
@@ -1324,7 +1303,7 @@ function lizV2GroupForTab(tab){
     bancas:'Operación',dispositivos:'Operación',equipos:'Operación',
     loterias:'Operación',horarios:'Operación',compatibilidad:'Operación',
     ventas:'Ventas',ventasgeneral:'Ventas',tickets:'Ventas',validar:'Ventas',premios:'Ventas',
-    resultados:'Resultados',fuentes:'Resultados',
+    resultados:'Resultados',
     monitoreo:'Reportes',reportes:'Reportes',caja:'Reportes',cierre:'Reportes',
     auditoria:'Sistema',syncapk:'Sistema',
     superpale:'Configuración',limites:'Configuración',ticketdiseno:'Configuración',
@@ -1591,7 +1570,7 @@ function effectiveAdminServiceKeys(){if(isSuperAdmin())return['*'];if(!isSubAdmi
 function canRepairRegisteredDevices(){return isSuperAdmin()||(isSubAdmin()&&effectiveAdminServiceKeys().includes('devices_repair'))}
 function hasAdminPerm(perm){const p=effectiveAdminPerms(); if(p.includes('*'))return true; return p.includes(perm)}
 function hasAdminTab(tab){if(isSuperAdmin())return true;if(isSubAdmin()){const def=(state.adminServiceDefs||[]).find(d=>d.tab===tab);return !!def&&effectiveAdminServiceKeys().includes(def.key)}const p=adminTabPermMap[tab]; if(!p)return false; return hasAdminPerm(p)}
-const adminTabPermMap={dashboard:'dashboard:read',subadmins:'*',seguridad:'*',equipos:'users:read',control:'devices:read',usuarios:'users:read',lotuser:'users:update',superpale:'settings:update',roles:'roles:read',bancas:'branches:read',dispositivos:'devices:read',loterias:'lotteries:read',horarios:'schedules:read',ventas:'sales:create',ventasgeneral:'reports:read',tickets:'tickets:read',validar:'tickets:read',clientes:'users:read',resultados:'results:read',fuentes:'resultSources:read',premios:'tickets:pay',monitoreo:'reports:read',caja:'payments:read',cierre:'reports:read',reportes:'reports:read',auditoria:'audit:read',impresion:'printers:read',ticketdiseno:'settings:update',compatibilidad:'devices:read',syncapk:'sync:admin',limites:'settings:update',diseno:'settings:update',ajustes:'settings:update'};
+const adminTabPermMap={dashboard:'dashboard:read',subadmins:'*',seguridad:'*',equipos:'users:read',control:'devices:read',usuarios:'users:read',lotuser:'users:update',superpale:'settings:update',roles:'roles:read',bancas:'branches:read',dispositivos:'devices:read',loterias:'lotteries:read',horarios:'schedules:read',ventas:'sales:create',ventasgeneral:'reports:read',tickets:'tickets:read',validar:'tickets:read',clientes:'users:read',resultados:'results:read',premios:'tickets:pay',monitoreo:'reports:read',caja:'payments:read',cierre:'reports:read',reportes:'reports:read',auditoria:'audit:read',impresion:'printers:read',ticketdiseno:'settings:update',compatibilidad:'devices:read',syncapk:'sync:admin',limites:'settings:update',diseno:'settings:update',ajustes:'settings:update'};
 const LIVE_DEVICE_TABS=['dispositivos','control','dashboard','equipos'];
 function assignableRoles(roles){return (roles||[]).filter(r=>{if(isSuperAdmin())return Number(r.id)===2||Number(r.id)===3;return Number(r.id)===2})}
 function canManageUserRow(u){if(Number(u?.id)===1)return isSuperAdmin(); if(isSuperAdmin())return true; if(isSubAdmin())return Number(u?.roleId)===2&&Number(u?.managedByUserId)===Number(state.user?.id); return false}
@@ -2436,7 +2415,7 @@ async function createSpecialLimit(){
   }finally{if(button){button.disabled=false;button.textContent='Guardar límite'}}
 }
 
-function render(){if(!state.user)return loginView(); if(state.tab==='equipos') captureEquiposUiState(); const d=state.data||{}; d.tickets=vf151Array(d.tickets); d.stats=(d.stats&&typeof d.stats==='object'&&!Array.isArray(d.stats))?d.stats:{}; d.branches=vf151Array(d.branches); d.lotteries=vf151Array(d.lotteries); d.devices=vf151Array(d.devices); d.users=vf151Array(d.users); d.results=vf151Array(d.results); d.customers=vf151Array(d.customers); d.audit=vf151Array(d.audit); d.payments=vf151Array(d.payments); d.cashMovements=vf151Array(d.cashMovements); d.cashSessions=vf151Array(d.cashSessions); d.resultSources=vf151Array(d.resultSources); d.printers=vf151Array(d.printers); d.printQueue=vf151Array(d.printQueue); d.settings=(d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings))?d.settings:{};
+function render(){if(!state.user)return loginView(); if(state.tab==='equipos') captureEquiposUiState(); const d=state.data||{}; d.tickets=vf151Array(d.tickets); d.stats=(d.stats&&typeof d.stats==='object'&&!Array.isArray(d.stats))?d.stats:{}; d.branches=vf151Array(d.branches); d.lotteries=vf151Array(d.lotteries); d.devices=vf151Array(d.devices); d.users=vf151Array(d.users); d.results=vf151Array(d.results); d.customers=vf151Array(d.customers); d.audit=vf151Array(d.audit); d.payments=vf151Array(d.payments); d.cashMovements=vf151Array(d.cashMovements); d.cashSessions=vf151Array(d.cashSessions); d.printers=vf151Array(d.printers); d.printQueue=vf151Array(d.printQueue); d.settings=(d.settings&&typeof d.settings==='object'&&!Array.isArray(d.settings))?d.settings:{};
 if(state.tab==='dashboard')return layout(vf156DashboardHtml(d));
 if(state.tab==='subadmins')return layout(subAdminTerritoryHtml());
 if(state.tab==='seguridad')return layout(masterSecurityHtml());
@@ -2655,7 +2634,6 @@ if(state.tab==='validar')return layout(`<h1>Validar ticket</h1><div class="card"
 if(state.tab==='clientes')return layout(`<h1>👥 Clientes Pro</h1><div class="card row vf155-customer-create"><input id="cname" class="inp" placeholder="Nombre cliente"><input id="cphone" class="inp" placeholder="Teléfono"><button class="btn" onclick="saveCustomer()">➕ Guardar cliente</button></div><div class="card"><div class="vf155-table-scroll"><table class="table"><tr><th>ID</th><th>Nombre</th><th>Teléfono</th><th>Tickets</th><th>Vendido</th><th>Premio</th><th>Creado</th><th>Acción</th></tr>${d.customers.map(c=>`<tr><td>${c.id}</td><td><b>${vf152Esc(c.name||'')}</b></td><td>${vf152Esc(c.phone||'—')}</td><td>${Number(c.tickets||0)}</td><td>RD$ ${Number(c.sold||0).toLocaleString('es-DO')}</td><td>RD$ ${Number(c.prize||0).toLocaleString('es-DO')}</td><td>${fmtDt(c.createdAt)}</td><td><button class="btn smallbtn danger" onclick="vf155DeleteCustomer(${c.id})">🗑 Eliminar</button></td></tr>`).join('')||'<tr><td colspan="8">Sin clientes.</td></tr>'}</table></div></div>`);
 if(state.tab==='resultados')return layout(vf183ResultsHtml(d));
 
-if(state.tab==='fuentes')return layout(vf183SourcesHtml(d));
 if(state.tab==='premios')return layout(vf156PrizesHtml(d));
 if(state.tab==='monitoreo')return layout(vf152MonitoringHtml(d));
 if(state.tab==='caja')return layout(`<h1>💵 Caja y sesiones APK</h1><div class="card vf155-info-card"><b>La apertura y cierre operativo se realiza también desde el dispositivo Android.</b><p class="small">Cada vendedor abre su caja, el sistema calcula lo vendido, premios pagados, entrega al banquero y efectivo esperado; luego registra el cierre y la diferencia.</p></div><div class="grid"><div class="card"><div class="small">Vendido</div><div class="kpi">RD$ ${d.stats.sold||0}</div></div><div class="card"><div class="small">Pagado</div><div class="kpi">RD$ ${d.stats.paid||0}</div></div><div class="card"><div class="small">Balance</div><div class="kpi">RD$ ${(d.stats.sold||0)-(d.stats.paid||0)}</div></div></div><div class="card row"><select id="ctype" class="inp"><option value="ingreso">Ingreso</option><option value="egreso">Egreso</option></select><input id="camount" class="inp" type="number" placeholder="Monto"><input id="cconcept" class="inp" placeholder="Concepto"><button class="btn" onclick="cashMovement()">Guardar movimiento</button><button class="btn" onclick="vf170ExportBackup()">Exportar backup</button></div><div class="card"><h2>Sesiones de caja Android</h2><div class="vf155-table-scroll"><table class="table"><tr><th>Usuario</th><th>Banca</th><th>Apertura</th><th>Cierre</th><th>Fondo</th><th>Diferencia</th><th>Estado</th></tr>${d.cashSessions.map(x=>`<tr><td>${vf152Esc(x.username||x.userId)}</td><td>${x.branchId}</td><td>${fmtDt(x.openedAt)}</td><td>${x.closedAt?fmtDt(x.closedAt):'—'}</td><td>RD$ ${Number(x.openingAmount||0).toLocaleString('es-DO')}</td><td>${x.difference==null?'—':'RD$ '+Number(x.difference).toLocaleString('es-DO')}</td><td>${x.closedAt?'<span class="vf155-state off">🔒 Cerrada</span>':'<span class="vf155-state ok">🟢 Abierta</span>'}</td></tr>`).join('')||'<tr><td colspan="7">Sin sesiones.</td></tr>'}</table></div></div><h2>Movimientos manuales</h2>${table(d.cashMovements||[],['createdAt','type','amount','concept','branchId','userId'])}`);
@@ -2753,7 +2731,7 @@ if(state.tab==='syncapk')return layout(`<h1>Sincronización y Control APK</h1><d
 </label>
 <div id="otaUploadInfo" class="small" style="margin:6px 0 10px">
   Seleccione la APK firmada que desea publicar.
-</div><input id="apkRelUrl" class="inp" placeholder="URL descarga APK" value="${d.settings.apkRelease?.url||''}"><input id="apkRelNotes" class="inp" placeholder="Notas de versión" value="${d.settings.apkRelease?.notes||''}"><label><input id="apkRelMandatory" type="checkbox" ${d.settings.apkRelease?.mandatory?'checked':''}> Actualización obligatoria</label><br><label><input id="apkSetMinVersion" type="checkbox"> También fijar como versión mínima</label><br><br><button class="btn" onclick="otaUploadApkV1()">Subir y publicar APK</button><button class="btn" onclick="publishApkRelease()">Publicar versión</button><button class="btn ghost" onclick="notifyApkUpdate(false)">Notificar actualización</button><button class="btn danger" onclick="notifyApkUpdate(true)">Forzar actualización</button></div><div class="card vf155-rd-sync-card"><h2>🇩🇴 Resultados automáticos RD</h2><p>Importa desde fuentes activas del backend. Si no existe ninguna fuente activa, usa Demo RD de prueba.</p><label><input type="checkbox" id="vf155AutoRdEnabled" ${d.settings.resultAutoSyncEnabled!==false?'checked':''}> Auto-importación habilitada</label><div class="vf155-actions" style="margin-top:10px"><button class="btn" onclick="importRDResults()">🔄 Importar ahora</button><button class="btn ghost" onclick="vf155LoadRdStatus()">📡 Actualizar estado</button><button class="btn ghost" onclick="vf155SaveAutoRd()">💾 Guardar automático</button></div><div id="vf155RdStatusBox" class="vf155-rd-status"><span class="small">Última sincronización: ${vf152Esc(d.settings.lastResultSyncAt||'Sin ejecutar')}</span></div></div><div class="card" style="border-color:#ef4444"><h2>🛡 Anti-fraude (reloj y validación)</h2><p class="small">Bloquea venta, validación y pago si el reloj del APK no coincide con el servidor.</p><label><input type="checkbox" id="reqTimeSync" ${d.settings.requireTimeSync!==false?'checked':''}> Exigir sincronía fecha/hora con servidor</label><br><label class="small">Tolerancia máxima (segundos)</label><input id="maxClockSkew" class="inp" type="number" min="30" max="600" value="${d.settings.maxClockSkewSeconds??120}"><br><button class="btn" onclick="saveAntiFraudSettings()">Guardar anti-fraude</button><p class="small">Recomendado: offline = Nunca · tolerancia 120 s · hora automática en Android.</p></div><div class="card"><h2>Control remoto</h2><p>Para bloquear un APK usa Dispositivos → Bloquear. El POS/APK recibirá <b>force_logout</b> por WebSocket al instante.</p></div>`);
+</div><input id="apkRelUrl" class="inp" placeholder="URL descarga APK" value="${d.settings.apkRelease?.url||''}"><input id="apkRelNotes" class="inp" placeholder="Notas de versión" value="${d.settings.apkRelease?.notes||''}"><label><input id="apkRelMandatory" type="checkbox" ${d.settings.apkRelease?.mandatory?'checked':''}> Actualización obligatoria</label><br><label><input id="apkSetMinVersion" type="checkbox"> También fijar como versión mínima</label><br><br><button class="btn" onclick="otaUploadApkV1()">Subir y publicar APK</button><button class="btn" onclick="publishApkRelease()">Publicar versión</button><button class="btn ghost" onclick="notifyApkUpdate(false)">Notificar actualización</button><button class="btn danger" onclick="notifyApkUpdate(true)">Forzar actualización</button></div><div class="card" style="border-color:#ef4444"><h2>🛡 Anti-fraude (reloj y validación)</h2><p class="small">Bloquea venta, validación y pago si el reloj del APK no coincide con el servidor.</p><label><input type="checkbox" id="reqTimeSync" ${d.settings.requireTimeSync!==false?'checked':''}> Exigir sincronía fecha/hora con servidor</label><br><label class="small">Tolerancia máxima (segundos)</label><input id="maxClockSkew" class="inp" type="number" min="30" max="600" value="${d.settings.maxClockSkewSeconds??120}"><br><button class="btn" onclick="saveAntiFraudSettings()">Guardar anti-fraude</button><p class="small">Recomendado: offline = Nunca · tolerancia 120 s · hora automática en Android.</p></div><div class="card"><h2>Control remoto</h2><p>Para bloquear un APK usa Dispositivos → Bloquear. El POS/APK recibirá <b>force_logout</b> por WebSocket al instante.</p></div>`);
 
 if(state.tab==='limites')return layout(`<h1>Límites especiales y permisos POS</h1>
 <div class="grid">
@@ -3545,88 +3523,7 @@ async function vf170ExportBackup(){
 }
 
 
-async function importSources(){
-  const r=await api('/api/results/import-sources',{method:'POST'});
-  if(!r.ok){
-    const details=(r.details||[]).map(d=>`• ${d.sourceName||d.source||'Fuente'}: ${d.message||d.error||'Sin resultados'}`).join('\n');
-    return alert((r.message||'Error importando')+(details?'\n\n'+details:''));
-  }
-  const details=(r.details||[]).map(d=>`• ${d.sourceName||d.source||'Fuente'}: ${Number(d.imported||0)} nuevos, ${Number(d.corrected||0)} corregidos, ${Number(d.conflicts||0)} conflictos`).join('\n');
-  alert(`Fuentes sincronizadas: ${Number(r.usedSourceNames?.length||0)}\nImportados: ${Number(r.imported||0)}\nCorregidos: ${Number(r.corrected||0)}\nConflictos: ${Number(r.conflicts||0)}\nTickets recalculados: ${Number(r.touched||0)}${details?'\n\n'+details:''}`);
-  await refresh();
-}
 async function importDemoResult(){const r=await api('/api/results/import-demo',{method:'POST'}); if(!r.ok)return alert(r.message||'Error'); alert('Resultado demo importado. Tickets recalculados: '+r.touched); refresh();}
-async function saveSource(){
-  const name=document.getElementById('fsname')?.value?.trim();
-  const type=document.getElementById('fstype')?.value||'json';
-  const url=document.getElementById('fsurl')?.value?.trim()||'';
-  const priority=Number(document.getElementById('fspriority')?.value||1);
-  const lotteryId=Number(document.getElementById('fslottery')?.value||0)||null;
-  if(!name)return alert('Escribe un nombre para la fuente');
-  if(type!=='dgii-rd'&&!url)return alert('URL requerida para este tipo de fuente');
-  const finalUrl=type==='dgii-rd'?'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest':url;
-  const r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({name,type,url:finalUrl,priority,lotteryId,active:true,autoCreateLotteries:true})});
-  if(!r.ok)return alert(r.message||'Error guardando fuente');
-  const sync=r.sync||{};
-  alert(`Fuente guardada y sincronizada: ${name}\nImportados: ${Number(sync.imported||0)}\nCorregidos: ${Number(sync.corrected||0)}\nConflictos: ${Number(sync.conflicts||0)}`);
-  await refresh();
-}
-async function testSource(){
-  const type=document.getElementById('fstype')?.value||'json';
-  let url=document.getElementById('fsurl')?.value?.trim();
-  if(type==='dgii-rd') url='https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest';
-  if(!url)return alert('URL requerida para probar');
-  const lotteryId=Number(document.getElementById('fslottery')?.value||0)||null;
-  const r=await api('/api/result-sources/test',{method:'POST',body:JSON.stringify({url,type,lotteryId})});
-  if(r.ok) alert('✓ Conexión exitosa\n\nVista previa:\n'+(r.data?.preview||'(sin datos)'));
-  else alert('✗ Error: '+(r.message||'No se pudo conectar'));
-}
-function tableSourceActions(sources,lotteries){
-  if(!sources||!sources.length)return '<p class="small">Sin fuentes configuradas. Agrega una URL arriba y guárdala.</p>';
-  const lotOpts=(selected)=>'<option value="">Detectar desde URL</option>'+(lotteries||[]).map(l=>`<option value="${l.id}" ${Number(selected)===Number(l.id)?'selected':''}>${branchNameEsc(l.name)}</option>`).join('');
-  return `<div class="source-admin-list">${sources.map(s=>`<div class="card source-admin-row" data-source-id="${s.id}"><div class="source-admin-grid"><input id="src_name_${s.id}" class="inp" value="${branchNameEsc(s.name)}" placeholder="Nombre"><select id="src_type_${s.id}" class="inp"><option value="dgii-rd" ${s.type==='dgii-rd'?'selected':''}>dgii-rd</option><option value="json" ${s.type==='json'?'selected':''}>JSON</option><option value="csv" ${s.type==='csv'?'selected':''}>CSV</option><option value="xml" ${s.type==='xml'?'selected':''}>XML</option><option value="web" ${s.type==='web'?'selected':''}>Web</option></select><input id="src_url_${s.id}" class="inp source-url" value="${branchNameEsc(s.url||'')}" placeholder="URL"><select id="src_lottery_${s.id}" class="inp">${lotOpts(s.lotteryId)}</select><input id="src_priority_${s.id}" class="inp" type="number" value="${Number(s.priority||1)}" min="1" placeholder="Prioridad"></div><div class="small" style="margin-top:6px">Estado: <b style="color:${s.lastStatus==='OK'?'#22c55e':s.lastStatus==='ERROR'?'#ef4444':'#94a3b8'}">${s.lastStatus||'—'}</b> · Última sync: ${s.lastRunAt?fmtDt(s.lastRunAt):'Nunca'} · Nuevos: ${Number(s.lastImported||0)} · Corregidos: ${Number(s.lastCorrected||0)} · Conflictos: ${Number(s.lastConflicts||0)}</div><div class="row source-admin-actions"><button class="btn smallbtn" onclick="saveExistingSource('${s.id}')">💾 Guardar cambios</button><button class="btn ghost smallbtn" onclick="testExistingSource('${s.id}')">🔌 Probar URL</button><button class="btn ghost smallbtn" onclick="syncExistingSource('${s.id}')">🔄 Sincronizar</button><button class="btn smallbtn" onclick="toggleSource('${s.id}',${!s.active})">${s.active?'Desactivar':'Activar'}</button><button class="btn danger smallbtn" onclick="deleteSource('${s.id}')">Eliminar</button></div></div>`).join('')}</div>`;
-}
-async function saveExistingSource(id,refreshAfter=true){
-  const body={name:document.getElementById('src_name_'+id)?.value?.trim()||'',type:document.getElementById('src_type_'+id)?.value||'json',url:document.getElementById('src_url_'+id)?.value?.trim()||'',lotteryId:Number(document.getElementById('src_lottery_'+id)?.value||0)||null,priority:Number(document.getElementById('src_priority_'+id)?.value||1)};
-  if(!body.name){alert('Nombre requerido');return false} if(body.type!=='dgii-rd'&&!body.url){alert('URL requerida');return false}
-  const r=await api('/api/result-sources/'+id,{method:'PATCH',body:JSON.stringify(body)});if(!r.ok){alert(r.message||'No se guardó');return false}
-  if(refreshAfter){
-    const sync=r.sync||{};
-    alert('Fuente guardada y sincronizada\nImportados: '+Number(sync.imported||0)+'\nCorregidos: '+Number(sync.corrected||0)+'\nConflictos: '+Number(sync.conflicts||0)+'\nTickets recalculados: '+Number(sync.touched||0));
-    await refresh();
-  }
-  return true;
-}
-async function testExistingSource(id){
-  const type=document.getElementById('src_type_'+id)?.value||'json';let url=document.getElementById('src_url_'+id)?.value?.trim()||'';if(type==='dgii-rd'&&!url)url='https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest';const lotteryId=Number(document.getElementById('src_lottery_'+id)?.value||0)||null;if(!url)return alert('URL requerida');
-  const r=await api('/api/result-sources/test',{method:'POST',body:JSON.stringify({url,type,lotteryId})});alert(r.ok?'✓ '+(r.message||'Conexión correcta')+'\n\n'+(r.data?.preview||''):'✗ '+(r.message||'No conecta'));
-}
-async function syncExistingSource(id){
-  await saveExistingSource(id,true);
-}
-async function toggleSource(id,active){
-  const r=await api('/api/result-sources/'+id,{method:'PATCH',body:JSON.stringify({active})});
-  if(!r.ok)return alert(r.message||'Error');
-  refresh();
-}
-async function deleteSource(id){
-  const source=(state.data?.resultSources||[]).find(item=>String(item.id)===String(id));
-  const name=source?.name||'esta fuente';
-  if(!confirm(`¿Eliminar "${name}"?\n\nSe eliminarán sus resultados exclusivos y las loterías automáticas sin uso.\nLos resultados manuales y los respaldados por otra fuente permanecerán.\nLos ligados a tickets pagados quedarán protegidos para revisión.`))return;
-  const r=await api('/api/result-sources/'+id,{method:'DELETE'});
-  if(!r.ok)return alert(r.message||'Error eliminando la fuente');
-  const c=r.cleanup||{};
-  alert(`Fuente eliminada: ${name}\n\nResultados eliminados: ${Number(c.removedResults||0)}\nRespaldados por otra fuente: ${Number(c.detached||0)}\nProtegidos por pagos: ${Number(c.protectedPaidResults||0)}\nLoterías fantasma eliminadas: ${Number(c.removedLotteries||0)}\nTickets recalculados: ${Number(c.recalculatedTickets||0)}`);
-  await refresh();
-}
-async function cleanupGhostResults(){
-  if(!confirm('¿Buscar y eliminar resultados automáticos cuya fuente ya no existe?\n\nLos resultados manuales no se modificarán y los ligados a tickets pagados quedarán protegidos.'))return;
-  const r=await api('/api/results/cleanup-orphans',{method:'POST',body:'{}'});
-  if(!r.ok)return alert(r.message||'No se pudo realizar la limpieza');
-  const c=r.cleanup||{};
-  alert(`Limpieza terminada\n\nFantasmas encontrados: ${Number(c.found||0)}\nResultados eliminados: ${Number(c.removedResults||0)}\nProtegidos por pagos: ${Number(c.protectedPaidResults||0)}\nLoterías eliminadas: ${Number(c.removedLotteries||0)}\nTickets recalculados: ${Number(c.recalculatedTickets||0)}`);
-  await refresh();
-}
 async function publishApkRelease(){
   const body={version:apkRelVersion.value.trim(),url:apkRelUrl.value.trim(),notes:apkRelNotes.value.trim(),mandatory:apkRelMandatory.checked,setMinimum:apkSetMinVersion.checked};
   const r=await api('/api/apk/release',{method:'POST',body:JSON.stringify(body)});
@@ -3643,16 +3540,6 @@ async function notifyApkUpdate(force){
 }
 async function saveScreenPermissions(){const resumen=readCheckbox('permResumen',state.data?.settings?.screenPermissions?.resumen!==false); const detalle=readCheckbox('permDetalle',state.data?.settings?.screenPermissions?.detalle!==false); const r=await api('/api/settings/screen-permissions',{method:'PATCH',body:JSON.stringify({resumen,detalle})}); if(!r.ok)return alert(r.message); alert('Permisos de APK actualizados'); await refresh();}
 async function saveAntiFraudSettings(){const requireTimeSync=readCheckbox('reqTimeSync',true); const maxClockSkewSeconds=Number(document.getElementById('maxClockSkew')?.value||120); const r=await api('/api/settings',{method:'PATCH',body:JSON.stringify({requireTimeSync,maxClockSkewSeconds})}); if(!r.ok)return alert(r.message); alert('Anti-fraude guardado'); await refresh();}
-async function importRDResults(){
-  const r=await api('/api/results/import-rd',{method:'POST',body:JSON.stringify({})});
-  if(!r.ok){
-    const details=(r.details||[]).map(x=>'• '+(x.sourceName||x.source||'Fuente')+': '+(x.error||'Error')).join('\n');
-    return alert((r.message||'No se pudo importar')+(details?'\n\n'+details:''));
-  }
-  const details=(r.details||[]).map(x=>'• '+(x.sourceName||x.source||'Fuente')+': '+(x.ok===false?'ERROR':'OK')+' · '+Number(x.imported||0)+' importado(s)').join('\n');
-  alert('Modo: '+(r.mode||'—')+'\nImportados: '+Number(r.imported||0)+' · Recalculados: '+Number(r.touched||0)+(details?'\n\n'+details:''));
-  await refresh(); setTimeout(vf155LoadRdStatus,60);
-}
 let adminWs=null, adminWsConnected=false, adminWsTicketRequest=null, adminWsReconnectTimer=null;
 function vf260ScheduleAdminWsReconnect(){clearTimeout(adminWsReconnectTimer);if(token)adminWsReconnectTimer=setTimeout(connectAdminWs,5000)}
 function connectAdminWs(){
@@ -3695,7 +3582,7 @@ let vf155TicketCurrentCode='';
 async function vf155OpenAdminModule(tab){
   const target=resolveAdminTab(tab); setAdminTab(target); state._resetScrollOnNextRender=true;
   try{render();}catch(e){console.error('[V155 MODULE] render',e)}
-  try{const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok===false)throw new Error(next.message||'No se pudo cargar'); state.data=next; if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices; if(target==='syncapk')setTimeout(vf155LoadRdStatus,30);}
+  try{const next=await api('/api/bootstrap?_='+Date.now()); if(next?.ok===false)throw new Error(next.message||'No se pudo cargar'); state.data=next; if(next.user)state.user=next.user;if(next.role)state.role=next.role;if(Array.isArray(next.adminServices))state.adminServiceDefs=next.adminServices;}
   catch(e){console.error('[V155 MODULE]',target,e); alert('No se pudo actualizar '+target+': '+String(e?.message||e));}
 }
 function vf155BindIndependentMenuButtons(){
@@ -3750,8 +3637,6 @@ function vf155ShowThermalModal(title,thermal,note=''){
 }
 function vf155CloseThermalModal(){const host=document.getElementById('vf155ThermalModalHost');if(host)host.innerHTML='';document.body.classList.remove('vf155-modal-open');}
 
-async function vf155LoadRdStatus(){const box=document.getElementById('vf155RdStatusBox');if(!box)return;box.innerHTML='<span class="small">Consultando backend…</span>';const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r.ok){box.innerHTML='<span class="vf155-state off">❌ '+vf152Esc(r.message||'Sin estado')+'</span>';return;}const d=r.data||{};box.innerHTML=`<div class="vf155-rd-grid"><div><small>Modo</small><b>${d.mode==='FUENTES_BACKEND'?'🌐 Fuentes backend':'⚠ Sin fuentes activas'}</b></div><div><small>Fuentes activas</small><b>${Number(d.activeSourceCount||0)}</b></div><div><small>Intervalo</small><b>${Number(d.intervalMinutes||5)} min</b></div><div><small>Última sync</small><b>${vf152Esc(d.lastResultSyncAt||'Nunca')}</b></div></div>${(d.activeSources||[]).map(x=>`<div class="small vf155-rd-source">${x.lastStatus==='OK'?'✅':'⚠️'} <b>${vf152Esc(x.name)}</b> · prioridad ${x.priority} · ${vf152Esc(x.lastStatus||'—')}${x.lastError?' · '+vf152Esc(x.lastError):''}</div>`).join('')||'<p class="small">Sin fuente activa: configure y acepte una vista previa antes de sincronizar.</p>'}`;}
-async function vf155SaveAutoRd(){const enabled=!!document.getElementById('vf155AutoRdEnabled')?.checked;const r=await api('/api/settings',{method:'PATCH',body:JSON.stringify({resultAutoSyncEnabled:enabled})});if(!r.ok)return alert(r.message||'No se pudo guardar');alert('✅ Resultados automáticos RD '+(enabled?'activados':'desactivados'));await refresh();}
 
 async function vf155SaveLimitsPro(){const btn=document.getElementById('vf155SaveLimitsButton');if(btn){btn.disabled=true;btn.textContent='Guardando…'}try{const limits={maxTicketAmount:Number(document.getElementById('lim_ticket')?.value||document.getElementById('maxTicketAmount')?.value||5000),maxPlayAmount:Number(document.getElementById('lim_play')?.value||document.getElementById('maxPlayAmount')?.value||1000),maxDirecto:Number(document.getElementById('lim_directo')?.value||document.getElementById('maxDirecto')?.value||1000),maxPale:Number(document.getElementById('lim_pale')?.value||document.getElementById('maxPale')?.value||500),maxSuperpale:Number(document.getElementById('lim_superpale')?.value||document.getElementById('maxSuperpale')?.value||500),maxTripleta:Number(document.getElementById('lim_tripleta')?.value||document.getElementById('maxTripleta')?.value||200),maxPega4:Number(document.getElementById('lim_pega4')?.value||document.getElementById('maxPega4')?.value||100),blockClosedLotteries:true};for(const [k,v] of Object.entries(limits)){if(k!=='blockClosedLotteries'&&(!Number.isFinite(v)||v<0))return alert('Revise el límite '+k);}const body={limits};const cancelEl=document.getElementById('lim_cancel');if(cancelEl)body.cancelLimitMinutes=Number(cancelEl.value||30);const r=await api('/api/settings',{method:'PATCH',body:JSON.stringify(body)});if(!r.ok)return alert(r.message||'No se pudieron guardar los límites');alert('✅ Límites PRO guardados y sincronizados con POS/APK');await refresh();}finally{if(btn){btn.disabled=false;btn.textContent='💾 Guardar límites PRO'}}}
 
@@ -3928,50 +3813,18 @@ async function vf183AssignDesignMaster(id){if(!confirm('¿Aplicar este diseño a
 async function vf183DeleteDesign(id){if(!confirm('¿Eliminar esta plantilla personalizada?'))return;const r=await api('/api/admin-designs/'+encodeURIComponent(id),{method:'DELETE'});if(!r.ok)return alert(r.message||'No se pudo eliminar');state.vf183DesignEditId='';alert('Diseño eliminado');await refresh()}
 function vf183DesignTabHtml(d){return `<div class="card" style="border-color:#94a3b8"><h2>Diseño del sistema</h2><p class="small">Los diseños del panel y los diseños del APK se seleccionan aquí, dentro del menú principal. Son independientes: cambiar el panel no modifica el APK y cambiar el APK no modifica el panel.</p></div>`+vf183DesignManagerHtml(d)+vf183PosDesignTemplate(d)}
 
-function vf183SourceDefaults(type){
-  type=String(type||'json');if(type==='web')return {rowSelector:'.resultado',lottery:'.loteria',date:'.fecha',time:'.hora',first:'.primero',second:'.segundo',third:'.tercero',drawName:'.sorteo'};
-  if(type==='xml')return {rowSelector:'resultado|result|item',lottery:'loteria|lottery|nombre',date:'fecha|date',time:'hora|time',first:'primero|first|numero1',second:'segundo|second|numero2',third:'tercero|third|numero3',drawName:'sorteo|drawName'};
-  return {rowsPath:'',rowSelector:'',lottery:'lotteryId|loteriaId|lottery|loteria|lotteryName|nombreLoteria',date:'date|fecha|drawDate',time:'time|hora|drawTime|sorteo_hora',first:'first|primero|numero1|number1|n1|resultado|result',second:'second|segundo|numero2|number2|n2',third:'third|tercero|numero3|number3|n3',drawName:'drawName|sorteo_nombre|sorteo'};
-}
-function vf183SourceEditorHtmlLegacyV183(prefix,s={},lotteries=[]){
-  const type=String(s.type||'json'),m={...vf183SourceDefaults(type),...(s.mapping||{})},v=s.validation||{};const lotOpts='<option value="">Detectar o crear desde la fuente</option>'+lotteries.map(l=>`<option value="${l.id}" ${Number(s.lotteryId)===Number(l.id)?'selected':''}>${vf152Esc(l.name)}</option>`).join('');
-  return `<div class="vf183-source-grid"><label>Nombre<input id="${prefix}name" class="inp" value="${vf152Esc(s.name||'')}" placeholder="Nombre de la fuente"></label><label>Tipo<select id="${prefix}type" class="inp" onchange="vf183ApplySourceDefaults('${prefix}')"><option value="dgii-rd" ${type==='dgii-rd'?'selected':''}>🇩🇴 dgii-rd</option><option value="json" ${type==='json'?'selected':''}>JSON</option><option value="csv" ${type==='csv'?'selected':''}>CSV</option><option value="xml" ${type==='xml'?'selected':''}>XML</option><option value="web" ${type==='web'?'selected':''}>Página Web/HTML</option></select></label><label>Prioridad<input id="${prefix}priority" class="inp" type="number" min="1" value="${Number(s.priority||1)}"></label><label>Lotería fija<select id="${prefix}lottery" class="inp">${lotOpts}</select></label><label class="vf183-source-wide">URL<input id="${prefix}url" class="inp" value="${vf152Esc(s.url||'')}" placeholder="https://..."></label></div><details ${s.id?'':'open'} style="margin-top:10px"><summary><b>Configurar cómo leer esta página</b></summary><div class="vf183-source-grid" style="margin-top:10px"><label>Ruta de filas JSON<input id="${prefix}rowsPath" class="inp" value="${vf152Esc(m.rowsPath||'')}" placeholder="data.resultados"></label><label>Selector/fila HTML o XML<input id="${prefix}rowSelector" class="inp" value="${vf152Esc(m.rowSelector||'')}" placeholder=".resultado o resultado"></label><label class="vf183-source-wide">Patrón regex de cada fila (opcional)<input id="${prefix}rowPattern" class="inp" value="${vf152Esc(m.rowPattern||'')}" placeholder="re:... o expresión con grupo"></label><label>Campo/selector lotería<input id="${prefix}mapLottery" class="inp" value="${vf152Esc(m.lottery||'')}"></label><label>Campo/selector fecha<input id="${prefix}mapDate" class="inp" value="${vf152Esc(m.date||'')}"></label><label>Campo/selector hora<input id="${prefix}mapTime" class="inp" value="${vf152Esc(m.time||'')}"></label><label>Campo/selector 1ro<input id="${prefix}mapFirst" class="inp" value="${vf152Esc(m.first||'')}"></label><label>Campo/selector 2do<input id="${prefix}mapSecond" class="inp" value="${vf152Esc(m.second||'')}"></label><label>Campo/selector 3ro<input id="${prefix}mapThird" class="inp" value="${vf152Esc(m.third||'')}"></label><label>Campo/selector sorteo<input id="${prefix}mapDraw" class="inp" value="${vf152Esc(m.drawName||'')}"></label><label>Formato de fecha<select id="${prefix}dateFormat" class="inp"><option value="auto" ${(v.dateFormat||'auto')==='auto'?'selected':''}>Automático</option><option value="dmy" ${v.dateFormat==='dmy'?'selected':''}>Día/Mes/Año</option><option value="mdy" ${v.dateFormat==='mdy'?'selected':''}>Mes/Día/Año</option><option value="ymd" ${v.dateFormat==='ymd'?'selected':''}>Año/Mes/Día</option></select></label><label>Máximo días antiguos<input id="${prefix}maxAge" class="inp" type="number" min="0" max="365" value="${Number(v.maxAgeDays??10)}"></label><label>Gracia hora futura (min)<input id="${prefix}futureGrace" class="inp" type="number" min="0" max="180" value="${Number(v.futureGraceMinutes??10)}"></label><label><input id="${prefix}requireThree" type="checkbox" ${v.requireThreeNumbers!==false?'checked':''}> Exigir los 3 números</label><label><input id="${prefix}requireTime" type="checkbox" ${v.requireTime===true?'checked':''}> Exigir hora</label><label><input id="${prefix}allowFallback" type="checkbox" ${v.allowServerDateFallback===true?'checked':''}> Usar fecha servidor si falta</label><label class="vf183-source-wide">Palabras adicionales bloqueadas<textarea id="${prefix}blockedWords" class="inp" rows="2" placeholder="publicidad, promo, ejemplo">${vf152Esc(Array.isArray(v.blockedWords)?v.blockedWords.join(', '):'')}</textarea></label></div></details>`;
-}
-function vf183ApplySourceDefaults(prefix){const d=vf183SourceDefaults(document.getElementById(prefix+'type')?.value);for(const [key,val] of Object.entries({rowsPath:d.rowsPath||'',rowSelector:d.rowSelector||'',mapLottery:d.lottery||'',mapDate:d.date||'',mapTime:d.time||'',mapFirst:d.first||'',mapSecond:d.second||'',mapThird:d.third||'',mapDraw:d.drawName||''})){const e=document.getElementById(prefix+key);if(e)e.value=val}}
-function vf183ReadSourceLegacyV183(prefix){const type=document.getElementById(prefix+'type')?.value||'json';let url=document.getElementById(prefix+'url')?.value?.trim()||'';if(type==='dgii-rd'&&!url)url='https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest';return {name:document.getElementById(prefix+'name')?.value?.trim()||'',type,url,priority:Number(document.getElementById(prefix+'priority')?.value||1),lotteryId:Number(document.getElementById(prefix+'lottery')?.value||0)||null,autoCreateLotteries:true,mapping:{rowsPath:document.getElementById(prefix+'rowsPath')?.value?.trim()||'',rowSelector:document.getElementById(prefix+'rowSelector')?.value?.trim()||'',rowPattern:document.getElementById(prefix+'rowPattern')?.value?.trim()||'',lottery:document.getElementById(prefix+'mapLottery')?.value?.trim()||'',date:document.getElementById(prefix+'mapDate')?.value?.trim()||'',time:document.getElementById(prefix+'mapTime')?.value?.trim()||'',first:document.getElementById(prefix+'mapFirst')?.value?.trim()||'',second:document.getElementById(prefix+'mapSecond')?.value?.trim()||'',third:document.getElementById(prefix+'mapThird')?.value?.trim()||'',drawName:document.getElementById(prefix+'mapDraw')?.value?.trim()||''},validation:{dateFormat:document.getElementById(prefix+'dateFormat')?.value||'auto',maxAgeDays:Number(document.getElementById(prefix+'maxAge')?.value||10),futureGraceMinutes:Number(document.getElementById(prefix+'futureGrace')?.value||10),requireThreeNumbers:!!document.getElementById(prefix+'requireThree')?.checked,requireTime:!!document.getElementById(prefix+'requireTime')?.checked,allowServerDateFallback:!!document.getElementById(prefix+'allowFallback')?.checked,allowFutureDate:false,blockedWords:String(document.getElementById(prefix+'blockedWords')?.value||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean)}}}
-function vf183ValidateSourceDraft(d){if(!d.name)return 'Escriba el nombre de la fuente';if(d.type!=='dgii-rd'&&!d.url)return 'La URL es obligatoria';if(d.type!=='dgii-rd'&&!d.mapping.first)return 'Indique cómo encontrar el primer número';if(d.type!=='dgii-rd'&&!d.mapping.date&&!d.validation.allowServerDateFallback)return 'Indique cómo encontrar la fecha o active la fecha del servidor';return ''}
-function vf183PreviewModalHtml(){const x=state.vf183SourcePreview;if(!x)return '';const r=x.response||{},c=r.candidates||[],bad=r.rejected||[];return `<div class="vf155-modal-overlay" onclick="if(event.target===this)vf183CloseSourcePreview()"><div class="vf155-modal-window" style="max-width:1150px"><div class="vf155-modal-head"><div><span class="small">VISTA PREVIA OBLIGATORIA</span><h2>${vf152Esc(x.draft?.name||'Fuente')}</h2></div><button class="vf155-modal-x" onclick="vf183CloseSourcePreview()">×</button></div><div class="grid"><div class="card"><small>Filas detectadas</small><div class="kpi">${Number(r.totalRows||0)}</div></div><div class="card"><small>Números válidos</small><div class="kpi" style="color:#22c55e">${c.length}</div></div><div class="card"><small>Bloqueados</small><div class="kpi" style="color:#ef4444">${bad.length}</div></div></div><div class="card"><h3>Números que se aceptarán</h3><div class="vf155-table-scroll"><table class="table vf183-preview-table"><tr><th>Lotería</th><th>Fecha</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>Evidencia</th></tr>${c.map(y=>`<tr><td>${vf152Esc(y.lottery||y.lotteryId)}</td><td>${vf152Esc(y.date)}</td><td>${vf152Esc(formatAdminClock12(y.drawTime))}</td><td><b>${vf152Esc(y.first)}</b></td><td>${vf152Esc(y.second||'—')}</td><td>${vf152Esc(y.third||'—')}</td><td class="small vf183-evidence">${vf152Esc(y.evidence||'')}</td></tr>`).join('')||'<tr><td colspan="7">No se detectó ningún resultado válido. No debe aceptarse.</td></tr>'}</table></div></div>${bad.length?`<details class="card"><summary><b>Contenido bloqueado por protección (${bad.length})</b></summary><div class="vf155-table-scroll"><table class="table"><tr><th>Fila</th><th>Motivo</th><th>Evidencia</th></tr>${bad.map(y=>`<tr><td>${Number(y.row||0)}</td><td style="color:#fca5a5">${vf152Esc(y.reason||'')}</td><td class="small vf183-evidence">${vf152Esc(y.evidence||'')}</td></tr>`).join('')}</table></div></details>`:''}<div class="vf155-modal-actions"><button class="btn" ${c.length?'':'disabled'} onclick="vf183AcceptSourcePreview()">✅ Aceptar configuración y números</button><button class="btn ghost" onclick="vf183CloseSourcePreview()">Volver a editar</button></div></div></div>`}
-function vf183ShowSourcePreview(payload){state.vf183SourcePreview=payload;let h=document.getElementById('vf183SourcePreviewHost');if(!h){h=document.createElement('div');h.id='vf183SourcePreviewHost';document.body.appendChild(h)}h.innerHTML=vf183PreviewModalHtml();document.body.classList.add('vf155-modal-open')}
-function vf183CloseSourcePreview(){state.vf183SourcePreview=null;const h=document.getElementById('vf183SourcePreviewHost');if(h)h.innerHTML='';document.body.classList.remove('vf155-modal-open')}
-async function vf183PreviewNewSource(){if(!isSuperAdmin())return alert('Solo el Master puede aceptar fuentes');const draft=vf183ReadSource('fs');const err=vf183ValidateSourceDraft(draft);if(err)return alert(err);const r=await api('/api/result-sources/preview',{method:'POST',body:JSON.stringify(draft)});if(!r.ok)return alert(r.message||'No se pudo generar la vista previa');vf183ShowSourcePreview({mode:'new',draft,response:r})}
-async function vf183PreviewExistingSource(id){if(!isSuperAdmin())return alert('Solo el Master puede aceptar fuentes');const prefix='src_'+id+'_',draft=vf183ReadSource(prefix),err=vf183ValidateSourceDraft(draft);if(err)return alert(err);const r=await api('/api/result-sources/'+encodeURIComponent(id)+'/preview',{method:'POST',body:JSON.stringify(draft)});if(!r.ok)return alert(r.message||'No se pudo generar la vista previa');vf183ShowSourcePreview({mode:'existing',id,draft,response:r})}
-async function vf183AcceptSourcePreview(){const x=state.vf183SourcePreview;if(!x)return;const token=x.response?.previewToken;if(!token)return alert('La vista previa venció. Genérela otra vez.');let r;if(x.mode==='new')r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({...x.draft,previewToken:token})});else r=await api('/api/result-sources/'+encodeURIComponent(x.id)+'/accept-preview',{method:'POST',body:JSON.stringify({patch:x.draft,previewToken:token})});if(!r.ok)return alert(r.message||'No se pudo aceptar');vf183CloseSourcePreview();const sync=r.sync||{};alert(`Fuente aceptada y activada\nNuevos: ${Number(sync.imported||0)}\nEn Revisión pendiente: ${Number(sync.conflicts||0)}\nBloqueados: ${Number(sync.rejected||0)}`);await refresh()}
-async function saveSource(){const draft=vf183ReadSource('fs'),err=vf183ValidateSourceDraft(draft);if(err)return alert(err);const r=await api('/api/result-sources',{method:'POST',body:JSON.stringify(draft)});if(!r.ok)return alert(r.message||'No se pudo guardar');alert('Fuente guardada como borrador inactivo. Use Vista previa para activarla.');await refresh()}
-async function testSource(){const draft=vf183ReadSource('fs'),err=vf183ValidateSourceDraft(draft);if(err)return alert(err);const r=await api('/api/result-sources/test',{method:'POST',body:JSON.stringify(draft)});if(!r.ok)return alert(r.message||'No se pudo probar');alert(`Conexión correcta\nFilas: ${Number(r.totalRows||0)}\nVálidos: ${(r.candidates||[]).length}\nBloqueados: ${(r.rejected||[]).length}`)}
-function tableSourceActions(sources,lotteries){if(!sources?.length)return '<p class="small">Sin fuentes configuradas.</p>';return `<div class="source-admin-list">${sources.map(s=>`<div class="card source-admin-row"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><div><h3 style="margin:0">${vf152Esc(s.name)}</h3><span class="vf183-chip" style="color:${s.mappingApprovedAt?'#22c55e':'#f59e0b'}">${s.mappingApprovedAt?'MAPEO APROBADO':'PENDIENTE DE VISTA PREVIA'}</span></div><div class="small">${s.active?'🟢 Activa':'⚪ Inactiva'} · ${vf152Esc(s.lastStatus||'—')}</div></div>${vf183SourceEditorHtml('src_'+s.id+'_',s,lotteries)}<div class="small" style="margin-top:8px">Última sincronización: ${s.lastRunAt?fmtDt(s.lastRunAt):'Nunca'} · Nuevos ${Number(s.lastImported||0)} · Revisión pendiente ${Number(s.lastConflicts||0)} · Bloqueados ${Number(s.lastRejected||0)}${s.lastError?`<br><span style="color:#fca5a5">${vf152Esc(s.lastError)}</span>`:''}</div><div class="row source-admin-actions"><button class="btn smallbtn" onclick="vf183PreviewExistingSource('${s.id}')">👁 Vista previa y aceptar</button><button class="btn ghost smallbtn" onclick="saveExistingSource('${s.id}')">💾 Guardar borrador</button><button class="btn ghost smallbtn" onclick="testExistingSource('${s.id}')">🔌 Probar</button><button class="btn ghost smallbtn" onclick="syncExistingSource('${s.id}')">🔄 Sincronizar</button><button class="btn danger smallbtn" onclick="deleteSource('${s.id}')">Eliminar</button></div></div>`).join('')}</div>`}
-async function saveExistingSource(id,refreshAfter=true){const draft=vf183ReadSource('src_'+id+'_'),err=vf183ValidateSourceDraft(draft);if(err){alert(err);return false}const r=await api('/api/result-sources/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(draft)});if(!r.ok){alert(r.message||'No se guardó');return false}alert(r.needsPreview?'Cambios guardados. La fuente quedó inactiva hasta revisar y aceptar la vista previa.':'Fuente actualizada.');if(refreshAfter)await refresh();return true}
-async function testExistingSource(id){const draft=vf183ReadSource('src_'+id+'_'),err=vf183ValidateSourceDraft(draft);if(err)return alert(err);const r=await api('/api/result-sources/test',{method:'POST',body:JSON.stringify(draft)});if(!r.ok)return alert(r.message||'No se pudo probar');alert(`Conexión correcta\nFilas: ${Number(r.totalRows||0)}\nVálidos: ${(r.candidates||[]).length}\nBloqueados: ${(r.rejected||[]).length}`)}
-async function syncExistingSource(id){const r=await api('/api/result-sources/'+encodeURIComponent(id)+'/sync',{method:'POST',body:'{}'});if(!r.ok)return alert(r.message||'No se pudo sincronizar');const x=r.sync||{};alert(`Sincronización terminada\nNuevos: ${Number(x.imported||0)}\nRevisión pendiente: ${Number(x.conflicts||0)}\nBloqueados: ${Number(x.rejected||0)}`);await refresh()}
-async function vf183SaveResultSyncSettings(){if(!isSuperAdmin())return alert('Solo el Master');const enabled=!!document.getElementById('vf183AutoSyncEnabled')?.checked,autoImportEverySeconds=Number(document.getElementById('vf183AutoSyncSeconds')?.value||30);const r=await api('/api/settings',{method:'PATCH',body:JSON.stringify({resultAutoSyncEnabled:enabled,autoImportEverySeconds})});if(!r.ok)return alert(r.message||'No se pudo guardar');alert('Sincronización automática actualizada');await refresh()}
-function vf183SourcesHtmlLegacyV183(d){const today=adminToday();if(state.resultFilterDates===undefined)state.resultFilterDates=[today];const rows=resultsViewList(d.results||[],80),seconds=Number(d.settings?.autoImportEverySeconds||30);return `<h1>Fuentes de resultados Web / HTML / XML / JSON / CSV</h1><div class="card" style="border-color:#f59e0b"><h2>⚡ Sincronización casi en tiempo real</h2><p>Las fuentes aprobadas se revisan automáticamente con intervalo configurable desde 15 segundos. Los resultados diferentes nunca reemplazan el oficial: pasan a Revisión pendiente.</p><div class="row"><label><input id="vf183AutoSyncEnabled" type="checkbox" ${d.settings?.resultAutoSyncEnabled!==false?'checked':''}> Activar sincronización automática</label><label>Intervalo segundos <input id="vf183AutoSyncSeconds" class="inp" type="number" min="15" max="3600" value="${seconds}" style="width:120px"></label><button class="btn" onclick="vf183SaveResultSyncSettings()">Guardar intervalo</button><button class="btn ghost" onclick="importSources()">🔄 Sincronizar todas ahora</button><button class="btn ghost" onclick="cleanupGhostResults()">🧹 Limpiar fantasmas</button></div><p class="small">Última sincronización: ${d.settings?.lastResultSyncAt?fmtDt(d.settings.lastResultSyncAt):'Sin registro'}</p></div><div class="card"><h2>Agregar fuente</h2><p class="small">Primero configure cómo leer la página. Después revise los números detectados y solo entonces acéptelos.</p>${vf183SourceEditorHtml('fs',{},d.lotteries||[])}<div class="row" style="margin-top:12px"><button class="btn" onclick="vf183PreviewNewSource()">👁 Vista previa obligatoria</button><button class="btn ghost" onclick="testSource()">🔌 Probar extracción</button><button class="btn ghost" onclick="saveSource()">💾 Guardar borrador</button></div></div><div class="card"><h2>Fuentes configuradas</h2>${tableSourceActions(d.resultSources||[],d.lotteries||[])}</div><div class="card"><h2>Resultados importados</h2>${resultFilterBarHtml()}<div class="vf155-table-scroll"><table class="table"><tr><th>Lotería</th><th>Sorteo</th><th>Fecha</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>Fuente</th></tr>${rows.map(r=>`<tr><td><b>${vf152Esc(r.lottery||r.lotteryId)}</b></td><td>${vf152Esc(r.drawName||'—')}</td><td>${vf152Esc(r.date)}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.first)}</b></td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${resultSourceBadge(r)}</td></tr>`).join('')||'<tr><td colspan="8">Sin resultados.</td></tr>'}</table></div></div>`}
-
-function vf183ResultNumbers(r){return [r?.first,r?.second,r?.third].filter(x=>x!==undefined&&x!==null&&String(x)!=='').map(v=>vf152Esc(v)).join(' · ')||'—'}
-function vf183ResultReviewHtml(d){if(!isSuperAdmin())return '';const list=Array.isArray(d.resultConflicts)?d.resultConflicts:[];return `<div class="card" style="border-color:${list.length?'#f59e0b':'#22c55e'}"><h2>🔎 Revisión pendiente <span class="vf183-chip">${list.length} pendiente(s)</span></h2><p class="small">Cuando una fuente envía números distintos, el sistema conserva el resultado oficial y coloca el candidato aquí. Nada se reemplaza sin decisión del Master.</p>${list.map(x=>{const existing=Array.isArray(x.existing)?x.existing:[];return `<div class="card vf183-review-card"><div class="row" style="justify-content:space-between"><div><b>${vf152Esc(x.candidate?.lottery||x.candidate?.lotteryId||'Resultado')}</b> · ${vf152Esc(x.candidate?.date||'')}<br><span class="small">Código de confirmación: <code>${vf152Esc(x.key||'')}</code></span></div><span class="vf183-chip" style="color:${Number(x.paidAffected||0)?'#ef4444':'#f59e0b'}">${Number(x.paidAffected||0)} ticket(s) pagado(s)</span></div><div class="grid" style="margin-top:8px"><div class="card"><small>Resultado oficial conservado</small><div class="kpi" style="font-size:22px">${existing.map(vf183ResultNumbers).join(' / ')||'—'}</div></div><div class="card"><small>Candidato de ${vf152Esc((x.sourceNames||[]).join(' + ')||x.candidate?.sourceName||'fuente')}</small><div class="kpi" style="font-size:22px;color:#f59e0b">${vf183ResultNumbers(x.candidate)}</div></div></div><p class="small">${vf152Esc(x.reason||'Resultado diferente detectado')}</p><div class="row"><button class="btn" onclick="vf183ApproveResultConflict('${vf152Esc(x.id)}')">✅ Aprobar candidato</button><button class="btn danger" onclick="vf183RejectResultConflict('${vf152Esc(x.id)}')">❌ Rechazar candidato</button></div></div>`}).join('')||( '<p style="color:#22c55e"><b>✓ No hay resultados diferentes pendientes.</b></p>')}</div>`}
-async function vf183RejectResultConflict(id){const note=prompt('Motivo para rechazar este resultado:','No coincide con el resultado oficial verificado');if(note===null)return;const r=await api('/api/results/conflicts/'+encodeURIComponent(id)+'/reject',{method:'POST',body:JSON.stringify({note})});if(!r.ok)return alert(r.message||'No se pudo rechazar');alert('Candidato rechazado y registrado en auditoría');await refresh()}
-async function vf183ApproveResultConflict(id){const item=(state.data?.resultConflicts||[]).find(x=>String(x.id)===String(id));if(!item)return alert('Revisión no encontrada');const masterPassword=prompt('SEGURIDAD MASTER\n\nEscriba la contraseña Master para aprobar el resultado:');if(masterPassword===null)return;const confirmationCode=prompt('CONFIRMACIÓN EXACTA\n\nEscriba este código exactamente:\n'+item.key);if(confirmationCode===null)return;if(confirmationCode!==String(item.key||''))return alert('El código no coincide. No se modificó el resultado.');let body={masterPassword,confirmationCode,note:'Aprobado desde Revisión pendiente'};let r=await api('/api/results/conflicts/'+encodeURIComponent(id)+'/approve',{method:'POST',body:JSON.stringify(body)});if(!r.ok&&r.code==='RESULT_PAID_IMPACT_CONFIRM_REQUIRED'){if(!confirm((r.message||'Hay tickets pagados afectados')+'\n\n¿Confirma que desea continuar?'))return;body.confirmPaidImpact=true;r=await api('/api/results/conflicts/'+encodeURIComponent(id)+'/approve',{method:'POST',body:JSON.stringify(body)})}if(!r.ok)return alert(r.message||'No se pudo aprobar');alert('Resultado aprobado. Tickets recalculados: '+Number(r.touched||0));await refresh()}
-function vf183ResultsHtml(d){const today=adminToday();if(state.resultFilterDates===undefined)state.resultFilterDates=[today];const rows=resultsViewList(d.results||[],120);return `<h1>Resultados</h1>${vf183ResultReviewHtml(d)}<div class="card" style="border-color:#38bdf8"><b>🔄 Resultados conectados con Fuentes</b><p class="small">Los resultados automáticos muestran su fuente. Los números diferentes se detienen en Revisión pendiente.</p><button class="btn" onclick="importSources()">Sincronizar todas las fuentes</button><button class="btn ghost" onclick="go('fuentes')">Administrar fuentes</button></div>${resultFilterBarHtml()}<div class="card row"><select id="rlottery" class="inp">${(d.lotteries||[]).map(l=>`<option value="${l.id}">${vf152Esc(l.name)}</option>`).join('')}</select><input id="rdate" class="inp multi-date" type="date" data-multi-date value="${today}"><input id="r1" class="inp" placeholder="1ro"><input id="r2" class="inp" placeholder="2do"><input id="r3" class="inp" placeholder="3ro"><input id="r4" class="inp" placeholder="4to"><button class="btn" onclick="saveResult()">Guardar resultado manual</button></div><div class="card"><div class="vf155-table-scroll"><table class="table"><tr><th>Fecha</th><th>Lotería</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>4to</th><th>Fuente</th><th>Acción</th></tr>${rows.map(r=>{const manual=String(r.source||'manual').toLowerCase()==='manual';return `<tr><td>${vf152Esc(r.date||'')}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'')}</b></td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td>${vf152Esc(r.first||'—')}</td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${vf152Esc(r.fourth||'—')}</td><td>${resultSourceBadge(r)}</td><td>${manual?`<button class="btn smallbtn danger" onclick="vf155DeleteManualResult(${r.id})">🗑 Eliminar</button>`:'<span class="small">Protegido · administrar desde Fuentes</span>'}</td></tr>`}).join('')||'<tr><td colspan="9">Sin resultados.</td></tr>'}</table></div></div>`}
 
 function vf183DeleteTicketButton(code,cls='btn danger'){return isSuperAdmin()?`<button class="${cls}" onclick="vf183OpenDeleteTicket('${vf152Esc(code)}')">🗑 Eliminar</button>`:''}
 function vf183OpenDeleteTicket(code){if(!isSuperAdmin())return alert('Solo el Master puede eliminar tickets');const h=vf156EnsureBodyHost('vf183DeleteTicketHost');h.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf183CloseDeleteTicket()"><div class="vf155-modal-window" style="max-width:620px"><div class="vf155-modal-head"><div><span class="small">ELIMINACIÓN DEFINITIVA CONTROLADA</span><h2>🗑 Eliminar ticket ${vf152Esc(code)}</h2></div><button class="vf155-modal-x" onclick="vf183CloseDeleteTicket()">×</button></div><div class="card" style="border-color:#ef4444"><p><b>Esta opción está disponible únicamente para el Master.</b> El ticket se quita de la operación, pero se conserva en el archivo recuperable y en auditoría.</p><label>Contraseña Master<input id="vf183DeletePassword" class="inp" type="password" autocomplete="current-password"></label><br><label>Escriba exactamente el código <b>${vf152Esc(code)}</b><input id="vf183DeleteCode" class="inp" autocomplete="off"></label><br><label>Motivo<input id="vf183DeleteReason" class="inp" value="Eliminación confirmada por Master"></label></div><div class="vf155-modal-actions"><button class="btn danger" onclick="vf183ConfirmDeleteTicket('${vf152Esc(code)}')">Confirmar eliminación</button><button class="btn ghost" onclick="vf183CloseDeleteTicket()">Cancelar</button></div></div></div>`;document.body.classList.add('vf155-modal-open')}
 function vf183CloseDeleteTicket(){vf156CloseModal('vf183DeleteTicketHost')}
 async function vf183ConfirmDeleteTicket(code){const masterPassword=document.getElementById('vf183DeletePassword')?.value||'',confirmationCode=document.getElementById('vf183DeleteCode')?.value||'',reason=document.getElementById('vf183DeleteReason')?.value||'';if(!masterPassword)return alert('Escriba la contraseña Master');if(confirmationCode!==String(code))return alert('El código no coincide exactamente');if(!confirm('¿Eliminar el ticket '+code+' de la operación y guardarlo en el archivo recuperable?'))return;const r=await api('/api/tickets/'+encodeURIComponent(code),{method:'DELETE',body:JSON.stringify({masterPassword,confirmationCode,reason})});if(!r.ok)return alert(r.message||'No se pudo eliminar');vf183CloseDeleteTicket();vf156CloseModal('vf156TicketPreviewHost');vf155CloseTicketModal();alert('Ticket eliminado por Master y archivado para recuperación.');await refresh()}
 
-window.vf183PreviewNewSource=vf183PreviewNewSource;window.vf183PreviewExistingSource=vf183PreviewExistingSource;window.vf183AcceptSourcePreview=vf183AcceptSourcePreview;window.vf183OpenDeleteTicket=vf183OpenDeleteTicket;
+window.vf183OpenDeleteTicket=vf183OpenDeleteTicket;
 // ==================== FIN LIZLOTTERY V5 · V183 ====================
 
 // ==================== LIZLOTTERY V5 · V184 URL EN VIVO + INTERFAZ TOTAL ====================
-function vf184TabTitle(tab){const names={dashboard:'Resumen general',subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activación de equipos',control:'Control remoto',usuarios:'Usuarios',lotuser:'Loterías por usuario',superpale:'Súper Palé',roles:'Roles y permisos',bancas:'Bancas',dispositivos:'Dispositivos',loterias:'Loterías',horarios:'Horarios',ventas:'Registrar venta',recargas:'Recargas',ventasgeneral:'Ventas Pro',tickets:'Centro de tickets',validar:'Validar ticket',clientes:'Clientes',resultados:'Resultados y premios',fuentes:'Fuentes en vivo',premios:'Premios',monitoreo:'Monitoreo',caja:'Caja',cierre:'Cierre diario',reportes:'Reportes',auditoria:'Auditoría',impresion:'Impresión',ticketdiseno:'Diseño del ticket',compatibilidad:'Compatibilidad',syncapk:'Sincronización APK',limites:'Límites',diseno:'Diseño del sistema',ajustes:'Ajustes'};return names[tab]||String(tab||'Panel')}
-function vf184NavGroupHtml(nav,labels){const allowed=new Set(nav);const groups=[['Inicio',['dashboard']],['Administración',['subadmins','seguridad','equipos','control','usuarios','roles','bancas','dispositivos','clientes']],['Ventas y operación',['ventasgeneral','ventas','recargas','tickets','validar','premios','caja','cierre']],['Loterías y resultados',['loterias','horarios','lotuser','superpale','resultados','fuentes','limites']],['Análisis',['monitoreo','reportes','auditoria']],['Configuración',['impresion','ticketdiseno','compatibilidad','syncapk','diseno','ajustes']]];return groups.map(([title,tabs])=>{const buttons=tabs.filter(t=>allowed.has(t)).map(t=>{const lbl=labels[t]||vf184TabTitle(t);const cls=[state.tab===t?'on':'',t==='equipos'?'nav-highlight':''].filter(Boolean).join(' ');return vf157NavButtonHtml(t,lbl,cls)}).join('');return buttons?`<section class="vf184-nav-section"><span>${title}</span>${buttons}</section>`:''}).join('')}
+function vf184TabTitle(tab){const names={dashboard:'Resumen general',subadmins:'Subadministradores',seguridad:'Seguridad Master',equipos:'Activación de equipos',control:'Control remoto',usuarios:'Usuarios',lotuser:'Loterías por usuario',superpale:'Súper Palé',roles:'Roles y permisos',bancas:'Bancas',dispositivos:'Dispositivos',loterias:'Loterías',horarios:'Horarios',ventas:'Registrar venta',recargas:'Recargas',ventasgeneral:'Ventas Pro',tickets:'Centro de tickets',validar:'Validar ticket',clientes:'Clientes',resultados:'Resultados y premios',premios:'Premios',monitoreo:'Monitoreo',caja:'Caja',cierre:'Cierre diario',reportes:'Reportes',auditoria:'Auditoría',impresion:'Impresión',ticketdiseno:'Diseño del ticket',compatibilidad:'Compatibilidad',syncapk:'Sincronización APK',limites:'Límites',diseno:'Diseño del sistema',ajustes:'Ajustes'};return names[tab]||String(tab||'Panel')}
+function vf184NavGroupHtml(nav,labels){const allowed=new Set(nav);const groups=[['Inicio',['dashboard']],['Administración',['subadmins','seguridad','equipos','control','usuarios','roles','bancas','dispositivos','clientes']],['Ventas y operación',['ventasgeneral','ventas','recargas','tickets','validar','premios','caja','cierre']],['Loterías y resultados',['loterias','horarios','lotuser','superpale','resultados','limites']],['Análisis',['monitoreo','reportes','auditoria']],['Configuración',['impresion','ticketdiseno','compatibilidad','syncapk','diseno','ajustes']]];return groups.map(([title,tabs])=>{const buttons=tabs.filter(t=>allowed.has(t)).map(t=>{const lbl=labels[t]||vf184TabTitle(t);const cls=[state.tab===t?'on':'',t==='equipos'?'nav-highlight':''].filter(Boolean).join(' ');return vf157NavButtonHtml(t,lbl,cls)}).join('');return buttons?`<section class="vf184-nav-section"><span>${title}</span>${buttons}</section>`:''}).join('')}
 function vf184ToggleSidebar(){document.body.classList.toggle('vf184-sidebar-collapsed');try{localStorage.setItem('vf184_sidebar_collapsed',document.body.classList.contains('vf184-sidebar-collapsed')?'1':'0')}catch{}}
 function vf184RestoreSidebar(){try{document.body.classList.toggle('vf184-sidebar-collapsed',localStorage.getItem('vf184_sidebar_collapsed')==='1')}catch{}}
 function vf184EnsureCompleteUiStyle(){if(document.getElementById('vf184-complete-ui'))return;const style=document.createElement('style');style.id='vf184-complete-ui';style.textContent=`
@@ -3980,19 +3833,6 @@ html,body{height:100%}body.vf-role-designed{margin:0;overflow:hidden;background:
 @media(max-width:760px){body.vf-role-designed{overflow:auto}.vf184-shell{display:block!important;height:auto!important;min-height:100vh!important}.vf184-sidebar{height:auto!important;max-height:none!important}.vf184-side-brand{display:none}.vf184-nav{display:flex!important;overflow-x:auto!important;padding:8px!important}.vf184-nav-section{display:flex!important;margin:0!important}.vf184-nav-section>span{display:none}.vf184-nav button{width:auto!important;min-width:52px!important}.vf184-nav .vf159-nav-label{display:none}.vf184-side-actions{display:none}.vf184-workspace{height:auto;display:block}.vf184-topbar{position:sticky;top:0;height:64px;padding:0 12px}.vf184-live-pill,.vf184-user-chip b{display:none}.vf184-shell .main{min-height:calc(100vh - 64px)!important;padding:14px!important}.vf184-url-grid,.vf184-result-toolbar{grid-template-columns:1fr}.vf184-step-row{grid-template-columns:1fr}.vf184-source-status-grid,.vf184-results-kpis{grid-template-columns:1fr 1fr}.vf184-sidebar-collapsed .vf184-shell{display:block!important}.vf184-live-overlay{padding:0}.vf184-live-window{width:100vw;height:100vh;border-radius:0}.vf184-live-result-card{grid-template-columns:1fr repeat(3,48px)}}
 `;document.head.appendChild(style)}
 
-function vf183SourceEditorHtml(prefix,s={},lotteries=[]){const type=String(s.type||'web'),m={...vf183SourceDefaults(type),...(s.mapping||{})},v=s.validation||{},simple=s.simpleMode!==false&&['web','xml'].includes(type);const lotOpts='<option value="">Detectar todas las loterías de la página</option>'+lotteries.map(l=>`<option value="${l.id}" ${Number(s.lotteryId)===Number(l.id)?'selected':''}>${vf152Esc(l.name)}</option>`).join('');return `<div class="vf184-url-grid"><label>Nombre de la fuente<input id="${prefix}name" class="inp" value="${vf152Esc(s.name||'')}" placeholder="Ej.: Resultados oficiales"></label><label>Enlace de la página<input id="${prefix}url" class="inp" value="${vf152Esc(s.url||'')}" placeholder="https://pagina.com/resultados"></label><label>Lotería<select id="${prefix}lottery" class="inp">${lotOpts}</select></label><label>Actualizar cada<input id="${prefix}liveRefreshSeconds" class="inp" type="number" min="10" max="300" value="${Number(s.liveRefreshSeconds||20)}"></label></div><div class="row" style="margin-top:10px"><label><input id="${prefix}simpleMode" type="checkbox" ${simple?'checked':''}> <b>Lectura automática sencilla</b></label><label>Tipo <select id="${prefix}type" class="inp" onchange="vf183ApplySourceDefaults('${prefix}')"><option value="web" ${type==='web'?'selected':''}>Página Web / HTML</option><option value="xml" ${type==='xml'?'selected':''}>XML</option><option value="json" ${type==='json'?'selected':''}>JSON</option><option value="csv" ${type==='csv'?'selected':''}>CSV</option><option value="dgii-rd" ${type==='dgii-rd'?'selected':''}>API RD configurada</option></select></label><label>Prioridad <input id="${prefix}priority" class="inp" type="number" min="1" value="${Number(s.priority||1)}" style="width:90px"></label></div><details style="margin-top:12px"><summary><b>Opciones avanzadas de lectura</b> — solo cuando la detección automática no encuentre correctamente los números</summary><div class="vf183-source-grid" style="margin-top:12px"><label>Ruta de filas JSON<input id="${prefix}rowsPath" class="inp" value="${vf152Esc(m.rowsPath||'')}" placeholder="data.resultados"></label><label>Selector/fila HTML o XML<input id="${prefix}rowSelector" class="inp" value="${vf152Esc(m.rowSelector||'')}" placeholder=".resultado o resultado"></label><label class="vf183-source-wide">Patrón regex de cada fila<input id="${prefix}rowPattern" class="inp" value="${vf152Esc(m.rowPattern||'')}" placeholder="Opcional"></label><label>Campo/selector lotería<input id="${prefix}mapLottery" class="inp" value="${vf152Esc(m.lottery||'')}"></label><label>Campo/selector fecha<input id="${prefix}mapDate" class="inp" value="${vf152Esc(m.date||'')}"></label><label>Campo/selector hora<input id="${prefix}mapTime" class="inp" value="${vf152Esc(m.time||'')}"></label><label>Primer premio<input id="${prefix}mapFirst" class="inp" value="${vf152Esc(m.first||'')}"></label><label>Segundo premio<input id="${prefix}mapSecond" class="inp" value="${vf152Esc(m.second||'')}"></label><label>Tercer premio<input id="${prefix}mapThird" class="inp" value="${vf152Esc(m.third||'')}"></label><label>Nombre del sorteo<input id="${prefix}mapDraw" class="inp" value="${vf152Esc(m.drawName||'')}"></label><label>Formato fecha<select id="${prefix}dateFormat" class="inp"><option value="auto" ${(v.dateFormat||'auto')==='auto'?'selected':''}>Automático</option><option value="dmy" ${v.dateFormat==='dmy'?'selected':''}>Día/Mes/Año</option><option value="mdy" ${v.dateFormat==='mdy'?'selected':''}>Mes/Día/Año</option><option value="ymd" ${v.dateFormat==='ymd'?'selected':''}>Año-Mes-Día</option></select></label><label>Máximo días anteriores<input id="${prefix}maxAge" class="inp" type="number" min="0" max="365" value="${Number(v.maxAgeDays??10)}"></label><label>Margen hora futura (min)<input id="${prefix}futureGrace" class="inp" type="number" min="0" max="180" value="${Number(v.futureGraceMinutes??10)}"></label><label><input id="${prefix}requireThree" type="checkbox" ${v.requireThreeNumbers!==false?'checked':''}> Exigir 3 números</label><label><input id="${prefix}requireTime" type="checkbox" ${v.requireTime===true?'checked':''}> Exigir hora</label><label><input id="${prefix}allowFallback" type="checkbox" ${simple||v.allowServerDateFallback===true?'checked':''}> Usar fecha actual si no aparece</label><label class="vf183-source-wide">Palabras bloqueadas<textarea id="${prefix}blockedWords" class="inp" rows="2">${vf152Esc((v.blockedWords||[]).join(', '))}</textarea></label></div></details>`}
-function vf183ReadSource(prefix){const type=document.getElementById(prefix+'type')?.value||'web',simpleMode=!!document.getElementById(prefix+'simpleMode')?.checked;let url=document.getElementById(prefix+'url')?.value?.trim()||'';if(type==='dgii-rd'&&!url)url='https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest';return {name:document.getElementById(prefix+'name')?.value?.trim()||'',type,url,priority:Number(document.getElementById(prefix+'priority')?.value||1),lotteryId:Number(document.getElementById(prefix+'lottery')?.value||0)||null,autoCreateLotteries:true,simpleMode,liveRefreshSeconds:Number(document.getElementById(prefix+'liveRefreshSeconds')?.value||20),mapping:{rowsPath:document.getElementById(prefix+'rowsPath')?.value?.trim()||'',rowSelector:document.getElementById(prefix+'rowSelector')?.value?.trim()||'',rowPattern:document.getElementById(prefix+'rowPattern')?.value?.trim()||'',lottery:document.getElementById(prefix+'mapLottery')?.value?.trim()||'',date:document.getElementById(prefix+'mapDate')?.value?.trim()||'',time:document.getElementById(prefix+'mapTime')?.value?.trim()||'',first:document.getElementById(prefix+'mapFirst')?.value?.trim()||'',second:document.getElementById(prefix+'mapSecond')?.value?.trim()||'',third:document.getElementById(prefix+'mapThird')?.value?.trim()||'',drawName:document.getElementById(prefix+'mapDraw')?.value?.trim()||''},validation:{dateFormat:document.getElementById(prefix+'dateFormat')?.value||'auto',maxAgeDays:Number(document.getElementById(prefix+'maxAge')?.value||10),futureGraceMinutes:Number(document.getElementById(prefix+'futureGrace')?.value||10),requireThreeNumbers:document.getElementById(prefix+'requireThree')?.checked!==false,requireTime:!!document.getElementById(prefix+'requireTime')?.checked,allowServerDateFallback:simpleMode||!!document.getElementById(prefix+'allowFallback')?.checked,allowFutureDate:false,blockedWords:String(document.getElementById(prefix+'blockedWords')?.value||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean)}}}
-function vf183ValidateSourceDraft(d){if(!d.name)return 'Escriba el nombre de la fuente';if(d.type!=='dgii-rd'&&!/^https?:\/\//i.test(d.url||''))return 'Pegue un enlace completo que comience con http:// o https://';if(d.simpleMode)return '';if(d.type!=='dgii-rd'&&!d.mapping.first)return 'Indique cómo encontrar el primer número en Opciones avanzadas';if(d.type!=='dgii-rd'&&!d.mapping.date&&!d.validation.allowServerDateFallback)return 'Indique cómo encontrar la fecha o active la fecha actual';return ''}
-function vf184SourceFromState(id){return (state.data?.resultSources||[]).find(x=>String(x.id)===String(id))||null}
-function vf184OpenLiveSourceLegacyV184(mode='new',prefix='fs',id=''){if(!isSuperAdmin())return alert('Solo el Master puede confirmar fuentes');let draft=mode==='existing'?(document.getElementById(prefix+'url')?vf183ReadSource(prefix):vf184SourceFromState(id)):vf183ReadSource(prefix);if(!draft)return alert('Fuente no encontrada');draft={...draft,simpleMode:draft.simpleMode!==false,validation:{...(draft.validation||{}),allowServerDateFallback:draft.simpleMode!==false||draft.validation?.allowServerDateFallback}};const err=vf183ValidateSourceDraft(draft);if(err)return alert(err);vf184CloseLiveSource();state.vf184LiveSource={mode,prefix,id,draft,response:null,loading:true};const host=vf156EnsureBodyHost('vf184LiveSourceHost');host.innerHTML=vf184LiveSourceHtml();document.body.classList.add('vf155-modal-open');vf184RefreshLiveSource();state.vf184LiveTimer=setInterval(vf184RefreshLiveSource,Math.max(10,Number(draft.liveRefreshSeconds||20))*1000)}
-function vf184LiveSourceHtmlLegacyV184(){const x=state.vf184LiveSource||{},r=x.response||{},c=r.candidates||[],bad=r.rejected||[];return `<div class="vf184-live-overlay" onclick="if(event.target===this)vf184CloseLiveSource()"><div class="vf184-live-window"><div class="vf184-live-head"><div><span class="vf184-eyebrow">VERIFICACIÓN DESDE URL</span><h2>${vf152Esc(x.draft?.name||'Fuente en vivo')}</h2></div><div class="row"><span class="vf184-live-pill"><i></i>${x.loading?'Conectando':'Actualización automática'}</span><button class="vf184-icon-btn" onclick="vf184RefreshLiveSource()">↻</button><button class="vf184-icon-btn" onclick="vf184CloseLiveSource()">×</button></div></div><div class="vf184-live-body"><section class="vf184-live-browser"><div class="vf184-browser-bar"><b>● ● ●</b><span>${vf152Esc(x.draft?.url||'')}</span><small>${r.fetchedAt?fmtDt(r.fetchedAt):'Cargando…'}</small></div><iframe id="vf184LiveFrame" class="vf184-live-frame" sandbox></iframe></section><aside class="vf184-live-results"><h3 style="margin-top:0">Números detectados</h3><p class="small">Compare estos premios con la página visible a la izquierda antes de confirmarlos.</p>${c.map(y=>`<div class="vf184-live-result-card"><div><b>${vf152Esc(y.lottery||y.lotteryId||'Lotería')}</b><small style="display:block">${vf152Esc(y.date||'')} ${vf152Esc(y.drawTime||'')}</small></div><span class="vf184-live-ball">${vf152Esc(y.first||'—')}</span><span class="vf184-live-ball">${vf152Esc(y.second||'—')}</span><span class="vf184-live-ball">${vf152Esc(y.third||'—')}</span></div>`).join('')||`<div class="card" style="border-color:#f59e0b!important"><b>${x.loading?'Buscando resultados…':'No se detectaron números automáticamente'}</b><p class="small">Seleccione una lotería fija o abra Opciones avanzadas para indicar dónde están los premios.</p></div>`}${bad.length?`<details><summary class="small">Contenido bloqueado (${bad.length})</summary>${bad.slice(0,12).map(z=>`<p class="small" style="color:#fca5a5">${vf152Esc(z.reason||'Bloqueado')}</p>`).join('')}</details>`:''}</aside></div><div class="vf184-live-foot"><div><b>${c.length} resultado(s) listo(s)</b><small style="display:block;color:var(--vf-admin-soft)">La página se actualiza cada ${Number(x.draft?.liveRefreshSeconds||20)} segundos.</small></div><div class="row"><button class="btn ghost" onclick="vf184CloseLiveSource()">Cancelar</button><button class="btn" ${c.length?'':'disabled'} onclick="vf184ConfirmLiveSource()">✓ Confirmar números y activar</button></div></div></div></div>`}
-async function vf184RefreshLiveSourceLegacyV184(){const x=state.vf184LiveSource;if(!x||x.refreshing)return;x.refreshing=true;x.loading=!x.response;try{const r=await api('/api/result-sources/live-view',{method:'POST',body:JSON.stringify({url:x.draft.url,draft:x.draft})});if(!r.ok){x.error=r.message||'No se pudo abrir';x.response={candidates:[],rejected:[{reason:x.error}]}}else{x.response=r;x.error=''}x.loading=false;const host=document.getElementById('vf184LiveSourceHost');if(host)host.innerHTML=vf184LiveSourceHtml();const frame=document.getElementById('vf184LiveFrame');if(frame&&x.response?.html)frame.srcdoc=x.response.html}catch(e){x.error=e.message||String(e)}finally{x.refreshing=false}}
-function vf184CloseLiveSource(){clearInterval(state.vf184LiveTimer);state.vf184LiveTimer=null;state.vf184LiveSource=null;vf156CloseModal('vf184LiveSourceHost')}
-async function vf184ConfirmLiveSourceLegacyV184(){const x=state.vf184LiveSource;if(!x)return;if(!(x.response?.candidates||[]).length)return alert('No hay números detectados para confirmar');const previewPath=x.mode==='existing'?'/api/result-sources/'+encodeURIComponent(x.id)+'/preview':'/api/result-sources/preview';const p=await api(previewPath,{method:'POST',body:JSON.stringify(x.draft)});if(!p.ok)return alert(p.message||'La página cambió o no pudo verificarse');if(!(p.candidates||[]).length)return alert('La verificación final no encontró resultados válidos');let r;if(x.mode==='existing')r=await api('/api/result-sources/'+encodeURIComponent(x.id)+'/accept-preview',{method:'POST',body:JSON.stringify({patch:x.draft,previewToken:p.previewToken})});else r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({...x.draft,previewToken:p.previewToken})});if(!r.ok)return alert(r.message||'No se pudo activar la fuente');const sync=r.sync||{};vf184CloseLiveSource();alert(`Fuente confirmada y activa\nNuevos: ${Number(sync.imported||0)}\nRevisión pendiente: ${Number(sync.conflicts||0)}\nBloqueados: ${Number(sync.rejected||0)}`);await refresh()}
-function tableSourceActions(sources,lotteries){if(!sources?.length)return '<p class="small">Todavía no hay fuentes. Pegue un enlace arriba para agregar la primera.</p>';return `<div class="source-admin-list">${sources.map(s=>`<article class="card vf184-source-card ${s.active?'active':'pending'}"><div class="vf184-source-head"><div><span class="vf184-eyebrow">${s.active?'FUENTE ACTIVA':'PENDIENTE DE CONFIRMACIÓN'}</span><h3 style="margin:4px 0">${vf152Esc(s.name)}</h3><span class="vf184-source-url">${vf152Esc(s.url||'API configurada')}</span></div><span class="vf183-chip" style="color:${s.lastStatus==='OK'?'#22c55e':s.lastStatus==='CONFLICTO'?'#f59e0b':'var(--vf-admin-soft)'}">${vf152Esc(s.lastStatus||'SIN EJECUTAR')}</span></div><div class="vf184-source-status-grid" style="margin:12px 0"><div class="vf184-source-stat"><small>Última lectura</small><b style="font-size:12px">${s.lastRunAt?fmtDt(s.lastRunAt):'Nunca'}</b></div><div class="vf184-source-stat"><small>Nuevos</small><b>${Number(s.lastImported||0)}</b></div><div class="vf184-source-stat"><small>Revisión pendiente</small><b>${Number(s.lastConflicts||0)}</b></div><div class="vf184-source-stat"><small>Bloqueados</small><b>${Number(s.lastRejected||0)}</b></div></div><details><summary><b>Editar enlace y configuración</b></summary><div style="margin-top:12px">${vf183SourceEditorHtml('src_'+s.id+'_',s,lotteries)}</div></details><div class="row" style="margin-top:12px"><button class="btn" onclick="vf184OpenLiveSource('existing','src_${s.id}_','${s.id}')">◉ Ver en vivo y confirmar</button><button class="btn ghost" onclick="syncExistingSource('${s.id}')">↻ Sincronizar ahora</button><button class="btn ghost" onclick="saveExistingSource('${s.id}')">Guardar cambios</button><button class="btn danger" onclick="deleteSource('${s.id}')">Eliminar</button></div></article>`).join('')}</div>`}
-function vf183SourcesHtml(d){const today=adminToday();if(state.resultFilterDates===undefined)state.resultFilterDates=[today];const rows=resultsViewList(d.results||[],80),seconds=Number(d.settings?.autoImportEverySeconds||30);return `<h1>Fuentes de resultados en vivo</h1><section class="vf184-source-hero"><div class="card vf184-hero-main"><span class="vf184-eyebrow">MODO SENCILLO</span><h2 style="font-size:24px;margin:5px 0">Pegue una URL, mire la página y confirme los premios</h2><p>El sistema abre la página dentro del panel, detecta los números y los mantiene sincronizados. Los resultados diferentes pasan a Revisión pendiente.</p><div class="vf184-step-row"><div class="vf184-step"><b>1</b>Pegar enlace</div><div class="vf184-step"><b>2</b>Ver página en vivo</div><div class="vf184-step"><b>3</b>Confirmar números</div></div></div><div class="card"><h2>Sincronización automática</h2><label><input id="vf183AutoSyncEnabled" type="checkbox" ${d.settings?.resultAutoSyncEnabled!==false?'checked':''}> Activada</label><label style="display:block;margin-top:10px">Cada <input id="vf183AutoSyncSeconds" class="inp" type="number" min="15" max="3600" value="${seconds}" style="width:105px"> segundos</label><button class="btn" style="margin-top:10px" onclick="vf183SaveResultSyncSettings()">Guardar frecuencia</button><p class="small">Última: ${d.settings?.lastResultSyncAt?fmtDt(d.settings.lastResultSyncAt):'Sin registro'}</p></div></section><div class="card" style="margin-top:16px"><h2>Agregar enlace de resultados</h2>${vf183SourceEditorHtml('fs',{type:'web',simpleMode:true,liveRefreshSeconds:20,validation:{allowServerDateFallback:true,requireThreeNumbers:true}},d.lotteries||[])}<div class="row" style="margin-top:14px"><button class="btn" onclick="vf184OpenLiveSource('new','fs','')">◉ Ver página en vivo y detectar</button><button class="btn ghost" onclick="saveSource()">Guardar como borrador</button><button class="btn ghost" onclick="importSources()">↻ Sincronizar todas</button></div></div><div class="card"><h2>Enlaces configurados</h2>${tableSourceActions(d.resultSources||[],d.lotteries||[])}</div><div class="card"><h2>Resultados recibidos</h2>${resultFilterBarHtml()}<div class="vf155-table-scroll"><table class="table"><tr><th>Lotería</th><th>Fecha</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>Fuente</th></tr>${rows.map(r=>`<tr><td><b>${vf152Esc(r.lottery||r.lotteryId)}</b></td><td>${vf152Esc(r.date)}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.first)}</b></td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${resultSourceBadge(r)}</td></tr>`).join('')||'<tr><td colspan="7">Sin resultados.</td></tr>'}</table></div></div>`}
-function vf183ResultsHtml(d){const today=adminToday();if(state.resultFilterDates===undefined)state.resultFilterDates=[today];const rows=resultsViewList(d.results||[],120),sources=d.resultSources||[],pending=(d.resultConflicts||[]).length;return `<h1>Resultados y confirmación de premios</h1><div class="vf184-results-kpis"><div class="vf184-result-kpi"><small>Resultados visibles</small><b>${rows.length}</b></div><div class="vf184-result-kpi"><small>Fuentes activas</small><b>${sources.filter(x=>x.active).length}</b></div><div class="vf184-result-kpi"><small>Revisión pendiente</small><b style="color:${pending?'#f59e0b':'#22c55e'}">${pending}</b></div><div class="vf184-result-kpi"><small>Última sincronización</small><b style="font-size:12px">${d.settings?.lastResultSyncAt?fmtDt(d.settings.lastResultSyncAt):'Nunca'}</b></div></div>${vf183ResultReviewHtml(d)}<div class="card"><h2>Ver resultados directamente desde una URL</h2><div class="vf184-result-toolbar"><label>Fuente<select id="vf184ResultLiveSource" class="inp"><option value="">Seleccione un enlace</option>${sources.map(s=>`<option value="${s.id}">${vf152Esc(s.name)}</option>`).join('')}</select></label><button class="btn" onclick="const id=document.getElementById('vf184ResultLiveSource').value;if(!id)return alert('Seleccione una fuente');vf184OpenLiveSource('existing','src_'+id+'_',id)">◉ Abrir en vivo</button><button class="btn ghost" onclick="go('fuentes')">Administrar enlaces</button></div></div>${resultFilterBarHtml()}<div class="card"><h2>Registrar resultado manual</h2><div class="row"><select id="rlottery" class="inp">${(d.lotteries||[]).map(l=>`<option value="${l.id}">${vf152Esc(l.name)}</option>`).join('')}</select><input id="rdate" class="inp multi-date" type="date" data-multi-date value="${today}"><input id="r1" class="inp" placeholder="1ro"><input id="r2" class="inp" placeholder="2do"><input id="r3" class="inp" placeholder="3ro"><input id="r4" class="inp" placeholder="4to"><button class="btn" onclick="saveResult()">Guardar manual</button></div></div><div class="card"><h2>Resultados confirmados</h2><div class="vf155-table-scroll"><table class="table"><tr><th>Fecha</th><th>Lotería</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>4to</th><th>Fuente</th><th>Acción</th></tr>${rows.map(r=>{const manual=String(r.source||'manual').toLowerCase()==='manual';return `<tr><td>${vf152Esc(r.date||'')}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'')}</b></td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.first||'—')}</b></td><td>${vf152Esc(r.second||'—')}</td><td>${vf152Esc(r.third||'—')}</td><td>${vf152Esc(r.fourth||'—')}</td><td>${resultSourceBadge(r)}</td><td>${manual?`<button class="btn smallbtn danger" onclick="vf155DeleteManualResult(${r.id})">Eliminar</button>`:'<span class="small">Protegido</span>'}</td></tr>`}).join('')||'<tr><td colspan="9">Sin resultados.</td></tr>'}</table></div></div>`}
-window.vf184OpenLiveSource=vf184OpenLiveSource;window.vf184RefreshLiveSource=vf184RefreshLiveSource;window.vf184CloseLiveSource=vf184CloseLiveSource;window.vf184ConfirmLiveSource=vf184ConfirmLiveSource;window.vf184ToggleSidebar=vf184ToggleSidebar;
 // ==================== FIN LIZLOTTERY V5 · V184 ====================
 
 
@@ -4010,16 +3850,8 @@ body.vf-role-designed .vf184-topbar,body.vf-role-designed .vf184-side-actions{ba
 `;document.head.appendChild(style)}
 vf185EnsureUiFixes();
 
-function vf185CandidateEditor(y,i){const lots=state.data?.lotteries||[],lotteryId=Number(y.lotteryId||0);return `<div class="vf185-live-candidate" data-index="${i}"><input class="vf185-live-check" id="vf185CandSelected_${i}" type="checkbox" checked title="Confirmar este resultado"><label class="vf185-lottery">Lotería<select id="vf185CandLottery_${i}" class="inp"><option value="">Seleccione</option>${lots.map(l=>`<option value="${l.id}" ${Number(l.id)===lotteryId?'selected':''}>${vf152Esc(l.name)}</option>`).join('')}</select></label><label class="vf185-date">Fecha<input id="vf185CandDate_${i}" class="inp" type="date" value="${vf152Esc(y.date||adminToday())}"></label><label class="vf185-time">Hora<input id="vf185CandTime_${i}" class="inp" type="time" value="${vf152Esc(y.drawTime||'')}"></label><label>1ro<input id="vf185CandFirst_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.first||'')}"></label><label>2do<input id="vf185CandSecond_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.second||'')}"></label><label>3ro<input id="vf185CandThird_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.third||'')}"></label><div class="vf185-live-evidence">${y.method?`Detección: ${vf152Esc(y.method)}${y.confidence?` · confianza ${Number(y.confidence)}`:''}<br>`:''}${vf152Esc(y.evidence||'Puede corregir los premios comparándolos con la página de la izquierda.')}</div></div>`}
-function vf184LiveSourceHtml(){const x=state.vf184LiveSource||{},r=x.response||{},c=r.candidates||[],bad=r.rejected||[];return `<div class="vf184-live-overlay" onclick="if(event.target===this)vf184CloseLiveSource()"><div class="vf184-live-window"><div class="vf184-live-head"><div><span class="vf184-eyebrow">VERIFICACIÓN DESDE URL · V187</span><h2>${vf152Esc(x.draft?.name||'Fuente en vivo')}</h2></div><div class="row"><span class="vf184-live-pill"><i></i>${x.loading?'Conectando':c.length?'Vista congelada para confirmar':'Buscando premios'}</span><button class="vf184-icon-btn" onclick="vf184RefreshLiveSource()" title="Actualizar página">↻</button><button class="vf184-icon-btn" onclick="vf184CloseLiveSource()">×</button></div></div><div class="vf184-live-body"><section class="vf184-live-browser"><div class="vf184-browser-bar"><b>● ● ●</b><span>${vf152Esc(x.draft?.url||'')}</span><small>${r.fetchedAt?fmtDt(r.fetchedAt):'Cargando…'}</small></div><iframe id="vf184LiveFrame" class="vf184-live-frame" sandbox></iframe></section><aside class="vf184-live-results"><h3 style="margin-top:0">Premios para confirmar</h3><p class="small">Los campos son editables. Corrija cualquier número que no coincida con la página antes de activar la fuente.</p><div id="vf185LiveCandidates">${c.map(vf185CandidateEditor).join('')}</div>${!c.length?`<div class="card" style="border-color:#f59e0b!important"><b>${x.loading?'Buscando resultados…':'No se detectaron premios confiables'}</b><p class="small">Puede agregarlos manualmente después de verificarlos en la página.</p></div>`:''}<button class="btn ghost" onclick="vf185AddLiveCandidate()">＋ Agregar premios manualmente</button>${bad.length?`<details><summary class="small">Contenido bloqueado (${bad.length})</summary>${bad.slice(0,12).map(z=>`<p class="small" style="color:#fca5a5">${vf152Esc(z.reason||'Bloqueado')}</p>`).join('')}</details>`:''}</aside></div><div class="vf184-live-foot"><div><b>${c.length} resultado(s) preparado(s)</b><small style="display:block;color:var(--vf-admin-soft)">La confirmación usa esta misma vista; no vuelve a cambiar los números.</small></div><div class="row"><button class="btn ghost" onclick="vf184CloseLiveSource()">Cancelar</button><button class="btn" ${r.previewToken?'':'disabled'} onclick="vf184ConfirmLiveSource()">✓ Confirmar números y activar</button></div></div></div></div>`}
-function vf185RenderLiveModal(){const host=document.getElementById('vf184LiveSourceHost');if(host)host.innerHTML=vf184LiveSourceHtml();const frame=document.getElementById('vf184LiveFrame'),x=state.vf184LiveSource;if(frame&&x?.response?.html)frame.srcdoc=x.response.html}
-function vf185AddLiveCandidate(){const x=state.vf184LiveSource;if(!x)return;x.response ||= {candidates:[],rejected:[]};x.response.candidates ||= [];x.response.candidates.push({lotteryId:x.draft?.lotteryId||null,date:adminToday(),drawTime:'',first:'',second:'',third:'',evidence:'Introducido y confirmado manualmente por el Master'});clearInterval(state.vf184LiveTimer);state.vf184LiveTimer=null;vf185RenderLiveModal()}
-function vf185ReadApprovedCandidates(){return [...document.querySelectorAll('.vf185-live-candidate')].map(row=>{const i=row.dataset.index;return {selected:!!document.getElementById('vf185CandSelected_'+i)?.checked,lotteryId:Number(document.getElementById('vf185CandLottery_'+i)?.value||0)||null,date:document.getElementById('vf185CandDate_'+i)?.value||'',drawTime:document.getElementById('vf185CandTime_'+i)?.value||'',first:String(document.getElementById('vf185CandFirst_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),second:String(document.getElementById('vf185CandSecond_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),third:String(document.getElementById('vf185CandThird_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),evidence:state.vf184LiveSource?.response?.candidates?.[Number(i)]?.evidence||'Confirmado manualmente'}}).filter(x=>x.selected)}
-function vf184OpenLiveSource(mode='new',prefix='fs',id=''){if(!isSuperAdmin())return alert('Solo el Master puede confirmar fuentes');let draft=mode==='existing'?(document.getElementById(prefix+'url')?vf183ReadSource(prefix):vf184SourceFromState(id)):vf183ReadSource(prefix);if(!draft)return alert('Fuente no encontrada');draft={...draft,simpleMode:draft.simpleMode!==false,validation:{...(draft.validation||{}),allowServerDateFallback:draft.simpleMode!==false||draft.validation?.allowServerDateFallback}};const err=vf183ValidateSourceDraft(draft);if(err)return alert(err);vf184CloseLiveSource();state.vf184LiveSource={mode,prefix,id,draft,response:null,loading:true};const host=vf156EnsureBodyHost('vf184LiveSourceHost');host.innerHTML=vf184LiveSourceHtml();document.body.classList.add('vf155-modal-open');vf184RefreshLiveSource();state.vf184LiveTimer=setInterval(()=>{if(!(state.vf184LiveSource?.response?.candidates||[]).length)vf184RefreshLiveSource()},Math.max(10,Number(draft.liveRefreshSeconds||20))*1000)}
-async function vf184RefreshLiveSource(){const x=state.vf184LiveSource;if(!x||x.refreshing)return;x.refreshing=true;x.loading=true;try{const r=await api('/api/result-sources/live-view',{method:'POST',body:JSON.stringify({url:x.draft.url,draft:x.draft})});if(!r.ok){x.error=r.message||'No se pudo abrir';x.response={candidates:[],rejected:[{reason:x.error}]}}else{x.response=r;x.error='';if((r.candidates||[]).length){clearInterval(state.vf184LiveTimer);state.vf184LiveTimer=null}}x.loading=false;vf185RenderLiveModal()}catch(e){x.error=e.message||String(e);x.loading=false;vf185RenderLiveModal()}finally{x.refreshing=false}}
-async function vf184ConfirmLiveSource(){const x=state.vf184LiveSource;if(!x)return;const approvedCandidates=vf185ReadApprovedCandidates();if(!approvedCandidates.length)return alert('Seleccione o agregue al menos un resultado');for(const c of approvedCandidates){if(!c.lotteryId)return alert('Seleccione la lotería de cada resultado');if(!c.date)return alert('Indique la fecha');if(!/^\d{2}$/.test(c.first)||!/^\d{2}$/.test(c.second)||!/^\d{2}$/.test(c.third))return alert('Cada premio debe tener exactamente 2 dígitos')}if(!x.response?.previewToken)return alert('Actualice la página para generar una confirmación válida');let r;if(x.mode==='existing')r=await api('/api/result-sources/'+encodeURIComponent(x.id)+'/accept-preview',{method:'POST',body:JSON.stringify({patch:x.draft,previewToken:x.response.previewToken,approvedCandidates})});else r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({...x.draft,previewToken:x.response.previewToken,approvedCandidates})});if(!r.ok)return alert(r.message||'No se pudo activar la fuente');const sync=r.sync||{};vf184CloseLiveSource();alert(`Fuente confirmada y activa\nConfirmados: ${Number(sync.recognized||approvedCandidates.length)}\nNuevos: ${Number(sync.imported||0)}\nRevisión pendiente: ${Number(sync.conflicts||0)}\nBloqueados: ${Number(sync.rejected||0)}`);await refresh()}
 
-function vf185SystemMaintenanceHtml(){return `<section id="vf185SystemMaintenance" class="card" style="grid-column:1/-1;border-color:#ef4444"><span class="vf184-eyebrow">SOLO ADMINISTRADOR MASTER</span><h2>🧹 Análisis integral y limpieza general segura</h2><p class="small">La limpieza crea automáticamente un backup completo antes de borrar. Conserva el acceso del Master, funciones, diseños, loterías y configuración esencial para que el sistema siga funcionando.</p><div class="row"><button class="btn" onclick="vf185LoadSystemAnalysis()">🩺 Analizar lógica ahora</button><button class="btn ghost" onclick="vf185RepairSystemLogic()">🛠 Reparar solo inconsistencias seguras</button></div><div id="vf185AnalysisResult" style="margin-top:10px"></div><hr style="border-color:var(--vf-admin-border);margin:16px 0"><h3>Seleccionar información que se eliminará</h3><div class="vf185-clean-grid">${[['sales','Ventas, tickets, pagos y caja','Borra operaciones comerciales y cierres.'],['results','Resultados y revisiones','Borra resultados, historial y conflictos.'],['sources','Fuentes de resultados','Borra enlaces y configuraciones de fuentes.'],['customers','Clientes','Borra el registro de clientes.'],['access','Dispositivos y sesiones','Desautoriza equipos y cierra otras sesiones.'],['organization','Usuarios y bancas','Conserva únicamente al Master actual y crea Banca Principal.'],['audit','Auditoría y archivos eliminados','Borra registros históricos; el nuevo evento de limpieza se conserva.'],['technical','Pruebas técnicas y Go-Live','Borra aceptaciones físicas y estados de despliegue.']].map((x,i)=>`<label class="vf185-clean-option"><input class="vf185-clean-check" type="checkbox" value="${x[0]}" ${i<6?'checked':''}><span><b>${x[1]}</b><small>${x[2]}</small></span></label>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn ghost" onclick="document.querySelectorAll('.vf185-clean-check').forEach(x=>x.checked=true)">Seleccionar limpieza total</button><button class="btn danger" onclick="vf185PrepareSystemClean()">Preparar limpieza</button></div><div id="vf185CleanConfirmation"></div></section>`}
+function vf185SystemMaintenanceHtml(){return `<section id="vf185SystemMaintenance" class="card" style="grid-column:1/-1;border-color:#ef4444"><span class="vf184-eyebrow">SOLO ADMINISTRADOR MASTER</span><h2>🧹 Análisis integral y limpieza general segura</h2><p class="small">La limpieza crea automáticamente un backup completo antes de borrar. Conserva el acceso del Master, funciones, diseños, loterías y configuración esencial para que el sistema siga funcionando.</p><div class="row"><button class="btn" onclick="vf185LoadSystemAnalysis()">🩺 Analizar lógica ahora</button><button class="btn ghost" onclick="vf185RepairSystemLogic()">🛠 Reparar solo inconsistencias seguras</button></div><div id="vf185AnalysisResult" style="margin-top:10px"></div><hr style="border-color:var(--vf-admin-border);margin:16px 0"><h3>Seleccionar información que se eliminará</h3><div class="vf185-clean-grid">${[['sales','Ventas, tickets, pagos y caja','Borra operaciones comerciales y cierres.'],['results','Resultados y revisiones','Borra resultados, historial y conflictos.'],['customers','Clientes','Borra el registro de clientes.'],['access','Dispositivos y sesiones','Desautoriza equipos y cierra otras sesiones.'],['organization','Usuarios y bancas','Conserva únicamente al Master actual y crea Banca Principal.'],['audit','Auditoría y archivos eliminados','Borra registros históricos; el nuevo evento de limpieza se conserva.'],['technical','Pruebas técnicas y Go-Live','Borra aceptaciones físicas y estados de despliegue.']].map((x,i)=>`<label class="vf185-clean-option"><input class="vf185-clean-check" type="checkbox" value="${x[0]}" ${i<6?'checked':''}><span><b>${x[1]}</b><small>${x[2]}</small></span></label>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn ghost" onclick="document.querySelectorAll('.vf185-clean-check').forEach(x=>x.checked=true)">Seleccionar limpieza total</button><button class="btn danger" onclick="vf185PrepareSystemClean()">Preparar limpieza</button></div><div id="vf185CleanConfirmation"></div></section>`}
 
 // LIZLOTTERY_H43_SP_GEO1_MASTER_LOCATION_UI
 function vfGeo1MasterCardHtml(){
@@ -4092,11 +3924,11 @@ async function vfGeo1LoadAudit(){
 function vf185InjectEnhancements(){vf185EnsureUiFixes();if(state.tab==='ajustes'&&isSuperAdmin()){const target=document.querySelector('.main .vf184-page-enter .grid')||document.querySelector('.main .vf184-page-enter');if(target&&!document.getElementById('vf185SystemMaintenance'))target.insertAdjacentHTML('beforeend',vf185SystemMaintenanceHtml())}if(state.tab==='syncapk'&&isSuperAdmin()){const target=document.querySelector('.main .vf184-page-enter .grid')||document.querySelector('.main .vf184-page-enter');if(target&&!document.getElementById('vfGeo1MasterCard'))target.insertAdjacentHTML('beforeend',vfGeo1MasterCardHtml())}}
 const vf185OriginalAfterContentRender=vf157AfterContentRender;vf157AfterContentRender=function(pos){vf185OriginalAfterContentRender(pos);setTimeout(vf185InjectEnhancements,20)};
 async function vf185LoadSystemAnalysis(){const host=document.getElementById('vf185AnalysisResult');if(host)host.innerHTML='<p class="small">Analizando…</p>';const r=await api('/api/master/system-analysis?_='+Date.now());if(!r.ok){if(host)host.innerHTML=`<p style="color:#fca5a5">${vf152Esc(r.message||'No se pudo analizar')}</p>`;return}const d=r.data||{},findings=d.findings||[];if(host)host.innerHTML=`<div class="row"><b>Estado: ${vf152Esc(d.status||'')}</b><span>Calificación: ${Number(d.score||0)}%</span><span>${Number(d.critical||0)} crítico(s)</span><span>${Number(d.warnings||0)} advertencia(s)</span></div><div class="vf185-analysis-findings">${findings.map(x=>`<div class="vf185-analysis-row ${vf152Esc(x.level||'')}"><b>${x.level==='error'?'❌':'⚠'} ${vf152Esc(x.code||'')}</b> · ${vf152Esc(x.message||'')}</div>`).join('')||'<div class="vf185-analysis-row">✅ No se detectaron inconsistencias lógicas.</div>'}</div>`}
-async function vf185RepairSystemLogic(){const password=prompt('Contraseña Master para crear backup y aplicar reparaciones seguras:');if(password===null)return;if(!confirm('Solo se corregirán inconsistencias seguras: sesiones vencidas, duplicados idénticos, configuraciones normalizadas y fuentes inválidas desactivadas. ¿Continuar?'))return;const r=await api('/api/master/system-analysis/repair',{method:'POST',body:JSON.stringify({password})});if(!r.ok)return alert(r.message||'No se pudo reparar');alert(`Reparación completada\nBackup: ${r.backup?.name||'creado'}\nResultados duplicados eliminados: ${Number(r.data?.repaired?.duplicateResultsRemoved||0)}\nSesiones vencidas eliminadas: ${Number(r.data?.repaired?.expiredSessions||0)}`);await vf185LoadSystemAnalysis();await refresh()}
+async function vf185RepairSystemLogic(){const password=prompt('Contraseña Master para crear backup y aplicar reparaciones seguras:');if(password===null)return;if(!confirm('Solo se corregirán inconsistencias seguras: sesiones vencidas, duplicados idénticos, configuraciones normalizadas. ¿Continuar?'))return;const r=await api('/api/master/system-analysis/repair',{method:'POST',body:JSON.stringify({password})});if(!r.ok)return alert(r.message||'No se pudo reparar');alert(`Reparación completada\nBackup: ${r.backup?.name||'creado'}\nResultados duplicados eliminados: ${Number(r.data?.repaired?.duplicateResultsRemoved||0)}\nSesiones vencidas eliminadas: ${Number(r.data?.repaired?.expiredSessions||0)}`);await vf185LoadSystemAnalysis();await refresh()}
 function vf185CleanSelection(){return [...document.querySelectorAll('.vf185-clean-check:checked')].map(x=>x.value)}
 async function vf185PrepareSystemClean(){const selection=vf185CleanSelection();if(!selection.length)return alert('Seleccione al menos una categoría');if(!confirm('Se preparará una limpieza con backup obligatorio. Todavía no se borrará nada. ¿Continuar?'))return;const r=await api('/api/master/system-clean/preview',{method:'POST',body:JSON.stringify({selection})});if(!r.ok)return alert(r.message||'No se pudo preparar');state.vf185CleanPreview=r;const total=Object.values(r.counts||{}).reduce((a,n)=>a+Number(n||0),0),host=document.getElementById('vf185CleanConfirmation');if(host)host.innerHTML=`<div class="vf185-confirm-box"><h3>Confirmación final</h3><p>Elementos contabilizados: <b>${total}</b></p><div class="small">${Object.entries(r.counts||{}).map(([k,v])=>`${vf152Esc(k)}: <b>${Number(v||0)}</b>`).join(' · ')}</div><p class="small">Se conservarán: ${(r.preserved||[]).map(vf152Esc).join(' · ')}</p><label>Contraseña Master<input id="vf185CleanPassword" class="inp" type="password" autocomplete="current-password"></label><label>Escriba exactamente <b>${vf152Esc(r.confirmationPhrase)}</b><input id="vf185CleanPhrase" class="inp" autocomplete="off"></label><div class="row" style="margin-top:10px"><button class="btn danger" onclick="vf185ExecuteSystemClean()">BORRAR INFORMACIÓN SELECCIONADA</button><button class="btn ghost" onclick="document.getElementById('vf185CleanConfirmation').innerHTML=''">Cancelar</button></div></div>`}
 async function vf185ExecuteSystemClean(){const p=state.vf185CleanPreview;if(!p)return alert('Prepare la limpieza nuevamente');const password=document.getElementById('vf185CleanPassword')?.value||'',confirmation=document.getElementById('vf185CleanPhrase')?.value||'';if(!confirm('Esta es la última confirmación. Se creará un backup y luego se borrará la información seleccionada. ¿Continuar?'))return;const r=await api('/api/master/system-clean/execute',{method:'POST',body:JSON.stringify({previewToken:p.previewToken,selection:p.selection,password,confirmation})});if(!r.ok)return alert(r.message||'No se pudo limpiar');state.vf185CleanPreview=null;alert(`Limpieza completada correctamente\nBackup recuperable: ${r.backup?.name||'creado'}\nSHA256: ${(r.backup?.sha256||'').slice(0,16)}…`);await refresh()}
-window.vf184OpenLiveSource=vf184OpenLiveSource;window.vf184RefreshLiveSource=vf184RefreshLiveSource;window.vf184ConfirmLiveSource=vf184ConfirmLiveSource;window.vf185AddLiveCandidate=vf185AddLiveCandidate;window.vf185LoadSystemAnalysis=vf185LoadSystemAnalysis;window.vf185RepairSystemLogic=vf185RepairSystemLogic;window.vf185PrepareSystemClean=vf185PrepareSystemClean;window.vf185ExecuteSystemClean=vf185ExecuteSystemClean;
+window.vf185LoadSystemAnalysis=vf185LoadSystemAnalysis;window.vf185RepairSystemLogic=vf185RepairSystemLogic;window.vf185PrepareSystemClean=vf185PrepareSystemClean;window.vf185ExecuteSystemClean=vf185ExecuteSystemClean;
 // ==================== FIN V185 UI ====================
 
 
@@ -4134,16 +3966,8 @@ body.vf-role-designed .vf186-scheduler-grid{display:grid;grid-template-columns:r
 `;document.head.appendChild(style)}
 vf186EnsureUnifiedTheme();
 function adminBrandHtml(){const d=vf183ActiveAdminDesign();const logo=d.logoUrl?`<img class="vf183-brand-logo" src="${vf152Esc(d.logoUrl)}" alt="Logo">`:'';return `<div class="brand vf185-brand">${logo}<div class="vf183-brand-title">${vf152Esc(d.logoText||'LIZLOTTERY')}</div><span class="vf185-brand-sub">Plataforma de gestión · V187</span><div class="vf185-brand-role">${isSuperAdmin()?'ADMINISTRADOR MASTER':'PANEL SUBADMINISTRADOR'}</div></div>`}
-const vf186BaseSourceEditorHtml=vf183SourceEditorHtml;
-vf183SourceEditorHtml=function(prefix,s={},lotteries=[]){let html=vf186BaseSourceEditorHtml(prefix,s,lotteries);const profile=String(s.scraperProfile||'auto'),poll=Number(s.pollEverySeconds||300),mode=String(s.scheduleMode||'interval'),times=Array.isArray(s.scheduleTimes)?s.scheduleTimes.join(', '):String(s.scheduleTimes||'');const block=`<div class="vf183-source-wide vf186-source-help"><div class="row" style="justify-content:space-between;align-items:center"><div><b>Extractor automático V187</b><div class="small">EnLoteria se reconoce automáticamente. Para otros sitios puede usar Automático o configurar selectores avanzados.</div></div><button type="button" class="btn smallbtn" onclick="vf186ApplyEnLoteriaPreset('${prefix}')">Usar EnLoteria</button></div><div class="vf186-scheduler-grid"><label>Perfil del extractor<select id="${prefix}scraperProfile" class="inp"><option value="auto" ${profile==='auto'?'selected':''}>Automático por URL</option><option value="enloteria" ${profile==='enloteria'?'selected':''}>EnLoteria.com</option><option value="generic" ${profile==='generic'?'selected':''}>Página genérica</option></select></label><label>Modo de ejecución<select id="${prefix}scheduleMode" class="inp"><option value="interval" ${mode!=='scheduled'?'selected':''}>Cada cierto tiempo</option><option value="scheduled" ${mode==='scheduled'?'selected':''}>Horas programadas</option></select></label><label>Revisar cada<select id="${prefix}pollEverySeconds" class="inp"><option value="300" ${poll===300?'selected':''}>5 minutos</option><option value="600" ${poll===600?'selected':''}>10 minutos</option><option value="900" ${poll===900?'selected':''}>15 minutos</option><option value="1800" ${poll===1800?'selected':''}>30 minutos</option><option value="3600" ${poll===3600?'selected':''}>60 minutos</option></select></label><label>Horas clave<input id="${prefix}scheduleTimes" class="inp" value="${vf152Esc(times)}" placeholder="12:00, 14:30, 19:00"></label><label>Ventana después de la hora<input id="${prefix}scheduleWindowMinutes" class="inp" type="number" min="5" max="120" value="${Number(s.scheduleWindowMinutes||30)}"></label><label><input id="${prefix}onlyDominican" type="checkbox" ${s.onlyDominican!==false?'checked':''}> Limitar a RD + Anguilla</label><label><input id="${prefix}includeAnguilla" type="checkbox" ${s.includeAnguilla!==false?'checked':''}> Incluir los 15 sorteos de Anguilla</label></div></div>`;return html.replace('</div><details',block+'</div><details')}
-const vf186BaseReadSource=vf183ReadSource;
-vf183ReadSource=function(prefix){const d=vf186BaseReadSource(prefix);return {...d,scraperProfile:document.getElementById(prefix+'scraperProfile')?.value||'auto',pollEverySeconds:Number(document.getElementById(prefix+'pollEverySeconds')?.value||300),scheduleMode:document.getElementById(prefix+'scheduleMode')?.value||'interval',scheduleTimes:String(document.getElementById(prefix+'scheduleTimes')?.value||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),scheduleWindowMinutes:Number(document.getElementById(prefix+'scheduleWindowMinutes')?.value||30),onlyDominican:document.getElementById(prefix+'onlyDominican')?.checked!==false,includeAnguilla:document.getElementById(prefix+'includeAnguilla')?.checked!==false}}
-function vf186ApplyEnLoteriaPreset(prefix='fs'){const set=(id,value)=>{const e=document.getElementById(prefix+id);if(e)e.value=value};set('name','EnLoteria — resultados de hoy');set('type','web');set('url','https://enloteria.com/resultados-loterias-hoy');set('scraperProfile','enloteria');set('scheduleMode','interval');set('pollEverySeconds','300');set('scheduleTimes','12:00, 14:30, 19:00, 20:50, 21:00');set('scheduleWindowMinutes','35');const simple=document.getElementById(prefix+'simpleMode');if(simple)simple.checked=true;const fallback=document.getElementById(prefix+'allowFallback');if(fallback)fallback.checked=true;const dom=document.getElementById(prefix+'onlyDominican');if(dom)dom.checked=true;const ang=document.getElementById(prefix+'includeAnguilla');if(ang)ang.checked=true;vf183ApplySourceDefaults(prefix)}
-const vf186BaseSourcesHtml=vf183SourcesHtml;
-vf183SourcesHtml=function(d){let html=vf186BaseSourcesHtml(d);const intro=`<div class="card vf186-scraper-card"><span class="vf186-profile-pill">WEB SCRAPER V187</span><h2>Resultados automáticos desde EnLoteria y otras páginas</h2><p class="small">El sistema lee nombre del sorteo, fecha, hora y los tres premios. Puede revisar cada 5 o 10 minutos, o únicamente cerca de las horas programadas. Los fallos se registran sin detener ventas, POS ni APK.</p><div class="row"><button class="btn" onclick="vf186ApplyEnLoteriaPreset('fs');document.getElementById('fsurl')?.scrollIntoView({behavior:'smooth',block:'center'})">Preparar URL de EnLoteria</button><button class="btn ghost" onclick="importSources()">Sincronizar ahora</button></div></div>`;return html.replace(/<h1>[^<]*<\/h1>/,m=>m+intro).replace('Plataforma de gestión · V185','Plataforma de gestión · V187')}
 const vf186BaseAfterContentRender=vf157AfterContentRender;
 vf157AfterContentRender=function(pos){vf186BaseAfterContentRender(pos);setTimeout(()=>{applyRoleInterfaceTheme();vf186EnsureUnifiedTheme()},10)};
-window.vf186ApplyEnLoteriaPreset=vf186ApplyEnLoteriaPreset;
 // ==================== FIN V186 UI ====================
 
 // ==================== LIZLOTTERY V5 · V186.1 COHERENCIA VISUAL + REGISTRO SCRAPER ====================
@@ -4164,21 +3988,9 @@ window.vf186ApplyEnLoteriaPreset=vf186ApplyEnLoteriaPreset;
   body.vf-role-designed.vf-theme-dark .vf184-topbar,body.vf-role-designed.vf-theme-dark .card{box-shadow:0 10px 28px rgba(0,0,0,.20)!important}
   `;document.head.appendChild(style);
 })();
-function vf186SourceFrequencyLabel(s){if(String(s.scheduleMode||'interval')==='scheduled'&&(s.scheduleTimes||[]).length)return `Horas: ${(s.scheduleTimes||[]).join(', ')} · ventana ${Number(s.scheduleWindowMinutes||30)} min`;const sec=Number(s.pollEverySeconds||300);return sec%60===0?`Cada ${sec/60} min`:`Cada ${sec} s`}
-function vf186SourceProfileLabel(s){return String(s.scraperProfile||'auto')==='enloteria'?'EnLoteria':String(s.scraperProfile||'auto')==='generic'?'Genérico':'Automático'}
-function tableSourceActions(sources,lotteries){if(!sources?.length)return '<p class="small">Todavía no hay fuentes. Pegue un enlace arriba para agregar la primera.</p>';return `<div class="source-admin-list">${sources.map(s=>`<article class="card vf184-source-card ${s.active?'active':'pending'}"><div class="vf184-source-head"><div><span class="vf184-eyebrow">${s.active?'FUENTE ACTIVA':'PENDIENTE DE CONFIRMACIÓN'}</span><h3 style="margin:4px 0">${vf152Esc(s.name)}</h3><span class="vf184-source-url">${vf152Esc(s.url||'API configurada')}</span><div class="vf186-log-meta" style="margin-top:5px">Perfil: <b>${vf152Esc(vf186SourceProfileLabel(s))}</b> · ${vf152Esc(vf186SourceFrequencyLabel(s))} · ${s.onlyDominican!==false?(s.includeAnguilla!==false?'RD + Anguilla':'Solo dominicanas'):'Todos los sorteos'}</div></div><span class="vf183-chip" style="color:${s.lastStatus==='OK'?'#22c55e':s.lastStatus==='CONFLICTO'?'#f59e0b':s.lastStatus&&s.lastStatus!=='SIN EJECUTAR'?'#ef4444':'var(--vf-admin-soft)'}">${vf152Esc(s.lastStatus||'SIN EJECUTAR')}</span></div><div class="vf184-source-status-grid" style="margin:12px 0"><div class="vf184-source-stat"><small>Última lectura</small><b style="font-size:12px">${s.lastAttemptAt?fmtDt(s.lastAttemptAt):s.lastRunAt?fmtDt(s.lastRunAt):'Nunca'}</b></div><div class="vf184-source-stat"><small>Nuevos</small><b>${Number(s.lastImported||0)}</b></div><div class="vf184-source-stat"><small>Revisión pendiente</small><b>${Number(s.lastConflicts||0)}</b></div><div class="vf184-source-stat"><small>Bloqueados</small><b>${Number(s.lastRejected||0)}</b></div></div>${s.lastError?`<div class="vf185-analysis-row error"><b>Último error:</b> ${vf152Esc(s.lastError)}${s.failureCount?` · ${Number(s.failureCount)} fallo(s) consecutivo(s)`:''}</div>`:''}<details><summary><b>Editar enlace y configuración</b></summary><div style="margin-top:12px">${vf183SourceEditorHtml('src_'+s.id+'_',s,lotteries)}</div></details><div class="row" style="margin-top:12px"><button class="btn" onclick="vf184OpenLiveSource('existing','src_${s.id}_','${s.id}')">◉ Ver en vivo y confirmar</button><button class="btn ghost" onclick="syncExistingSource('${s.id}')">↻ Sincronizar ahora</button><button class="btn ghost" onclick="saveExistingSource('${s.id}')">Guardar cambios</button><button class="btn danger" onclick="deleteSource('${s.id}')">Eliminar</button></div></article>`).join('')}</div>`}
-function vf186SourceLogsHtml(logs=[]){const rows=(logs||[]).slice(0,40);return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin-bottom:3px">Historial del extractor</h2><p class="small" style="margin:0">Últimas lecturas, resultados reconocidos y errores. Un fallo de la página no detiene ventas, web ni APK.</p></div><span class="vf186-profile-pill">${rows.length} REGISTROS</span></div><div class="vf155-table-scroll" style="margin-top:12px"><table class="table vf186-log-table"><tr><th>Fecha</th><th>Fuente</th><th>Estado</th><th>Reconocidos</th><th>Nuevos</th><th>Revisión</th><th>Bloqueados</th><th>Tiempo</th><th>Detalle</th></tr>${rows.map(x=>{const st=String(x.status||'').toUpperCase(),cls=st==='ERROR'?'vf186-log-error':st==='CONFLICTO'?'vf186-log-warning':'vf186-log-ok';return `<tr><td>${vf152Esc(fmtDt(x.createdAt))}</td><td><b>${vf152Esc(x.sourceName||'—')}</b><br><span class="small">${vf152Esc(x.profile||'auto')}</span></td><td class="${cls}"><b>${vf152Esc(st||'OK')}</b></td><td>${Number(x.recognized||0)}</td><td>${Number(x.imported||0)}</td><td>${Number(x.conflicts||0)}</td><td>${Number(x.rejected||0)}</td><td>${Number(x.durationMs||0)} ms</td><td>${vf152Esc(x.message||'Sin errores')}</td></tr>`}).join('')||'<tr><td colspan="9">Todavía no hay ejecuciones registradas.</td></tr>'}</table></div></div>`}
-const vf186SourcesBeforeLog=vf183SourcesHtml;
-vf183SourcesHtml=function(d){const html=vf186SourcesBeforeLog(d);return html.replace('<div class="card"><h2>Resultados recibidos</h2>',vf186SourceLogsHtml(d.resultSourceLogs||[])+'<div class="card"><h2>Resultados recibidos</h2>')};
 // ==================== FIN V186.1 ====================
 
 
-// ==================== LIZLOTTERY V5 · V187 DETECCIÓN AUTOMÁTICA UI ====================
-vf185CandidateEditor=function(y,i){const lots=state.data?.lotteries||[],lotteryId=Number(y.lotteryId||0),detected=String(y.detectedLotteryName||y.lottery||y.drawName||'').trim(),pending=!!y.lotteryPendingCreate,automatic=!!(lotteryId||detected);return `<div class="vf185-live-candidate" data-index="${i}"><input class="vf185-live-check" id="vf185CandSelected_${i}" type="checkbox" ${automatic?'checked':''} title="Confirmar este resultado"><label class="vf185-lottery">Lotería ${automatic?`<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--vf-admin-accent) 18%,transparent);color:var(--vf-admin-accent);font-size:11px;font-weight:800">${pending?'DETECTADA · SE CREARÁ':'DETECTADA AUTOMÁTICAMENTE'}</span>`:''}<select id="vf185CandLottery_${i}" class="inp"><option value="">${detected?`Automática: ${vf152Esc(detected)}`:'No reconocida'}</option>${lots.map(l=>`<option value="${l.id}" ${Number(l.id)===lotteryId?'selected':''}>${vf152Esc(l.name)}</option>`).join('')}</select><input id="vf185CandDrawName_${i}" type="hidden" value="${vf152Esc(y.drawName||detected)}"><input id="vf185CandDetected_${i}" type="hidden" value="${vf152Esc(detected)}"></label><label class="vf185-date">Fecha<input id="vf185CandDate_${i}" class="inp" type="date" value="${vf152Esc(y.date||adminToday())}"></label><label class="vf185-time">Hora<input id="vf185CandTime_${i}" class="inp" type="time" value="${vf152Esc(y.drawTime||'')}"></label><label>1ro<input id="vf185CandFirst_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.first||'')}"></label><label>2do<input id="vf185CandSecond_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.second||'')}"></label><label>3ro<input id="vf185CandThird_${i}" class="inp" inputmode="numeric" maxlength="2" value="${vf152Esc(y.third||'')}"></label><div class="vf185-live-evidence"><b>${automatic?`Lotería reconocida: ${vf152Esc(detected)}`:'Lotería no reconocida'}</b>${y.lotteryMatchType?` · ${vf152Esc(y.lotteryMatchType)}`:''}${y.lotteryConfidence?` · ${Number(y.lotteryConfidence)}%`:''}<br>${y.method?`Premios: ${vf152Esc(y.method)}${y.confidence?` · confianza ${Number(y.confidence)}`:''}<br>`:''}${vf152Esc(y.evidence||'Puede corregir los premios comparándolos con la página de la izquierda.')}</div></div>`};
-vf185ReadApprovedCandidates=function(){return [...document.querySelectorAll('.vf185-live-candidate')].map(row=>{const i=row.dataset.index,cached=state.vf184LiveSource?.response?.candidates?.[Number(i)]||{};return {selected:!!document.getElementById('vf185CandSelected_'+i)?.checked,lotteryId:Number(document.getElementById('vf185CandLottery_'+i)?.value||0)||null,lottery:cached.lottery||cached.detectedLotteryName||'',drawName:document.getElementById('vf185CandDrawName_'+i)?.value||cached.drawName||cached.detectedLotteryName||'',detectedLotteryName:document.getElementById('vf185CandDetected_'+i)?.value||cached.detectedLotteryName||cached.lottery||'',date:document.getElementById('vf185CandDate_'+i)?.value||'',drawTime:document.getElementById('vf185CandTime_'+i)?.value||'',first:String(document.getElementById('vf185CandFirst_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),second:String(document.getElementById('vf185CandSecond_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),third:String(document.getElementById('vf185CandThird_'+i)?.value||'').replace(/\D/g,'').padStart(2,'0').slice(-2),evidence:cached.evidence||'Resultado confirmado'}}).filter(x=>x.selected)};
-vf184ConfirmLiveSource=async function(){const x=state.vf184LiveSource;if(!x)return;const approvedCandidates=vf185ReadApprovedCandidates();if(!approvedCandidates.length)return alert('No hay resultados reconocidos para confirmar');for(const c of approvedCandidates){if(!c.lotteryId&&!c.drawName&&!c.detectedLotteryName)return alert('Hay un resultado sin nombre de lotería. Desmárquelo o seleccione una lotería');if(!c.date)return alert('Indique la fecha');if(!/^\d{2}$/.test(c.first)||!/^\d{2}$/.test(c.second)||!/^\d{2}$/.test(c.third))return alert('Cada premio debe tener exactamente 2 dígitos')}if(!x.response?.previewToken)return alert('Actualice la página para generar una confirmación válida');let r;if(x.mode==='existing')r=await api('/api/result-sources/'+encodeURIComponent(x.id)+'/accept-preview',{method:'POST',body:JSON.stringify({patch:x.draft,previewToken:x.response.previewToken,approvedCandidates})});else r=await api('/api/result-sources',{method:'POST',body:JSON.stringify({...x.draft,previewToken:x.response.previewToken,approvedCandidates})});if(!r.ok)return alert(r.message||'No se pudo activar la fuente');const sync=r.sync||{};vf184CloseLiveSource();alert(`Fuente confirmada y activa\nLoterías identificadas automáticamente: ${Number(sync.recognized||approvedCandidates.length)}\nNuevos: ${Number(sync.imported||0)}\nRevisión pendiente: ${Number(sync.conflicts||0)}\nBloqueados: ${Number(sync.rejected||0)}`);await refresh()};
-window.vf184ConfirmLiveSource=vf184ConfirmLiveSource;window.vf185CandidateEditor=vf185CandidateEditor;window.vf185ReadApprovedCandidates=vf185ReadApprovedCandidates;
-// ==================== FIN V187 UI ====================
 
 // ==================== LIZLOTTERY V5 · V189 HISTORIAL POR FECHA + SYNC APK ====================
 (function(){
@@ -4229,13 +4041,13 @@ async function vf189SearchResults(quiet=false){
 }
 function vf189ClearResultSearch(){state.vf189ResultSearchRows=null;state.vf189ResultLedgerRows=[];state.vf189ResultSearchFilters=null;state.vf189ResultSearchActive=false;render()}
 function vf189SetResultSearchToday(){const t=adminToday();for(const id of ['vf189DrawFrom','vf189DrawTo']){const el=document.getElementById(id);if(el)el.value=t}const a=document.getElementById('vf189RegisteredFrom'),b=document.getElementById('vf189RegisteredTo');if(a)a.value='';if(b)b.value='';void vf189SearchResults()}
-function vf189ResultSearchHtml(d){const f=state.vf189ResultSearchFilters||{from:adminToday(),to:adminToday(),registeredFrom:'',registeredTo:'',lotteryId:'all',includeHistory:false};return `<div class="card"><h2>Buscar resultados guardados por fecha</h2><p class="small">La <b>fecha del sorteo</b> viene de la fuente. La <b>fecha de registro</b> indica cuándo LIZLOTTERY lo recibió y lo guardó.</p><div class="vf189-filter-grid"><label>Desde fecha del sorteo<input id="vf189DrawFrom" class="inp" type="date" value="${vf152Esc(f.from||'')}"></label><label>Hasta fecha del sorteo<input id="vf189DrawTo" class="inp" type="date" value="${vf152Esc(f.to||'')}"></label><label>Registrado desde<input id="vf189RegisteredFrom" class="inp" type="date" value="${vf152Esc(f.registeredFrom||'')}"></label><label>Registrado hasta<input id="vf189RegisteredTo" class="inp" type="date" value="${vf152Esc(f.registeredTo||'')}"></label><label>Lotería<select id="vf189Lottery" class="inp"><option value="all">Todas las loterías</option>${(d.lotteries||[]).map(l=>`<option value="${l.id}" ${String(f.lotteryId)===String(l.id)?'selected':''}>${vf152Esc(l.name)}</option>`).join('')}</select></label></div><div class="vf189-filter-actions"><label class="small"><input id="vf189IncludeHistory" type="checkbox" ${f.includeHistory?'checked':''}> Mostrar historial permanente de registros y cambios</label><button class="btn" onclick="vf189SearchResults()">🔎 Buscar</button><button class="btn ghost" onclick="vf189SetResultSearchToday()">Hoy</button><button class="btn ghost" onclick="vf189ClearResultSearch()">Limpiar búsqueda</button></div>${state.vf189ResultSearchActive?`<div class="vf189-result-meta"><span>${Number(state.vf189ResultSearchMeta?.total||0)} resultado(s)</span><span>${Number(state.vf189ResultSearchMeta?.historyTotal||0)} evento(s) históricos</span><span>Revisión resultados: ${Number(state.vf189ResultSearchMeta?.resultRevision||d.resultRevision||0)}</span></div>`:''}</div>`}
+function vf189ResultSearchHtml(d){const f=state.vf189ResultSearchFilters||{from:adminToday(),to:adminToday(),registeredFrom:'',registeredTo:'',lotteryId:'all',includeHistory:false};return `<div class="card"><h2>Buscar resultados guardados por fecha</h2><p class="small">La <b>fecha del sorteo</b> corresponde al día del sorteo. La <b>fecha de registro</b> indica cuándo LIZLOTTERY guardó el registro.</p><div class="vf189-filter-grid"><label>Desde fecha del sorteo<input id="vf189DrawFrom" class="inp" type="date" value="${vf152Esc(f.from||'')}"></label><label>Hasta fecha del sorteo<input id="vf189DrawTo" class="inp" type="date" value="${vf152Esc(f.to||'')}"></label><label>Registrado desde<input id="vf189RegisteredFrom" class="inp" type="date" value="${vf152Esc(f.registeredFrom||'')}"></label><label>Registrado hasta<input id="vf189RegisteredTo" class="inp" type="date" value="${vf152Esc(f.registeredTo||'')}"></label><label>Lotería<select id="vf189Lottery" class="inp"><option value="all">Todas las loterías</option>${(d.lotteries||[]).map(l=>`<option value="${l.id}" ${String(f.lotteryId)===String(l.id)?'selected':''}>${vf152Esc(l.name)}</option>`).join('')}</select></label></div><div class="vf189-filter-actions"><label class="small"><input id="vf189IncludeHistory" type="checkbox" ${f.includeHistory?'checked':''}> Mostrar historial permanente de registros y cambios</label><button class="btn" onclick="vf189SearchResults()">🔎 Buscar</button><button class="btn ghost" onclick="vf189SetResultSearchToday()">Hoy</button><button class="btn ghost" onclick="vf189ClearResultSearch()">Limpiar búsqueda</button></div>${state.vf189ResultSearchActive?`<div class="vf189-result-meta"><span>${Number(state.vf189ResultSearchMeta?.total||0)} resultado(s)</span><span>${Number(state.vf189ResultSearchMeta?.historyTotal||0)} evento(s) históricos</span><span>Revisión resultados: ${Number(state.vf189ResultSearchMeta?.resultRevision||d.resultRevision||0)}</span></div>`:''}</div>`}
 function vf189RegisteredLabel(r){return r.registeredAt?fmtDt(r.registeredAt):r.createdAt?fmtDt(r.createdAt):'Migrado del historial anterior'}
-function vf189LedgerHtml(){const rows=vf189ResultLedgerRows();if(!state.vf189ResultSearchFilters?.includeHistory)return '';return `<div class="card"><h2>Historial permanente de resultados</h2><p class="small">Este historial conserva cuándo se registró, aprobó, migró, eliminó o fusionó cada resultado.</p><div class="vf155-table-scroll"><table class="table"><tr><th>Evento</th><th>Registrado</th><th>Fecha sorteo</th><th>Hora</th><th>Lotería</th><th>Premios</th><th>Fuente</th></tr>${rows.map(r=>`<tr><td><span class="vf189-ledger-event">${vf152Esc(r.event||'REGISTRO')}</span></td><td>${vf152Esc(fmtDt(r.recordedAt||r.registeredAt))}</td><td>${vf152Esc(r.date||'—')}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'—')}</b></td><td><b>${vf152Esc(r.first||'—')} · ${vf152Esc(r.second||'—')} · ${vf152Esc(r.third||'—')}</b></td><td>${vf152Esc(r.sourceName||r.source||'—')}</td></tr>`).join('')||'<tr><td colspan="7">No hay eventos para esos filtros.</td></tr>'}</table></div></div>`}
+function vf189LedgerHtml(){const rows=vf189ResultLedgerRows();if(!state.vf189ResultSearchFilters?.includeHistory)return '';return `<div class="card"><h2>Historial permanente de resultados</h2><p class="small">Este historial conserva cuándo se registró, aprobó, migró, eliminó o fusionó cada resultado.</p><div class="vf155-table-scroll"><table class="table"><tr><th>Evento</th><th>Registrado</th><th>Fecha sorteo</th><th>Hora</th><th>Lotería</th><th>Premios</th></tr>${rows.map(r=>`<tr><td><span class="vf189-ledger-event">${vf152Esc(r.event||'REGISTRO')}</span></td><td>${vf152Esc(fmtDt(r.recordedAt||r.registeredAt))}</td><td>${vf152Esc(r.date||'—')}</td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'—')}</b></td><td><b>${vf152Esc(r.first||'—')} · ${vf152Esc(r.second||'—')} · ${vf152Esc(r.third||'—')}</b></td></tr>`).join('')||'<tr><td colspan="6">No hay eventos para esos filtros.</td></tr>'}</table></div></div>`}
 
 vf183ResultsHtml=function(d){
-  const today=adminToday(),rows=vf189ResultRows(d),sources=d.resultSources||[],pending=(d.resultConflicts||[]).length;
-  return `<h1>Resultados por fecha e historial</h1><div class="vf184-results-kpis"><div class="vf184-result-kpi"><small>Resultados mostrados</small><b>${rows.length}</b></div><div class="vf184-result-kpi"><small>Fuentes activas</small><b>${sources.filter(x=>x.active).length}</b></div><div class="vf184-result-kpi"><small>Revisión pendiente</small><b style="color:${pending?'#f59e0b':'#22c55e'}">${pending}</b></div><div class="vf184-result-kpi"><small>Revisión de sincronización</small><b>${Number(d.resultRevision||0)}</b></div></div>${vf183ResultReviewHtml(d)}<div class="vf189-sync-note"><b>Sincronización web ↔ APK corregida</b><div class="small">Los resultados se guardan primero y después se notifica a la APK. Cada sorteo conserva su fecha, hora y fecha de registro independiente.</div></div>${vf189ResultSearchHtml(d)}<div class="card"><h2>Registrar resultado manual</h2><div class="row"><select id="rlottery" class="inp">${(d.lotteries||[]).map(l=>`<option value="${l.id}">${vf152Esc(l.name)}</option>`).join('')}</select><input id="rdate" class="inp multi-date" type="date" data-multi-date value="${today}" title="Fecha real del sorteo"><input id="rtime" class="inp" type="time" title="Hora del sorteo"><input id="r1" class="inp" placeholder="1ro" maxlength="2"><input id="r2" class="inp" placeholder="2do" maxlength="2"><input id="r3" class="inp" placeholder="3ro" maxlength="2"><input id="r4" class="inp" placeholder="4to" maxlength="2"><button class="btn" onclick="saveResult()">Guardar manual</button></div></div><div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin-bottom:2px">Resultados confirmados</h2><p class="small" style="margin:0">Ordenados por fecha y hora real del sorteo.</p></div><button class="btn ghost" onclick="importSources()">↻ Sincronizar fuentes ahora</button></div><div class="vf155-table-scroll" style="margin-top:12px"><table class="table"><tr><th>Fecha sorteo</th><th>Hora</th><th>Lotería</th><th>1ro</th><th>2do</th><th>3ro</th><th>4to</th><th>Fuente</th><th>Registrado en sistema</th><th>Acción</th></tr>${rows.map(r=>{const manual=String(r.source||'manual').toLowerCase()==='manual';return `<tr><td><b>${vf152Esc(r.date||'')}</b></td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'')}</b>${r.drawName?`<br><span class="small">${vf152Esc(r.drawName)}</span>`:''}</td><td><b>${vf152Esc(r.first||'—')}</b></td><td><b>${vf152Esc(r.second||'—')}</b></td><td><b>${vf152Esc(r.third||'—')}</b></td><td>${vf152Esc(r.fourth||'—')}</td><td>${resultSourceBadge(r)}</td><td>${vf152Esc(vf189RegisteredLabel(r))}</td><td>${manual?`<button class="btn smallbtn danger" onclick="vf155DeleteManualResult(${r.id})">Eliminar</button>`:'<span class="small">Protegido</span>'}</td></tr>`}).join('')||'<tr><td colspan="10">No hay resultados para esas fechas.</td></tr>'}</table></div></div>${vf189LedgerHtml()}`;
+  const today=adminToday(),rows=vf189ResultRows(d);
+  return `<h1>Resultados por fecha e historial</h1><div class="vf184-results-kpis"><div class="vf184-result-kpi"><small>Resultados mostrados</small><b>${rows.length}</b></div><div class="vf184-result-kpi"><small>Revisión de resultados</small><b>${Number(d.resultRevision||0)}</b></div></div><div class="vf189-sync-note"><b>Historial protegido</b><div class="small">Los resultados históricos necesarios para tickets o premios ya registrados se conservan protegidos.</div></div>${vf189ResultSearchHtml(d)}<div class="card"><h2>Registrar resultado manual</h2><div class="row"><select id="rlottery" class="inp">${(d.lotteries||[]).map(l=>`<option value="${l.id}">${vf152Esc(l.name)}</option>`).join('')}</select><input id="rdate" class="inp multi-date" type="date" data-multi-date value="${today}" title="Fecha real del sorteo"><input id="rtime" class="inp" type="time" title="Hora del sorteo"><input id="r1" class="inp" placeholder="1ro" maxlength="2"><input id="r2" class="inp" placeholder="2do" maxlength="2"><input id="r3" class="inp" placeholder="3ro" maxlength="2"><input id="r4" class="inp" placeholder="4to" maxlength="2"><button class="btn" onclick="saveResult()">Guardar manual</button></div></div><div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin-bottom:2px">Resultados registrados</h2><p class="small" style="margin:0">Ordenados por fecha y hora real del sorteo.</p></div></div><div class="vf155-table-scroll" style="margin-top:12px"><table class="table"><tr><th>Fecha sorteo</th><th>Hora</th><th>Lotería</th><th>1ro</th><th>2do</th><th>3ro</th><th>4to</th><th>Registrado en sistema</th><th>Acción</th></tr>${rows.map(r=>{const manual=String(r.source||'').toLowerCase()==='manual'&&!r.historicalProtected;return `<tr><td><b>${vf152Esc(r.date||'')}</b></td><td>${vf152Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf152Esc(r.lottery||r.lotteryId||'')}</b>${r.drawName?`<br><span class="small">${vf152Esc(r.drawName)}</span>`:''}</td><td><b>${vf152Esc(r.first||'—')}</b></td><td><b>${vf152Esc(r.second||'—')}</b></td><td><b>${vf152Esc(r.third||'—')}</b></td><td>${vf152Esc(r.fourth||'—')}</td><td>${vf152Esc(vf189RegisteredLabel(r))}</td><td>${manual?`<button class="btn smallbtn danger" onclick="vf155DeleteManualResult(${r.id})">Eliminar</button>`:'<span class="small">Histórico protegido</span>'}</td></tr>`}).join('')||'<tr><td colspan="9">No hay resultados para esas fechas.</td></tr>'}</table></div></div>${vf189LedgerHtml()}`;
 };
 
 saveResult=async function(){
@@ -4413,19 +4225,15 @@ window.repairApkAccess=repairApkAccess;
 let vf193StableRenderTimer=null,vf193LastTransitionRefreshAt=0;
 function vf193Esc(v){return typeof vf152Esc==='function'?vf152Esc(v):String(v??'')}
 function vf193Fmt(v){if(!v)return 'Nunca';try{return fmtDt(v)}catch{return String(v)}}
-function vf193Sync(d=state.data||{}){return d.resultSync||{lastSyncAt:d.settings?.lastResultSyncAt||null,nextSyncAt:null,lastError:d.settings?.lastResultSyncError||'',lastSourceUsed:d.settings?.lastResultSourceUsed||'',state:d.settings?.resultSyncState||'idle'}}
-function vf193SyncStatusHtml(d=state.data||{}){const s=vf193Sync(d),on=adminWsConnected,label={running:'Sincronizando',ok:'Actualizado',error:'Error',disabled:'Desactivado','waiting-source':'Sin fuentes',idle:'En espera',starting:'Iniciando'}[s.state]||s.state||'En espera';return `<div id="vf193SyncStatusCard" class="card vf193-sync-card"><div class="vf193-sync-grid"><div><small>Servidor</small><b class="${on?'vf193-ok':'vf193-warn'}">${on?'● Conectado':'○ Reconectando'}</b></div><div><small>Estado</small><b>${vf193Esc(label)}</b></div><div><small>Última sincronización</small><b>${vf193Esc(vf193Fmt(s.lastSyncAt||s.lastResultSyncAt))}</b></div><div><small>Próxima sincronización</small><b>${vf193Esc(vf193Fmt(s.nextSyncAt))}</b></div><div><small>Fuente utilizada</small><b>${vf193Esc(s.lastSourceUsed||'—')}</b></div><div><small>Último error</small><b class="${s.lastError?'vf193-error':''}">${vf193Esc(s.lastError||'Ninguno')}</b></div></div></div>`}
-(function(){if(document.getElementById('vf193Css'))return;const st=document.createElement('style');st.id='vf193Css';st.textContent=`.vf193-sync-card{border-color:#0ea5e9!important;padding:12px 14px!important}.vf193-sync-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}.vf193-sync-grid>div{display:flex;flex-direction:column;gap:3px}.vf193-sync-grid small{color:#94a3b8}.vf193-sync-grid b{font-size:12px;word-break:break-word}.vf193-ok{color:#22c55e}.vf193-warn{color:#facc15}.vf193-error{color:#f87171}.vf193-countdown{margin-top:8px;padding:7px 9px;border:1px solid #334155;border-radius:9px;background:#0f172a;font-variant-numeric:tabular-nums}.vf184-live-pill.vf193-offline{color:#facc15}.vf184-live-pill.vf193-online{color:#86efac}@media(max-width:700px){.vf193-sync-grid{grid-template-columns:1fr 1fr}}`;document.head.appendChild(st)})();
-const vf193OldResults=vf183ResultsHtml;vf183ResultsHtml=d=>vf193SyncStatusHtml(d)+vf193OldResults(d);
 const vf193OldRender=render;render=function(){const out=vf193OldRender();setTimeout(vf193AfterRender,0);return out};
 function vf193AfterRender(){vf193Pill();vf193InstallCountdowns()}
-function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;if(p.classList.contains('vf217-syncing')||p.classList.contains('vf217-slow')||p.classList.contains('vf217-ok'))return;const s=vf193Sync(),grace=!adminWsConnected&&Date.now()<Number(vf218WsGraceUntil||0);p.classList.toggle('vf193-online',adminWsConnected||grace);p.classList.toggle('vf193-offline',!adminWsConnected&&!grace);p.innerHTML=(adminWsConnected||grace)?'<i></i> Sistema estable':'<i></i> Conexión lenta · últimos datos visibles';p.title=`Última sincronización: ${vf193Fmt(s.lastSyncAt||s.lastResultSyncAt)}${s.lastError?' · '+s.lastError:''}`}
+function vf193Pill(){const p=document.querySelector('.vf184-live-pill');if(!p)return;if(p.classList.contains('vf217-syncing')||p.classList.contains('vf217-slow')||p.classList.contains('vf217-ok'))return;const grace=!adminWsConnected&&Date.now()<Number(vf218WsGraceUntil||0);p.classList.toggle('vf193-online',adminWsConnected||grace);p.classList.toggle('vf193-offline',!adminWsConnected&&!grace);p.innerHTML=(adminWsConnected||grace)?'<i></i> Sistema estable':'<i></i> Conexión lenta · últimos datos visibles';p.title=(adminWsConnected||grace)?'Servidor conectado':'Reconectando con el servidor'}
 function vf193Clock(sec){sec=Math.max(0,Math.floor(Number(sec||0)));return `${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor((sec%3600)/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`}
 function vf193InstallCountdowns(){if(state.tab!=='horarios')return;const cards=[...document.querySelectorAll('.main.tab-horarios .vf202-schedule-grid>.vf202-schedule-card')],lots=state.data?.lotteries||[];cards.forEach((card,i)=>{const lot=lots[i];if(!lot)return;let box=card.querySelector('.vf193-countdown');if(!box){box=document.createElement('div');box.className='vf193-countdown';const anchor=card.querySelector('.vf202-schedule-head');anchor?.insertAdjacentElement('afterend',box)}const sec=Math.max(0,Number(lot.remainingSeconds||0));box.dataset.end=lot.isOpen?String(Date.now()+sec*1000):'0';box.innerHTML=lot.isOpen?`Cierra en: <b>${vf193Clock(sec)}</b>`:'Estado del contador: <b>Cerrada</b>'})}
 setInterval(()=>{document.querySelectorAll('.vf193-countdown[data-end]').forEach(box=>{const end=Number(box.dataset.end||0);if(!end)return;const sec=Math.max(0,Math.ceil((end-Date.now())/1000));const b=box.querySelector('b');if(b)b.textContent=vf193Clock(sec);if(sec===0&&Date.now()-vf193LastTransitionRefreshAt>5000){vf193LastTransitionRefreshAt=Date.now();void vf159BackgroundSync()}});vf193Pill()},1000);
 function vf193Safe(){const e=document.activeElement;return !state.vf156ModalOpen&&!(e&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName))}
 function vf193QueueRender(){if(!vf193Safe())return;clearTimeout(vf193StableRenderTimer);vf193StableRenderTimer=setTimeout(()=>{if(!vf193Safe())return;const m=document.querySelector('.main'),y=m?.scrollTop||window.scrollY||0;vf217SmoothRender();requestAnimationFrame(()=>{const n=document.querySelector('.main');if(n)n.scrollTop=y;else window.scrollTo(0,y)})},180)}
-const vf193OldBg=vf159BackgroundSync;vf159BackgroundSync=async function(){const b=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];const out=await vf193OldBg();const c=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];if(b.some((x,i)=>x!==c[i])){if(state.tab==='resultados'&&state.vf189ResultSearchActive&&vf193Safe())await vf189SearchResults(true);else if(['resultados','horarios','loterias','fuentes','syncapk','dashboard'].includes(state.tab))vf193QueueRender()}vf193Pill();return out};
+const vf193OldBg=vf159BackgroundSync;vf159BackgroundSync=async function(){const b=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];const out=await vf193OldBg();const c=[Number(state._dataRevision||0),Number(state._settingsRevision||0),Number(state.data?.resultRevision||0)];if(b.some((x,i)=>x!==c[i])){if(state.tab==='resultados'&&state.vf189ResultSearchActive&&vf193Safe())await vf189SearchResults(true);else if(['resultados','horarios','loterias','syncapk','dashboard'].includes(state.tab))vf193QueueRender()}vf193Pill();return out};
 const vf193OldConnect=connectAdminWs;
 let vf218WsGraceTimer=0,vf218WsReconnectTimer=0,vf218WsAttempt=0,vf218WsGraceUntil=0;
 function vf218ClearWsTimers(){if(vf218WsGraceTimer){clearTimeout(vf218WsGraceTimer);vf218WsGraceTimer=0}if(vf218WsReconnectTimer){clearTimeout(vf218WsReconnectTimer);vf218WsReconnectTimer=0}}
@@ -4463,8 +4271,6 @@ window.addEventListener('online',()=>{if(token){vf218ScheduleWsReconnect();setTi
 window.addEventListener('offline',()=>{clearTimeout(vf218WsGraceTimer);vf218WsGraceTimer=setTimeout(()=>{if(!navigator.onLine)vf217SetSyncUi('slow','Sin internet · últimos datos visibles')},15000)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&token){vf218ScheduleWsReconnect();setTimeout(()=>void vf159BackgroundSync(),1200)}});
 setInterval(()=>{if(token&&state.user&&!adminWsConnected)vf218ScheduleWsReconnect()},15000);
-async function vf193RefreshStatusCard(){const card=document.getElementById('vf193SyncStatusCard');if(!card||!token)return;const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r?.ok)return;if(state.data)state.data.resultSync=r.data||{};card.outerHTML=vf193SyncStatusHtml({resultSync:r.data||{}})}setInterval(()=>void vf193RefreshStatusCard(),5000);
-vf155LoadRdStatus=async function(){const box=document.getElementById('vf155RdStatusBox');if(!box)return;box.innerHTML='<span class="small">Consultando backend…</span>';const r=await api('/api/results/auto-rd-status?_='+Date.now());if(!r.ok){box.innerHTML='<span class="vf155-state off">❌ '+vf193Esc(r.message||'Sin estado')+'</span>';return}const d=r.data||{};if(state.data)state.data.resultSync=d;box.innerHTML=vf193SyncStatusHtml({resultSync:d})+((d.activeSources||[]).map(x=>`<div class="small vf155-rd-source">${x.lastStatus==='OK'?'✅':'⚠️'} <b>${vf193Esc(x.name)}</b> · prioridad ${x.priority} · ${vf193Esc(x.lastStatus||'—')}${x.lastError?' · '+vf193Esc(x.lastError):''}</div>`).join('')||'<p class="small">Sin fuente activa: configure y acepte una vista previa antes de sincronizar.</p>')};
 // ==================== FIN R50 H3 UI ====================
 // ==================== LIZLOTTERY R50 H4 · PERSISTENCIA, PIN Y SERVIDOR BLOQUEADO ====================
 
@@ -5141,124 +4947,6 @@ html.'+MOBILE+' body .vf184-shell .main{width:100%!important;max-width:100%!impo
 // LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
 
 
-/* LIZLOTTERY_HF47_V4_STRUCTURAL_FIX_BEGIN */
-let vf47SourcesView='v2';
-const vf47OriginalRender=render;
-const vf47OriginalGo=go;
-let vf47MenuRenameTimer=null;
-
-function vf47SessionToken(){
-  try{return sessionStorage.getItem('vf_token')||localStorage.getItem('vf_token')||''}catch{return ''}
-}
-function vf47RenameSidebarEntry(){
-  try{
-    document.getElementById('hf47-result-sources-link')?.remove();
-    const nodes=[...document.querySelectorAll('button,a')];
-    const sourceNode=nodes.find(node=>{
-      const action=String(node.getAttribute('onclick')||'').replace(/\s+/g,'');
-      const href=String(node.getAttribute('href')||'');
-      const text=String(node.textContent||'').trim().toLowerCase();
-      return action.includes("go('fuentes')")||action.includes('go("fuentes")')||href==='#fuentes'||text==='fuentes'||text.includes('fuentes de resultados');
-    });
-    if(!sourceNode)return;
-    if(sourceNode.getAttribute('data-hf47-integrated')!=='true')sourceNode.setAttribute('data-hf47-integrated','true');
-    const desiredText='🔗 FUENTES DE RESULTADOS';
-    const desiredTitle='Fuentes de resultados 2.0 y configuración anterior';
-    if(String(sourceNode.textContent||'').trim()!==desiredText)sourceNode.textContent=desiredText;
-    if(String(sourceNode.title||'')!==desiredTitle)sourceNode.title=desiredTitle;
-  }catch(error){console.warn('[HF47 V4][MENU]',error)}
-}
-function vf47ScheduleMenuIntegration(){
-  if(vf47MenuRenameTimer)clearTimeout(vf47MenuRenameTimer);
-  vf47MenuRenameTimer=setTimeout(()=>{
-    vf47MenuRenameTimer=null;
-    vf47RenameSidebarEntry();
-  },0);
-}
-function vf47IntegratedSourcesHtml(){
-  const master=typeof isSuperAdmin==='function'?isSuperAdmin():true;
-  if(!master)return `<h1>Fuentes de resultados</h1><div class="card"><h2>Solo Administrador Master</h2><p>Esta configuración está reservada para el Administrador Master.</p></div>`;
-  const tokenAvailable=Boolean(vf47SessionToken());
-  return `<div id="vf47IntegratedSources" class="vf47-integrated-source-page">
-    <style>
-      .vf47-source-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
-      .vf47-source-head h1{margin:0}.vf47-source-actions{display:flex;gap:8px;flex-wrap:wrap}
-      .vf47-source-frame-card{padding:0!important;overflow:hidden;min-height:720px}
-      #vf47SourceFrame{display:block;width:100%;height:calc(100vh - 180px);min-height:760px;border:0;background:transparent}
-      .vf47-source-note{border-color:#38bdf8!important;background:rgba(14,116,144,.08)!important}
-      @media(max-width:760px){#vf47SourceFrame{height:calc(100vh - 145px);min-height:700px}.vf47-source-actions .btn{flex:1}}
-    </style>
-    <div class="vf47-source-head">
-      <div><h1>Fuentes de resultados 2.0</h1><p class="small">Configuración integrada al panel Master, sin botones flotantes.</p></div>
-      <div class="vf47-source-actions">
-        <button class="btn" onclick="vf47ShowLegacySources()">⚙️ Configuración anterior</button>
-        <button class="btn ghost" onclick="vf47ReloadSourceFrame()">🔄 Actualizar módulo</button>
-      </div>
-    </div>
-    <div class="card vf47-source-note"><b>Ambas configuraciones se conservan.</b> Fuentes 2.0 administra validación cruzada, deduplicación, mapeos y conflictos. La configuración anterior mantiene las URLs y opciones previas.${tokenAvailable?'':' La sesión Master se volverá a validar al cargar el módulo.'}</div>
-    <div class="card vf47-source-frame-card"><iframe id="vf47SourceFrame" title="Fuentes de resultados 2.0" src="/admin/result-sources-v2.html?embedded=1&ts=${Date.now()}"></iframe></div>
-  </div>`;
-}
-function vf47ShowNewSources(){vf47SourcesView='v2';render()}
-function vf47ShowLegacySources(){vf47SourcesView='legacy';render()}
-function vf47ReloadSourceFrame(){
-  const frame=document.getElementById('vf47SourceFrame');
-  if(frame)frame.src='/admin/result-sources-v2.html?embedded=1&ts='+Date.now();
-}
-function vf47InjectLegacyToolbar(){
-  vf47RenameSidebarEntry();
-  const main=document.querySelector('main.main,.main,main');
-  if(!main||document.getElementById('vf47LegacyToolbar'))return;
-  const toolbar=document.createElement('div');
-  toolbar.id='vf47LegacyToolbar';
-  toolbar.className='card';
-  toolbar.style.cssText='border-color:#38bdf8;margin-bottom:14px';
-  toolbar.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b>Configuración anterior de fuentes</b><div class="small">Aquí permanecen las opciones y URLs que ya utilizabas.</div></div><button class="btn" onclick="vf47ShowNewSources()">Abrir Fuentes de resultados 2.0</button></div>`;
-  main.insertBefore(toolbar,main.firstChild);
-}
-render=function(){
-  if(state?.user&&state.tab==='fuentes'&&vf47SourcesView==='v2'){
-    const out=layout(vf47IntegratedSourcesHtml());
-    vf47ScheduleMenuIntegration();
-    return out;
-  }
-  const out=vf47OriginalRender();
-  vf47ScheduleMenuIntegration();
-  if(state?.user&&state.tab==='fuentes'&&vf47SourcesView==='legacy')setTimeout(vf47InjectLegacyToolbar,0);
-  return out;
-};
-go=async function(tab){
-  if(String(tab||'').toLowerCase()==='fuentes')vf47SourcesView='v2';
-  const out=await vf47OriginalGo(tab);
-  vf47ScheduleMenuIntegration();
-  return out;
-};
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',vf47ScheduleMenuIntegration,{once:true});else vf47ScheduleMenuIntegration();
-/* LIZLOTTERY_HF47_V4_STRUCTURAL_FIX_END */
-
-// ==================== LIZLOTTERY HF51 · CENTRO DE FUENTES EN VIVO UI ====================
-function vf200Esc(v){return typeof vf152Esc==='function'?vf152Esc(v):String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
-function vf200EnsureStyle(){if(document.getElementById('vf200-source-center-style'))return;const style=document.createElement('style');style.id='vf200-source-center-style';style.textContent=`
-.vf200-shell{display:grid;gap:16px}.vf200-hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.8fr);gap:14px}.vf200-hero-main{position:relative;overflow:hidden;padding:22px!important;background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(37,99,235,.08),transparent)!important}.vf200-hero-main:after{content:'';position:absolute;width:260px;height:260px;border-radius:50%;right:-110px;top:-140px;background:radial-gradient(circle,rgba(56,189,248,.24),transparent 70%)}.vf200-title{font-size:28px;margin:4px 0 8px}.vf200-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:var(--vf-admin-accent)}.vf200-safe{display:flex;gap:9px;align-items:center;padding:10px 12px;border:1px solid rgba(34,197,94,.45);border-radius:12px;background:rgba(34,197,94,.08);font-size:12px}.vf200-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.vf200-summary{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));gap:10px}.vf200-stat{padding:14px;border:1px solid var(--vf-admin-border);border-radius:14px;background:var(--vf-admin-card);min-height:88px}.vf200-stat small{display:block;color:var(--vf-admin-soft);font-size:11px}.vf200-stat b{display:block;font-size:25px;margin-top:6px}.vf200-stat.ok b{color:#22c55e}.vf200-stat.warn b{color:#f59e0b}.vf200-stat.error b{color:#ef4444}.vf200-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid var(--vf-admin-border);border-radius:14px;background:rgba(15,23,42,.14)}.vf200-tab{border:0;background:transparent;color:inherit;padding:10px 14px;border-radius:10px;font-weight:800;cursor:pointer}.vf200-tab.on{background:var(--vf-admin-accent);color:var(--vf-admin-button-text,#fff)}.vf200-source-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}.vf200-source{padding:16px;border:1px solid var(--vf-admin-border);border-radius:16px;background:var(--vf-admin-card)}.vf200-source-head{display:flex;justify-content:space-between;gap:12px}.vf200-source-url{font-size:11px;color:var(--vf-admin-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}.vf200-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;font-size:10px;font-weight:900;border:1px solid currentColor}.vf200-badge.ok{color:#22c55e}.vf200-badge.warn{color:#f59e0b}.vf200-badge.error{color:#ef4444}.vf200-badge.info{color:#38bdf8}.vf200-health{height:7px;background:rgba(148,163,184,.2);border-radius:99px;overflow:hidden;margin:12px 0}.vf200-health i{display:block;height:100%;background:linear-gradient(90deg,#ef4444,#f59e0b,#22c55e);border-radius:99px}.vf200-source-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.vf200-source-metrics div{padding:8px;border-radius:10px;background:rgba(148,163,184,.08);text-align:center}.vf200-source-metrics small{display:block;color:var(--vf-admin-soft);font-size:9px}.vf200-source-metrics b{font-size:16px}.vf200-panel{padding:16px;border:1px solid var(--vf-admin-border);border-radius:16px;background:var(--vf-admin-card)}.vf200-table-wrap{overflow:auto;max-height:620px}.vf200-table{width:100%;border-collapse:collapse;min-width:980px}.vf200-table th,.vf200-table td{padding:10px;border-bottom:1px solid var(--vf-admin-border);text-align:left;font-size:12px;vertical-align:top}.vf200-table th{position:sticky;top:0;background:var(--vf-admin-card);z-index:2}.vf200-balls{display:flex;gap:5px}.vf200-ball{display:inline-grid;place-items:center;width:31px;height:31px;border-radius:50%;background:var(--vf-admin-accent);color:var(--vf-admin-button-text,#fff);font-weight:900}.vf200-empty{padding:26px;text-align:center;color:var(--vf-admin-soft)}.vf200-source-analysis{margin-top:12px;border-top:1px solid var(--vf-admin-border);padding-top:12px}.vf200-reason{padding:8px 10px;border-radius:10px;background:rgba(239,68,68,.07);margin:5px 0;font-size:11px}.vf200-loading{display:flex;align-items:center;gap:10px;padding:22px}.vf200-spinner{width:20px;height:20px;border:3px solid rgba(148,163,184,.25);border-top-color:var(--vf-admin-accent);border-radius:50%;animation:vf200spin .8s linear infinite}@keyframes vf200spin{to{transform:rotate(360deg)}}
-@media(max-width:1200px){.vf200-summary{grid-template-columns:repeat(4,1fr)}}@media(max-width:850px){.vf200-hero{grid-template-columns:1fr}.vf200-summary{grid-template-columns:repeat(2,1fr)}.vf200-source-grid{grid-template-columns:1fr}}
-`;document.head.appendChild(style)}
-function vf200Badge(label,severity='info'){return `<span class="vf200-badge ${severity}">${vf200Esc(label)}</span>`}
-function vf200FmtDate(value){if(!value)return 'Sin registro';try{return typeof fmtDt==='function'?fmtDt(value):new Date(value).toLocaleString()}catch{return vf200Esc(value)}}
-function vf200Stat(label,value,kind=''){return `<div class="vf200-stat ${kind}"><small>${vf200Esc(label)}</small><b>${Number(value||0)}</b></div>`}
-function vf200SetView(view){state.vf200SourcesView=view;const host=document.getElementById('vf200CenterHost');if(host)host.innerHTML=vf200CenterInnerHtml()}
-function vf200ViewTabs(){const current=state.vf200SourcesView||'resumen';return `<div class="vf200-tabs">${[['resumen','Resumen'],['analisis','Análisis profundo'],['fuentes','Fuentes configuradas'],['configuracion','Agregar y configurar'],['resultados','Resultados importados']].map(([id,label])=>`<button class="vf200-tab ${current===id?'on':''}" onclick="vf200SetView('${id}')">${label}</button>`).join('')}</div>`}
-function vf200SourceCard(source){const full=(state.data?.resultSources||[]).find(x=>String(x.id)===String(source.id))||source;source={...full,...source,health:source.health||full.health};const h=source.health||{},sev=h.level==='ESTABLE'?'ok':h.level==='ATENCION'?'warn':'error';return `<article class="vf200-source"><div class="vf200-source-head"><div style="min-width:0"><h3 style="margin:0">${vf200Esc(source.name||'Fuente')}</h3><div class="vf200-source-url" title="${vf200Esc(source.url||'')}">${vf200Esc(source.url||'Sin URL')}</div></div>${vf200Badge(h.level||'SIN DATOS',sev)}</div><div class="vf200-health"><i style="width:${Math.max(0,Math.min(100,Number(h.score||0)))}%"></i></div><div class="small">Salud <b>${Number(h.score||0)}%</b> · ${source.active?'Activa':'Inactiva'} · ${source.mappingApprovedAt?'Mapeo aprobado':'Pendiente de aprobación'}</div><div class="vf200-source-metrics"><div><small>Detectados</small><b>${Number(h.lastImported||0)+Number(h.lastConflicts||0)}</b></div><div><small>Nuevos</small><b>${Number(h.lastImported||0)}</b></div><div><small>Conflictos</small><b>${Number(h.lastConflicts||0)}</b></div><div><small>Bloqueados</small><b>${Number(h.lastRejected||0)}</b></div></div><p class="small" style="margin-bottom:4px">Último intento: ${vf200FmtDate(h.lastAttemptAt)}</p>${h.lastError?`<div class="vf200-reason"><b>Último error:</b> ${vf200Esc(h.lastError)}</div>`:''}<div class="vf200-actions"><button class="btn" onclick="vf184OpenLiveSource('existing','src_${vf200Esc(source.id)}_','${vf200Esc(source.id)}')">Ver página</button><button class="btn ghost" onclick="syncExistingSource('${vf200Esc(source.id)}')">Sincronizar</button><button class="btn ghost" onclick="vf200AnalyzeOne('${vf200Esc(source.id)}')">Analizar</button></div><details style="margin-top:10px"><summary><b>Editar configuración</b></summary><div style="margin-top:10px">${typeof vf183SourceEditorHtml==='function'?vf183SourceEditorHtml('src_'+source.id+'_',source,state.data?.lotteries||[]):''}<div class="vf200-actions"><button class="btn" onclick="saveExistingSource('${vf200Esc(source.id)}')">Guardar cambios</button><button class="btn danger" onclick="deleteSource('${vf200Esc(source.id)}')">Eliminar</button></div></div></details></article>`}
-function vf200AnalysisRows(analysis){const rows=[];for(const source of analysis?.sources||[])for(const c of source.candidates||[])rows.push({...c,sourceName:source.sourceName});return rows}
-function vf200AnalysisHtml(){const a=state.vf200SourceAnalysis;if(state.vf200AnalysisLoading)return `<div class="vf200-loading"><i class="vf200-spinner"></i><div><b>Analizando todas las URLs…</b><div class="small">Se revisa cada página sin modificar resultados.</div></div></div>`;if(!a)return `<div class="vf200-empty"><h3>Ejecute el análisis profundo</h3><p>El sistema abrirá cada enlace, detectará las loterías publicadas y las comparará con los resultados guardados.</p><button class="btn" onclick="vf200AnalyzeAll()">Analizar todas las fuentes</button></div>`;const s=a.summary||{},rows=vf200AnalysisRows(a);return `<div class="vf200-summary">${vf200Stat('Detectados en web',s.webResultsDetected,'info')}${vf200Stat('Coinciden',s.coincide,'ok')}${vf200Stat('Para revisar',s.readyReview,'warn')}${vf200Stat('Conflictos',s.conflicts,'error')}${vf200Stat('Sin mapeo',s.unmapped,'warn')}${vf200Stat('Aún sin publicar',s.pendingPublication,'info')}${vf200Stat('Varias fuentes',s.multiSourceConfirmed,'ok')}</div><p class="small">Análisis: ${vf200FmtDate(a.generatedAt)} · Duración ${Number(a.durationMs||0)} ms · No se modificó ningún resultado.</p><div class="vf200-table-wrap"><table class="vf200-table"><thead><tr><th>Fuente</th><th>Lotería / sorteo</th><th>Fecha y hora</th><th>Premios</th><th>Comparación</th><th>Consenso Web</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${vf200Esc(r.sourceName)}</b></td><td><b>${vf200Esc(r.lottery||r.detectedLotteryName||r.drawName||'Sin mapeo')}</b><div class="small">${vf200Esc(r.drawName||'')}</div></td><td>${vf200Esc(r.date||'—')}<div class="small">${vf200Esc(r.drawTime||'Sin hora')}</div></td><td><div class="vf200-balls"><i class="vf200-ball">${vf200Esc(r.first||'—')}</i><i class="vf200-ball">${vf200Esc(r.second||'—')}</i><i class="vf200-ball">${vf200Esc(r.third||'—')}</i></div></td><td>${vf200Badge(r.analysisLabel||r.analysisState,r.severity||'info')}</td><td>${vf200Badge(r.consensusState==='CONFIRMADO_VARIAS_FUENTES'?`Confirmado por ${Number(r.consensusCount||0)} fuentes`:r.consensusState==='DISCREPANCIA_ENTRE_URLS'?'URLs diferentes':'Una fuente',r.consensusState==='CONFIRMADO_VARIAS_FUENTES'?'ok':r.consensusState==='DISCREPANCIA_ENTRE_URLS'?'error':'info')}</td></tr>`).join('')||'<tr><td colspan="6">No se detectaron resultados.</td></tr>'}</tbody></table></div>${(a.sources||[]).some(x=>(x.rejected||[]).length)?`<details style="margin-top:12px"><summary><b>Contenido pendiente o bloqueado</b></summary>${(a.sources||[]).map(src=>`<div class="vf200-source-analysis"><h4>${vf200Esc(src.sourceName)} · ${(src.rejected||[]).length}</h4>${(src.rejected||[]).slice(0,30).map(r=>`<div class="vf200-reason">${vf200Badge(r.category,r.category==='SIN_MAPEO'?'warn':r.category==='PENDIENTE_PUBLICACION'?'info':'error')} ${vf200Esc(r.reason)}</div>`).join('')}</div>`).join('')}</details>`:''}`}
-function vf200ResultsHtml(){const d=state.data||{},today=typeof adminToday==='function'?adminToday():new Date().toISOString().slice(0,10);if(state.resultFilterDates===undefined)state.resultFilterDates=[today];const rows=typeof resultsViewList==='function'?resultsViewList(d.results||[],200):(d.results||[]);return `<div class="vf200-panel"><h2>Resultados importados</h2>${typeof resultFilterBarHtml==='function'?resultFilterBarHtml():''}<div class="vf200-table-wrap"><table class="vf200-table"><thead><tr><th>Lotería</th><th>Sorteo</th><th>Fecha</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>Fuente</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${vf200Esc(r.lottery||r.lotteryId)}</b></td><td>${vf200Esc(r.drawName||'—')}</td><td>${vf200Esc(r.date||'')}</td><td>${vf200Esc(typeof formatAdminClock12==='function'?formatAdminClock12(r.drawTime):r.drawTime||'—')}</td><td><b>${vf200Esc(r.first||'—')}</b></td><td>${vf200Esc(r.second||'—')}</td><td>${vf200Esc(r.third||'—')}</td><td>${typeof resultSourceBadge==='function'?resultSourceBadge(r):vf200Esc(r.source||'—')}</td></tr>`).join('')||'<tr><td colspan="8">Sin resultados.</td></tr>'}</tbody></table></div></div>`}
-function vf200ConfigHtml(){const d=state.data||{};return `<div class="vf200-panel"><h2>Agregar una fuente</h2><p class="small">La fuente nueva continuará requiriendo vista previa y confirmación del Master antes de activarse.</p>${typeof vf183SourceEditorHtml==='function'?vf183SourceEditorHtml('fs',{type:'web',simpleMode:true,liveRefreshSeconds:20,validation:{allowServerDateFallback:true,requireThreeNumbers:true}},d.lotteries||[]):''}<div class="vf200-actions"><button class="btn" onclick="vf184OpenLiveSource('new','fs','')">Ver página y confirmar</button><button class="btn ghost" onclick="testSource()">Probar extracción</button><button class="btn ghost" onclick="saveSource()">Guardar borrador</button></div></div>`}
-function vf200CenterInnerHtml(){const d=state.vf200SourceCenter||{},summary=d.summary||{},view=state.vf200SourcesView||'resumen';let body='';if(view==='analisis')body=`<div class="vf200-panel"><div class="vf200-source-head"><div><h2 style="margin:0">Análisis profundo de enlaces Web</h2><p class="small">Detecta resultados publicados, compara números y busca discrepancias entre URLs.</p></div><button class="btn" onclick="vf200AnalyzeAll()">Analizar ahora</button></div>${vf200AnalysisHtml()}</div>`;else if(view==='fuentes')body=`<div class="vf200-source-grid">${(d.sources||[]).map(vf200SourceCard).join('')||'<div class="vf200-empty">No hay fuentes configuradas.</div>'}</div>`;else if(view==='configuracion')body=vf200ConfigHtml();else if(view==='resultados')body=vf200ResultsHtml();else body=`<div class="vf200-summary">${vf200Stat('Fuentes activas',summary.active,'info')}${vf200Stat('Estables',summary.stable,'ok')}${vf200Stat('Atención',summary.attention,'warn')}${vf200Stat('Críticas',summary.critical,'error')}${vf200Stat('Resultados de hoy',summary.todayResults,'info')}${vf200Stat('Conflictos pendientes',summary.pendingConflicts,'error')}${vf200Stat('Fuentes totales',summary.sources,'')}</div><div class="vf200-panel"><div class="vf200-source-head"><div><h2 style="margin:0">Estado operativo</h2><p class="small">La salud se calcula con actividad, aprobación, errores consecutivos y tiempo desde la última revisión.</p></div><button class="btn" onclick="vf200AnalyzeAll()">Análisis profundo</button></div><div class="vf200-source-grid" style="margin-top:12px">${(d.sources||[]).map(vf200SourceCard).join('')||'<div class="vf200-empty">No hay fuentes configuradas.</div>'}</div></div>`;return `${vf200ViewTabs()}${body}`}
-async function vf200LoadCenter(force=false){if(state.vf200CenterLoading)return;const age=Date.now()-Number(state.vf200CenterLoadedAt||0);if(!force&&state.vf200SourceCenter&&age<30000)return;state.vf200CenterLoading=true;const host=document.getElementById('vf200CenterHost');if(host&&!state.vf200SourceCenter)host.innerHTML='<div class="vf200-loading"><i class="vf200-spinner"></i><b>Cargando estado de las fuentes…</b></div>';try{const r=await api('/api/result-sources/control-center');if(!r.ok)throw new Error(r.message||'No se pudo cargar');state.vf200SourceCenter=r;state.vf200CenterLoadedAt=Date.now();if(host)host.innerHTML=vf200CenterInnerHtml()}catch(error){if(host)host.innerHTML=`<div class="vf200-reason"><b>No se pudo cargar el centro:</b> ${vf200Esc(error.message||error)}</div>`}finally{state.vf200CenterLoading=false}}
-async function vf200AnalyzeAll(sourceIds=null){if(state.vf200AnalysisLoading)return;state.vf200AnalysisLoading=true;state.vf200SourcesView='analisis';let host=document.getElementById('vf200CenterHost');if(host)host.innerHTML=vf200CenterInnerHtml();try{const r=await api('/api/result-sources/analyze-all',{method:'POST',body:JSON.stringify(sourceIds?{sourceIds}:{})});if(!r.ok)throw new Error(r.message||'No se pudo analizar');state.vf200SourceAnalysis=r}catch(error){alert(error.message||String(error))}finally{state.vf200AnalysisLoading=false;host=document.getElementById('vf200CenterHost');if(host)host.innerHTML=vf200CenterInnerHtml()}}
-function vf200AnalyzeOne(id){return vf200AnalyzeAll([id])}
-function vf200SourcesHtml(d){vf200EnsureStyle();setTimeout(()=>vf200LoadCenter(false),0);const seconds=Number(d.settings?.autoImportEverySeconds||30);return `<div class="vf200-shell"><section class="vf200-hero"><div class="card vf200-hero-main"><span class="vf200-kicker">CENTRO DE CONTROL HF51</span><h1 class="vf200-title">Fuentes de resultados en vivo</h1><p>Supervise cada enlace, analice las loterías que ya publicaron resultados y detecte conflictos antes de que afecten el sistema.</p><div class="vf200-safe"><b>Protección activa:</b> este análisis no publica, corrige ni elimina resultados. La sincronización oficial permanece intacta.</div><div class="vf200-actions"><button class="btn" onclick="vf200AnalyzeAll()">Analizar todas las URLs</button><button class="btn ghost" onclick="importSources()">Sincronizar oficialmente</button><button class="btn ghost" onclick="vf200LoadCenter(true)">Actualizar estado</button></div></div><div class="card"><h2 style="margin-top:0">Sincronización automática</h2><label><input id="vf183AutoSyncEnabled" type="checkbox" ${d.settings?.resultAutoSyncEnabled!==false?'checked':''}> Activada</label><label style="display:block;margin-top:10px">Intervalo general <input id="vf183AutoSyncSeconds" class="inp" type="number" min="15" max="3600" value="${seconds}" style="width:110px"> segundos</label><button class="btn" style="margin-top:10px" onclick="vf183SaveResultSyncSettings()">Guardar frecuencia</button><p class="small">Última sincronización: ${d.settings?.lastResultSyncAt?vf200FmtDate(d.settings.lastResultSyncAt):'Sin registro'}</p></div></section><div id="vf200CenterHost"><div class="vf200-loading"><i class="vf200-spinner"></i><b>Preparando centro de control…</b></div></div></div>`}
-vf183SourcesHtml=vf200SourcesHtml;
-// ==================== FIN HF51 CENTRO DE FUENTES EN VIVO UI ====================
 // ==================== LIZLOTTERY HF53 · RECARGAS RD · UI ====================
 function vf253TopupMoney(v){return 'RD$ '+Number(v||0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function vf253TopupStatus(status){const s=String(status||'').toUpperCase(),map={COMPLETED:['Completada','ok'],PENDING:['Pendiente','wait'],UNKNOWN:['Por confirmar','warn'],SENDING:['Enviando','wait'],FAILED:['Fallida','bad'],REVERSED:['Reversada','bad'],CANCELLED:['Cancelada','bad']};return map[s]||[s||'—','muted']}
@@ -7478,947 +7166,6 @@ async function vf253CheckStatus(id){const r=await api('/api/topups/transactions/
   },false);
 })();
 
-// ==================== LIZLOTTERY_FUENTES_V2_CLEAN_UI ====================
-(function(){
-  function vf190Esc(value){return typeof vf152Esc==='function'?vf152Esc(value):String(value??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
-  function vf190Js(value){return String(value??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
-  function vf190SourceDisplayName(source,all){
-    const same=(all||[]).filter(x=>String(x.name||'').trim().toLowerCase()===String(source.name||'').trim().toLowerCase());
-    if(same.length<2)return String(source.name||'Fuente');
-    const index=same.findIndex(x=>String(x.id)===String(source.id));
-    return String(source.name||'Fuente')+' #'+String(index+1);
-  }
-  function vf190SourceCardsHtml(sources,lotteries){
-    if(!sources.length)return '<p class="small">Todavia no hay fuentes configuradas.</p>';
-    return '<div class="vf190-source-list">'+sources.map(source=>{
-      const id=String(source.id);
-      const prefix='src_'+id+'_';
-      const name=vf190SourceDisplayName(source,sources);
-      const stateText=source.active?'ACTIVA':'INACTIVA';
-      const status=source.lastStatus||'SIN EJECUTAR';
-      return `<article class="card vf190-source-card">
-        <div class="vf190-source-head">
-          <div><span class="vf190-chip">${vf190Esc(stateText)}</span><h3>${vf190Esc(name)}</h3><div class="small vf190-url">${vf190Esc(source.url||'API configurada')}</div></div>
-          <div class="small"><b>${vf190Esc(status)}</b><br>${source.lastRunAt?'Ultima: '+vf190Esc(fmtDt(source.lastRunAt)):'Nunca sincronizada'}</div>
-        </div>
-        ${vf183SourceEditorHtml(prefix,source,lotteries)}
-        <div class="row vf190-actions">
-          <button class="btn smallbtn" onclick="vf184OpenLiveSource('existing','${vf190Js(prefix)}','${vf190Js(id)}')">Ver numeros ahora</button>
-          <button class="btn ghost smallbtn" onclick="saveExistingSource('${vf190Js(id)}')">Guardar cambios</button>
-          <button class="btn ghost smallbtn" onclick="testExistingSource('${vf190Js(id)}')">Probar</button>
-          <button class="btn ghost smallbtn" onclick="syncExistingSource('${vf190Js(id)}')">Sincronizar</button>
-          <button class="btn danger smallbtn" onclick="deleteSource('${vf190Js(id)}')">Eliminar</button>
-        </div>
-      </article>`;
-    }).join('')+'</div>';
-  }
-
-  function vf190ImportedResultsHtml(d){
-    const rows=resultsViewList(d.results||[],100);
-    return `<div class="card"><h2>Resultados ya registrados</h2>
-      <p class="small">Vista previa de los numeros que el sistema ya tiene registrados. La columna Fuente conserva su procedencia.</p>
-      ${resultFilterBarHtml()}
-      <div class="vf155-table-scroll"><table class="table">
-        <tr><th>Loteria</th><th>Sorteo</th><th>Fecha</th><th>Hora</th><th>1ro</th><th>2do</th><th>3ro</th><th>Fuente</th></tr>
-        ${rows.map(r=>`<tr><td><b>${vf190Esc(r.lottery||r.lotteryId||'')}</b></td><td>${vf190Esc(r.drawName||'-')}</td><td>${vf190Esc(r.date||'')}</td><td>${vf190Esc(formatAdminClock12(r.drawTime))}</td><td><b>${vf190Esc(r.first||'-')}</b></td><td>${vf190Esc(r.second||'-')}</td><td>${vf190Esc(r.third||'-')}</td><td>${resultSourceBadge(r)}</td></tr>`).join('')||'<tr><td colspan="8">Sin resultados.</td></tr>'}
-      </table></div>
-    </div>`;
-  }
-
-  function vf190CompareShell(sources){
-    return `<div class="card vf190-compare-card">
-      <div class="vf190-source-head"><div><span class="vf190-chip">COMPARACION EN VIVO</span><h2>Vista actual de todas las fuentes</h2><p class="small">Lee cada fuente por separado sin importar ni reemplazar resultados. Las URL repetidas se comparan como fuentes independientes.</p></div><button class="btn" onclick="vf190CompareSources()">Actualizar comparacion</button></div>
-      <div class="vf190-pick-grid">${sources.map(s=>`<label class="vf190-pick"><input class="vf190-source-check" type="checkbox" value="${vf190Esc(String(s.id))}" checked> ${vf190Esc(vf190SourceDisplayName(s,sources))}</label>`).join('')||'<span class="small">Agregue al menos una fuente.</span>'}</div>
-      <div id="vf190CompareHost"><p class="small">Pulse Actualizar comparacion para ver los numeros detectados ahora mismo.</p></div>
-    </div>`;
-  }
-
-  function vf190RenderCompare(data){
-    const host=document.getElementById('vf190CompareHost');if(!host)return;
-    const sources=data.sources||[],groups=data.groups||[],summary=data.summary||{};
-    const sourceHtml=sources.map(s=>`<div class="vf190-snapshot ${s.ok?'ok':'bad'}">
-      <div><b>${vf190Esc(s.sourceName)}</b><small>${vf190Esc(s.url||'')}</small></div>
-      <span>${s.ok?((s.candidates||[]).length+' resultado(s)'):'ERROR'}</span>
-      ${(s.candidates||[]).slice(0,12).map(c=>`<div class="vf190-mini-result"><b>${vf190Esc(c.lottery||c.lotteryId||'')}</b><span>${vf190Esc(c.date||'')} ${vf190Esc(c.drawTime||'')}</span><strong>${vf190Esc(c.first||'-')} ${vf190Esc(c.second||'-')} ${vf190Esc(c.third||'-')}</strong></div>`).join('')}
-      ${!s.ok?`<div class="small vf190-error">${vf190Esc(s.message||'No se pudo leer')}</div>`:''}
-    </div>`).join('');
-
-    const matrix=groups.map(g=>`<div class="vf190-group ${g.agreement==='FULL'?'agree':'different'}">
-      <div class="vf190-group-title"><div><b>${vf190Esc(g.lottery||g.lotteryId||'Loteria')}</b><small>${vf190Esc(g.date||'')} ${vf190Esc(g.drawTime||g.drawName||'')}</small></div><span>${g.agreement==='FULL'?'COINCIDEN':'DIFERENCIA'}</span></div>
-      ${g.variants.map(v=>`<div class="vf190-variant"><strong>${vf190Esc(v.first)} ${vf190Esc(v.second)} ${vf190Esc(v.third)}</strong><span>${Number(v.count||0)} fuente(s): ${vf190Esc((v.sourceNames||[]).join(' + '))}</span></div>`).join('')}
-    </div>`).join('');
-
-    host.innerHTML=`<div class="vf190-summary"><span>Configuradas <b>${Number(summary.configured||0)}</b></span><span>Leidas <b>${Number(summary.readable||0)}</b></span><span>Con resultados <b>${Number(summary.withResults||0)}</b></span><span>Coincidencias <b>${Number(summary.fullAgreements||0)}</b></span><span>Diferencias <b>${Number(summary.differences||0)}</b></span></div>
-      <h3>Lectura por fuente</h3><div class="vf190-snapshot-grid">${sourceHtml||'<p class="small">Sin fuentes seleccionadas.</p>'}</div>
-      <h3>Matriz de comparacion</h3><div class="vf190-group-grid">${matrix||'<p class="small">No se detectaron resultados comparables en esta lectura.</p>'}</div>`;
-  }
-
-  async function vf190CompareSources(){
-    const host=document.getElementById('vf190CompareHost');if(host)host.innerHTML='<p class="small">Leyendo fuentes...</p>';
-    const sourceIds=[...document.querySelectorAll('.vf190-source-check:checked')].map(x=>x.value);
-    if(!sourceIds.length){if(host)host.innerHTML='<p class="small">Seleccione al menos una fuente.</p>';return}
-    const r=await api('/api/result-sources/compare',{method:'POST',body:JSON.stringify({sourceIds})});
-    if(!r.ok){if(host)host.innerHTML=`<p class="vf190-error">${vf190Esc(r.message||'No se pudo comparar')}</p>`;return}
-    vf190RenderCompare(r);
-  }
-
-  async function vf190SaveNewDraft(){
-    const draft=vf183ReadSource('fs');
-    const err=vf183ValidateSourceDraft(draft);
-    if(err)return alert(err);
-    const r=await api('/api/result-sources',{method:'POST',body:JSON.stringify(draft)});
-    if(!r.ok)return alert(r.message||'No se pudo guardar la fuente');
-    alert('Fuente guardada. Puede repetir la misma URL cuantas veces necesite; cada entrada se compara por separado.');
-    await refresh();
-  }
-
-  function vf190SourcesHtml(d){
-    const sources=d.resultSources||[];
-    const lotteries=d.lotteries||[];
-    const seconds=Number(d.settings?.autoImportEverySeconds||30);
-    const logs=(typeof vf186SourceLogsHtml==='function')?vf186SourceLogsHtml(d.resultSourceLogs||[]):'';
-    return `<h1>Fuentes de resultados</h1>
-      <div class="card vf190-intro"><span class="vf190-chip">FUENTES V2</span><h2>Multiples paginas, vista previa y comparacion real</h2><p class="small">Puede registrar paginas diferentes o la misma URL varias veces. Cada fuente recibe un ID independiente. Antes de aceptar numeros puede ver la pagina y los premios detectados.</p></div>
-      <div class="card">
-        <h2>Sincronizacion automatica</h2>
-        <div class="row"><label><input id="vf183AutoSyncEnabled" type="checkbox" ${d.settings?.resultAutoSyncEnabled!==false?'checked':''}> Activada</label><label>Intervalo <input id="vf183AutoSyncSeconds" class="inp" type="number" min="15" max="3600" value="${seconds}" style="width:110px"> segundos</label><button class="btn" onclick="vf183SaveResultSyncSettings()">Guardar intervalo</button><button class="btn ghost" onclick="importSources()">Sincronizar todas ahora</button></div>
-        <p class="small">Ultima sincronizacion: ${d.settings?.lastResultSyncAt?vf190Esc(fmtDt(d.settings.lastResultSyncAt)):'Sin registro'}</p>
-      </div>
-      <div class="card">
-        <h2>Agregar fuente</h2>
-        <p class="small">La misma URL puede agregarse varias veces, incluso con el mismo nombre. En la lista se mostrara como #1, #2, #3 para distinguirla.</p>
-        ${vf183SourceEditorHtml('fs',{type:'web',simpleMode:true,liveRefreshSeconds:20,validation:{allowServerDateFallback:true,requireThreeNumbers:true}},lotteries)}
-        <div class="row" style="margin-top:12px"><button class="btn" onclick="vf184OpenLiveSource('new','fs','')">Ver pagina y numeros</button><button class="btn ghost" onclick="vf190SaveNewDraft()">Guardar borrador</button>${typeof vf186ApplyEnLoteriaPreset==='function'?`<button class="btn ghost" onclick="vf186ApplyEnLoteriaPreset('fs')">Preparar EnLoteria</button>`:''}</div>
-      </div>
-      ${vf190CompareShell(sources)}
-      <div class="card"><h2>Fuentes configuradas</h2>${vf190SourceCardsHtml(sources,lotteries)}</div>
-      ${logs}
-      ${vf190ImportedResultsHtml(d)}`;
-  }
-
-  const style=document.createElement('style');
-  style.id='vf190-fuentes-v2-style';
-  style.textContent=`
-    .vf190-intro{border:1px solid var(--vf-admin-accent)!important}
-    .vf190-chip{display:inline-flex;padding:4px 8px;border-radius:999px;border:1px solid var(--vf-admin-accent);font-size:10px;font-weight:900;color:var(--vf-admin-accent)}
-    .vf190-source-list{display:grid;gap:12px}.vf190-source-card{padding:14px!important}.vf190-source-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.vf190-source-head h3{margin:5px 0}.vf190-url{max-width:760px;overflow-wrap:anywhere}
-    .vf190-actions{margin-top:12px}.vf190-compare-card{border:2px solid color-mix(in srgb,var(--vf-admin-accent) 70%,var(--vf-admin-border))!important}
-    .vf190-pick-grid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.vf190-pick{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:10px;background:var(--vf-ui-surface-3)}
-    .vf190-summary{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.vf190-summary span{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:9px;background:var(--vf-ui-surface-3)}
-    .vf190-snapshot-grid,.vf190-group-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}.vf190-snapshot,.vf190-group{padding:11px;border:1px solid var(--vf-admin-border);border-radius:12px;background:var(--vf-ui-surface-1)}.vf190-snapshot>div:first-child{display:flex;flex-direction:column}.vf190-snapshot small{overflow-wrap:anywhere}.vf190-snapshot.bad{border-color:#ef4444}.vf190-snapshot.ok{border-color:color-mix(in srgb,#22c55e 65%,var(--vf-admin-border))}
-    .vf190-mini-result{display:grid;grid-template-columns:minmax(90px,1fr) 95px 100px;gap:7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--vf-admin-border);font-size:12px}.vf190-mini-result strong{text-align:right}
-    .vf190-group.agree{border-color:#22c55e}.vf190-group.different{border-color:#f59e0b}.vf190-group-title,.vf190-variant{display:flex;justify-content:space-between;gap:9px;align-items:center}.vf190-group-title small{display:block}.vf190-group-title>span{font-size:10px;font-weight:900}.vf190-variant{padding:8px 0;border-top:1px solid var(--vf-admin-border)}.vf190-variant strong{font-size:20px;letter-spacing:2px}.vf190-variant span{font-size:11px;text-align:right}.vf190-error{color:#ef4444!important}
-    @media(max-width:760px){.vf190-source-head{display:block}.vf190-mini-result{grid-template-columns:1fr}.vf190-mini-result strong{text-align:left}.vf190-group-title,.vf190-variant{align-items:flex-start;flex-direction:column}.vf190-variant span{text-align:left}}
-  `;
-  document.head.appendChild(style);
-
-  vf183SourcesHtml=vf190SourcesHtml;
-  window.vf190CompareSources=vf190CompareSources;
-  window.vf190SaveNewDraft=vf190SaveNewDraft;
-})();
-// ==================== FIN LIZLOTTERY_FUENTES_V2_CLEAN_UI ====================
-
-// ==================== LIZLOTTERY_FUENTES_V2_VISUAL_FIX ====================
-(function(){
-  function vf191Esc(value){
-    return typeof vf152Esc==='function'
-      ? vf152Esc(value)
-      : String(value??'').replace(/[&<>"']/g,m=>({
-          '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-        }[m]));
-  }
-
-  async function vf191FetchJson(path,body,timeoutMs=15000){
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),timeoutMs);
-    const headers={'Content-Type':'application/json'};
-    if(typeof token!=='undefined'&&token)headers.Authorization='Bearer '+token;
-
-    try{
-      const response=await fetch(path,{
-        method:'POST',
-        cache:'no-store',
-        headers,
-        body:JSON.stringify(body||{}),
-        signal:controller.signal
-      });
-
-      let data={};
-      try{data=await response.json()}catch{}
-
-      if(!response.ok&&data.ok!==false){
-        data={ok:false,message:data.message||('Error servidor ('+response.status+')'),...data};
-      }
-
-      if(response.status===401){
-        try{
-          sessionStorage.removeItem('vf_token');
-          localStorage.removeItem('vf_token');
-        }catch{}
-      }
-
-      return data;
-    }catch(e){
-      if(e?.name==='AbortError'){
-        return {
-          ok:false,
-          code:'SOURCE_CLIENT_TIMEOUT',
-          message:'La pagina no respondio dentro de 15 segundos. La prueba fue detenida.'
-        };
-      }
-      return {ok:false,message:String(e?.message||e||'Error de red')};
-    }finally{
-      clearTimeout(timer);
-    }
-  }
-
-  function vf191Host(){
-    let host=document.getElementById('vf191SourceTestHost');
-    if(!host){
-      host=document.createElement('div');
-      host.id='vf191SourceTestHost';
-      document.body.appendChild(host);
-    }
-    return host;
-  }
-
-  function vf191CloseTest(){
-    const host=document.getElementById('vf191SourceTestHost');
-    if(host)host.innerHTML='';
-    document.body.classList.remove('vf155-modal-open');
-  }
-
-  function vf191CandidateHtml(c){
-    return `<div class="vf191-result">
-      <div><b>${vf191Esc(c.lottery||c.lotteryId||'Loteria')}</b><small>${vf191Esc(c.date||'')} ${vf191Esc(c.drawTime||'')}</small></div>
-      <strong>${vf191Esc(c.first||'-')} ${vf191Esc(c.second||'-')} ${vf191Esc(c.third||'-')}</strong>
-    </div>`;
-  }
-
-  function vf191RenderTest(title,draft,response){
-    const host=vf191Host();
-    const candidates=response?.candidates||[];
-    const rejected=response?.rejected||[];
-    const ok=response?.ok===true;
-
-    host.innerHTML=`<div class="vf155-modal-overlay" onclick="if(event.target===this)vf191CloseTest()">
-      <div class="vf155-modal-window vf191-test-window">
-        <div class="vf155-modal-head">
-          <div><span class="small">PRUEBA DE URL</span><h2>${vf191Esc(title||draft?.name||'Fuente')}</h2></div>
-          <button class="vf155-modal-x" onclick="vf191CloseTest()">x</button>
-        </div>
-
-        <div class="vf191-status ${ok?'ok':'bad'}">
-          <b>${ok?'Pagina recibida correctamente':'No se pudo completar la lectura'}</b>
-          <span>${vf191Esc(response?.message||'')}</span>
-          <small>${vf191Esc(draft?.url||'')}</small>
-        </div>
-
-        <div class="grid vf191-kpis">
-          <div class="card"><small>Resultados detectados</small><div class="kpi">${candidates.length}</div></div>
-          <div class="card"><small>Filas revisadas</small><div class="kpi">${Number(response?.totalRows||0)}</div></div>
-          <div class="card"><small>Bloqueados</small><div class="kpi">${rejected.length}</div></div>
-        </div>
-
-        <div class="vf191-test-grid">
-          <section class="card">
-            <h3>Numeros detectados</h3>
-            <p class="small">Esto es exactamente lo que el sistema pudo leer de esta URL en esta prueba.</p>
-            <div class="vf191-results-list">
-              ${candidates.map(vf191CandidateHtml).join('')||
-                '<div class="vf191-empty"><b>No se detectaron numeros.</b><p class="small">Mire la pagina y el texto recibido a la derecha. Si los premios aparecen ahi, podremos ajustar el extractor; si no aparecen, la pagina probablemente los carga con JavaScript o esta bloqueando al servidor.</p></div>'}
-            </div>
-
-            ${rejected.length?`<details open><summary>Elementos rechazados (${rejected.length})</summary>
-              <div class="vf191-rejected">${rejected.slice(0,20).map(x=>`<p><b>${vf191Esc(x.reason||'Bloqueado')}</b><br><small>${vf191Esc(x.evidence||'')}</small></p>`).join('')}</div>
-            </details>`:''}
-          </section>
-
-          <section class="card">
-            <h3>Vista de la pagina recibida</h3>
-            ${response?.html
-              ? '<iframe id="vf191TestFrame" class="vf191-frame" sandbox></iframe>'
-              : '<div class="vf191-empty">No se recibio HTML para mostrar.</div>'}
-            <details style="margin-top:10px" ${candidates.length?'':'open'}>
-              <summary>Texto que recibio el servidor</summary>
-              <pre class="vf191-text">${vf191Esc(response?.textPreview||response?.previewText||'Sin texto recibido.')}</pre>
-            </details>
-          </section>
-        </div>
-
-        <div class="vf155-modal-actions">
-          <button class="btn ghost" onclick="vf191CloseTest()">Cerrar</button>
-          <button class="btn" onclick="vf191CloseTest();vf190CompareSources()">Ver comparacion general</button>
-        </div>
-      </div>
-    </div>`;
-
-    document.body.classList.add('vf155-modal-open');
-
-    const frame=document.getElementById('vf191TestFrame');
-    if(frame&&response?.html)frame.srcdoc=response.html;
-  }
-
-  async function vf191TestDraft(title,draft){
-    const host=vf191Host();
-    host.innerHTML=`<div class="vf155-modal-overlay">
-      <div class="vf155-modal-window" style="max-width:620px">
-        <div class="card">
-          <h2>Probando URL...</h2>
-          <p>La prueba tiene un limite real de <b>15 segundos</b>. Ya no se quedara cargando indefinidamente.</p>
-          <p class="small">${vf191Esc(draft?.url||'')}</p>
-        </div>
-      </div>
-    </div>`;
-    document.body.classList.add('vf155-modal-open');
-
-    const response=await vf191FetchJson(
-      '/api/result-sources/live-view',
-      {url:draft.url,draft},
-      15000
-    );
-
-    vf191RenderTest(title,draft,response);
-  }
-
-  window.testSource=async function(){
-    const draft=vf183ReadSource('fs');
-    const err=vf183ValidateSourceDraft(draft);
-    if(err)return alert(err);
-    await vf191TestDraft(draft.name||'Nueva fuente',draft);
-  };
-
-  window.testExistingSource=async function(id){
-    const draft=vf183ReadSource('src_'+id+'_');
-    const err=vf183ValidateSourceDraft(draft);
-    if(err)return alert(err);
-    await vf191TestDraft(draft.name||'Fuente',draft);
-  };
-
-  window.vf184RefreshLiveSource=async function(){
-    const x=state.vf184LiveSource;
-    if(!x||x.refreshing)return;
-
-    x.refreshing=true;
-    x.loading=true;
-
-    try{
-      const response=await vf191FetchJson(
-        '/api/result-sources/live-view',
-        {url:x.draft.url,draft:x.draft},
-        15000
-      );
-
-      if(response.ok){
-        x.response=response;
-        x.error='';
-        if((response.candidates||[]).length){
-          clearInterval(state.vf184LiveTimer);
-          state.vf184LiveTimer=null;
-        }
-      }else{
-        x.error=response.message||'No se pudo abrir la URL';
-        x.response={
-          ...response,
-          candidates:response.candidates||[],
-          rejected:[
-            ...(response.rejected||[]),
-            {reason:x.error}
-          ]
-        };
-      }
-    }finally{
-      x.loading=false;
-      x.refreshing=false;
-      if(typeof vf185RenderLiveModal==='function'){
-        vf185RenderLiveModal();
-      }else{
-        const host=document.getElementById('vf184LiveSourceHost');
-        if(host&&typeof vf184LiveSourceHtml==='function')host.innerHTML=vf184LiveSourceHtml();
-      }
-    }
-  };
-
-  function vf191RenderCompare(data){
-    const host=document.getElementById('vf190CompareHost');
-    if(!host)return;
-
-    const sources=data?.sources||[];
-    const groups=data?.groups||[];
-    const summary=data?.summary||{};
-
-    const sourceCards=sources.map(source=>`
-      <article class="vf191-source-read ${source.ok?'ok':'bad'}">
-        <div class="vf191-source-read-head">
-          <div><b>${vf191Esc(source.sourceName||'Fuente')}</b><small>${vf191Esc(source.url||'')}</small></div>
-          <span>${Number(source.durationMs||0)} ms</span>
-        </div>
-        <p class="small">${vf191Esc(source.message||'')}</p>
-        ${(source.candidates||[]).map(vf191CandidateHtml).join('')||
-          '<div class="vf191-empty small">Esta fuente no entrego numeros detectables en esta lectura.</div>'}
-        ${(source.rejected||[]).length?`<details><summary>Ver por que se rechazaron datos</summary>${(source.rejected||[]).slice(0,10).map(x=>`<p class="small">${vf191Esc(x.reason||'')}</p>`).join('')}</details>`:''}
-      </article>
-    `).join('');
-
-    const matrix=groups.map(group=>`
-      <article class="vf191-compare-group ${group.agreement==='FULL'?'agree':'different'}">
-        <div class="vf191-group-head">
-          <div><b>${vf191Esc(group.lottery||group.lotteryId||'Loteria')}</b><small>${vf191Esc(group.date||'')} ${vf191Esc(group.drawTime||group.drawName||'')}</small></div>
-          <span>${group.agreement==='FULL'?'COINCIDEN':'DIFERENCIA'}</span>
-        </div>
-        ${(group.variants||[]).map(v=>`
-          <div class="vf191-variant">
-            <strong>${vf191Esc(v.first||'-')} ${vf191Esc(v.second||'-')} ${vf191Esc(v.third||'-')}</strong>
-            <span>${Number(v.count||0)} fuente(s)<br>${vf191Esc((v.sourceNames||[]).join(' + '))}</span>
-          </div>
-        `).join('')}
-      </article>
-    `).join('');
-
-    host.innerHTML=`
-      <div class="vf191-summary">
-        <span>Seleccionadas <b>${Number(summary.configured||0)}</b></span>
-        <span>Leidas <b>${Number(summary.readable||0)}</b></span>
-        <span>Con numeros <b>${Number(summary.withResults||0)}</b></span>
-        <span>Coincidencias <b>${Number(summary.fullAgreements||0)}</b></span>
-        <span>Diferencias <b>${Number(summary.differences||0)}</b></span>
-      </div>
-      <h3>Resultados encontrados ahora</h3>
-      <div class="vf191-source-read-grid">${sourceCards||'<p class="small">No hay fuentes seleccionadas.</p>'}</div>
-      <h3>Comparacion entre fuentes</h3>
-      <div class="vf191-compare-grid">${matrix||'<div class="vf191-empty"><b>No hay resultados comparables.</b><p class="small">Revise arriba cada fuente: vera si la pagina respondio, cuantos numeros encontro y cualquier rechazo.</p></div>'}</div>
-    `;
-  }
-
-  window.vf190CompareSources=async function(){
-    const host=document.getElementById('vf190CompareHost');
-    if(!host)return;
-
-    const sourceIds=[...document.querySelectorAll('.vf190-source-check:checked')].map(x=>x.value);
-    if(!sourceIds.length){
-      host.innerHTML='<p class="small">Seleccione al menos una fuente.</p>';
-      return;
-    }
-
-    host.innerHTML=`<div class="vf191-loading">
-      <b>Leyendo ${sourceIds.length} fuente(s) al mismo tiempo...</b>
-      <p class="small">La pantalla mostrara un resultado o un error claro. No quedara cargando indefinidamente.</p>
-    </div>`;
-
-    const response=await vf191FetchJson(
-      '/api/result-sources/compare-fast',
-      {sourceIds},
-      16000
-    );
-
-    if(!response.ok){
-      host.innerHTML=`<div class="vf191-error-box"><b>No se pudo completar la comparacion.</b><p>${vf191Esc(response.message||'Error')}</p><button class="btn" onclick="vf190CompareSources()">Reintentar</button></div>`;
-      return;
-    }
-
-    vf191RenderCompare(response);
-  };
-
-  window.vf191CloseTest=vf191CloseTest;
-
-  const oldSourcesHtml=vf183SourcesHtml;
-  vf183SourcesHtml=function(d){
-    let html=oldSourcesHtml(d);
-
-    const needle=`<button class="btn" onclick="vf184OpenLiveSource('new','fs','')">Ver pagina y numeros</button>`;
-    const extra=`${needle}<button class="btn ghost" onclick="testSource()">Probar URL y ver resultados</button>`;
-
-    if(html.includes(needle))html=html.replace(needle,extra);
-    return html;
-  };
-
-  if(typeof vf157AfterContentRender==='function'){
-    const oldAfter=vf157AfterContentRender;
-    vf157AfterContentRender=function(pos){
-      oldAfter(pos);
-
-      if(state.tab==='fuentes'){
-        setTimeout(()=>{
-          const host=document.getElementById('vf190CompareHost');
-          if(host&&!host.dataset.vf191Loaded){
-            host.dataset.vf191Loaded='1';
-            vf190CompareSources();
-          }
-        },350);
-      }
-    };
-  }
-
-  const style=document.createElement('style');
-  style.id='vf191-source-visual-style';
-  style.textContent=`
-    .vf191-test-window{max-width:1280px!important}
-    .vf191-status{display:flex;flex-direction:column;gap:4px;padding:11px 12px;border:1px solid var(--vf-admin-border);border-radius:12px;margin-bottom:10px}
-    .vf191-status.ok{border-color:#22c55e}.vf191-status.bad{border-color:#ef4444}
-    .vf191-status small{overflow-wrap:anywhere}
-    .vf191-test-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px}
-    .vf191-frame{width:100%;height:520px;border:1px solid var(--vf-admin-border);border-radius:10px;background:#fff}
-    .vf191-text{max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px}
-    .vf191-result{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--vf-admin-border)}
-    .vf191-result div{display:flex;flex-direction:column}.vf191-result strong{font-size:21px;letter-spacing:2px}
-    .vf191-empty{padding:12px;border:1px dashed var(--vf-admin-border);border-radius:10px}
-    .vf191-rejected{max-height:220px;overflow:auto}
-    .vf191-loading,.vf191-error-box{padding:14px;border:1px solid var(--vf-admin-border);border-radius:12px}
-    .vf191-error-box{border-color:#ef4444}
-    .vf191-summary{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
-    .vf191-summary span{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:9px;background:var(--vf-ui-surface-3)}
-    .vf191-source-read-grid,.vf191-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
-    .vf191-source-read,.vf191-compare-group{padding:11px;border:1px solid var(--vf-admin-border);border-radius:12px;background:var(--vf-ui-surface-1)}
-    .vf191-source-read.ok{border-color:#22c55e}.vf191-source-read.bad{border-color:#ef4444}
-    .vf191-source-read-head,.vf191-group-head,.vf191-variant{display:flex;justify-content:space-between;gap:9px;align-items:flex-start}
-    .vf191-source-read-head>div,.vf191-group-head>div{display:flex;flex-direction:column;min-width:0}
-    .vf191-source-read-head small{overflow-wrap:anywhere}
-    .vf191-compare-group.agree{border-color:#22c55e}.vf191-compare-group.different{border-color:#f59e0b}
-    .vf191-group-head>span{font-size:10px;font-weight:900}
-    .vf191-variant{padding:8px 0;border-top:1px solid var(--vf-admin-border);align-items:center}
-    .vf191-variant strong{font-size:20px;letter-spacing:2px}
-    .vf191-variant span{text-align:right;font-size:11px}
-    @media(max-width:850px){
-      .vf191-test-grid{grid-template-columns:1fr}
-      .vf191-frame{height:420px}
-      .vf191-variant{flex-direction:column;align-items:flex-start}
-      .vf191-variant span{text-align:left}
-    }
-  `;
-  document.head.appendChild(style);
-})();
-// ==================== FIN LIZLOTTERY_FUENTES_V2_VISUAL_FIX ====================
-
-// ==================== LIZLOTTERY_FUENTES_V2_STABLE_EDIT_FIX_V2 ====================
-(function(){
-  let vf192SaveBusy=false;
-  let vf192ManualComparePermit=false;
-
-  function vf192Esc(value){
-    return typeof vf152Esc==='function'
-      ? vf152Esc(value)
-      : String(value??'').replace(/[&<>"']/g,m=>({
-          '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-        }[m]));
-  }
-
-  function vf192IsSourceInput(el){
-    if(!el||state.tab!=='fuentes')return false;
-    if(!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))return false;
-    const id=String(el.id||'');
-    return id.startsWith('fs')||id.startsWith('src_');
-  }
-
-  function vf192CaptureDraft(){
-    if(state.tab!=='fuentes')return;
-    const data={};
-
-    document
-      .querySelectorAll('input[id^="fs"],select[id^="fs"],textarea[id^="fs"]')
-      .forEach(el=>{
-        data[el.id]={
-          value:el.value,
-          checked:!!el.checked,
-          type:String(el.type||'')
-        };
-      });
-
-    state.vf192NewDraft=data;
-  }
-
-  function vf192RestoreDraft(){
-    if(state.tab!=='fuentes'||!state.vf192NewDraft)return;
-
-    for(const [id,saved] of Object.entries(state.vf192NewDraft)){
-      const el=document.getElementById(id);
-      if(!el)continue;
-
-      if(el.type==='checkbox'||el.type==='radio'){
-        el.checked=!!saved.checked;
-      }else{
-        el.value=saved.value??'';
-      }
-    }
-  }
-
-  function vf192DraftHasContent(){
-    const d=state.vf192NewDraft||{};
-    return Object.entries(d).some(([id,x])=>{
-      if(id==='fstype')return false;
-      if(x.type==='checkbox'||x.type==='radio')return false;
-      return String(x.value||'').trim()!=='';
-    });
-  }
-
-  document.addEventListener('focusin',event=>{
-    if(vf192IsSourceInput(event.target)){
-      state.vf192SourceEditing=true;
-      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
-    }
-  },true);
-
-  document.addEventListener('input',event=>{
-    if(vf192IsSourceInput(event.target)){
-      state.vf192SourceEditing=true;
-      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
-    }
-  },true);
-
-  document.addEventListener('change',event=>{
-    if(vf192IsSourceInput(event.target)){
-      state.vf192SourceEditing=true;
-      if(String(event.target.id||'').startsWith('fs'))vf192CaptureDraft();
-    }
-  },true);
-
-  // ----------------------------------------------------------
-  // 1. PROTECCION DEL FORMULARIO
-  // ----------------------------------------------------------
-  const vf192RealRender=render;
-
-  render=function(...args){
-    if(
-      state.tab==='fuentes' &&
-      !state.vf192ForceRender &&
-      state.vf192SourceEditing &&
-      vf192DraftHasContent()
-    ){
-      state.vf192RenderSkipped=true;
-      return;
-    }
-
-    state.vf192ForceRender=false;
-
-    const result=vf192RealRender.apply(this,args);
-
-    setTimeout(()=>{
-      if(state.tab==='fuentes'){
-        vf192RestoreDraft();
-        vf192EnhanceScreen();
-      }
-    },25);
-
-    return result;
-  };
-
-  // ----------------------------------------------------------
-  // 2. COMPARACION: BLOQUEAR LLAMADAS AUTOMATICAS
-  // ----------------------------------------------------------
-  const vf192RealCompare=vf190CompareSources;
-
-  vf190CompareSources=async function(){
-    if(!vf192ManualComparePermit){
-      // La llamada automatica de HF65 llega aqui y se ignora.
-      return {ok:false,automaticBlocked:true};
-    }
-
-    vf192ManualComparePermit=false;
-    return vf192RealCompare();
-  };
-
-  window.vf190CompareSources=vf190CompareSources;
-
-  window.vf192ManualCompare=async function(){
-    vf192ManualComparePermit=true;
-    return vf190CompareSources();
-  };
-
-  // ----------------------------------------------------------
-  // 3. GUARDADO REAL DE MULTIPLES FUENTES
-  // ----------------------------------------------------------
-  async function vf192PostJson(path,data,timeoutMs=20000){
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),timeoutMs);
-    const headers={'Content-Type':'application/json'};
-
-    if(typeof token!=='undefined'&&token){
-      headers.Authorization='Bearer '+token;
-    }
-
-    try{
-      const response=await fetch(path,{
-        method:'POST',
-        cache:'no-store',
-        headers,
-        body:JSON.stringify(data||{}),
-        signal:controller.signal
-      });
-
-      let json={};
-      try{json=await response.json()}catch{}
-
-      if(!response.ok){
-        return {
-          ok:false,
-          status:response.status,
-          message:json.message||('Error servidor ('+response.status+')'),
-          ...json
-        };
-      }
-
-      return json;
-    }catch(error){
-      if(error?.name==='AbortError'){
-        return {
-          ok:false,
-          code:'VF192_SAVE_TIMEOUT',
-          message:'El servidor no confirmo el guardado dentro de 20 segundos.'
-        };
-      }
-
-      return {
-        ok:false,
-        message:String(error?.message||error||'Error de red')
-      };
-    }finally{
-      clearTimeout(timer);
-    }
-  }
-
-  function vf192StatusHost(){
-    let host=document.getElementById('vf192SaveStatus');
-    if(host)return host;
-
-    const url=document.getElementById('fsurl');
-    const card=url?.closest('.card');
-    if(!card)return null;
-
-    host=document.createElement('div');
-    host.id='vf192SaveStatus';
-    host.className='vf192-save-status';
-    card.appendChild(host);
-    return host;
-  }
-
-  function vf192Status(kind,html){
-    const host=vf192StatusHost();
-    if(!host)return;
-    host.className='vf192-save-status '+kind;
-    host.innerHTML=html;
-  }
-
-  async function vf192SaveNewSource(){
-    if(vf192SaveBusy)return;
-
-    vf192CaptureDraft();
-
-    const draft=vf183ReadSource('fs');
-    const error=vf183ValidateSourceDraft(draft);
-
-    if(error){
-      vf192Status(
-        'bad',
-        '<b>No se guardo.</b> '+vf192Esc(error)
-      );
-      alert(error);
-      return;
-    }
-
-    vf192SaveBusy=true;
-
-    vf192Status(
-      'working',
-      '<b>Guardando...</b> Esperando confirmacion del servidor.'
-    );
-
-    try{
-      const response=await vf192PostJson(
-        '/api/result-sources',
-        draft,
-        20000
-      );
-
-      if(!response.ok||!response.data?.id){
-        const message=response.message||'El servidor no devolvio una fuente guardada.';
-
-        vf192Status(
-          'bad',
-          '<b>No se guardo.</b> '+
-          vf192Esc(message)+
-          '<br><small>La URL permanece escrita para que puedas corregir o reintentar.</small>'
-        );
-
-        return;
-      }
-
-      const saved=response.data;
-
-      state.data ||= {};
-      state.data.resultSources ||= [];
-
-      if(
-        !state.data.resultSources.some(
-          source=>String(source.id)===String(saved.id)
-        )
-      ){
-        state.data.resultSources.unshift(saved);
-      }
-
-      const total=state.data.resultSources.length;
-
-      state.vf192NewDraft=null;
-      state.vf192SourceEditing=false;
-      state.vf192RenderSkipped=false;
-      state.vf192ForceRender=true;
-
-      render();
-
-      setTimeout(()=>{
-        vf192Status(
-          'ok',
-          '<b>Fuente guardada correctamente.</b> '+
-          vf192Esc(saved.name||'Fuente')+
-          '<br><small>ID: '+vf192Esc(saved.id)+
-          ' - Total configuradas: <b>'+Number(total)+
-          '</b>. Ya puedes introducir otra URL.</small>'
-        );
-      },60);
-
-      // Actualiza los datos en segundo plano SIN volver a pintar la pantalla.
-      if(typeof vf159BackgroundSync==='function'){
-        setTimeout(()=>void vf159BackgroundSync(),150);
-      }
-    }finally{
-      vf192SaveBusy=false;
-    }
-  }
-
-  window.vf190SaveNewDraft=vf192SaveNewSource;
-  window.saveSource=vf192SaveNewSource;
-
-  // ----------------------------------------------------------
-  // 4. VISTA PREVIA MANUAL
-  // ----------------------------------------------------------
-  const vf192RealOpenLiveSource=vf184OpenLiveSource;
-
-  vf184OpenLiveSource=function(...args){
-    const result=vf192RealOpenLiveSource.apply(this,args);
-
-    // El codigo anterior crea un interval de actualizacion.
-    // Lo cancelamos inmediatamente. La primera lectura ya fue lanzada.
-    try{
-      clearInterval(state.vf184LiveTimer);
-      state.vf184LiveTimer=null;
-    }catch{}
-
-    return result;
-  };
-
-  window.vf184OpenLiveSource=vf184OpenLiveSource;
-
-  // ----------------------------------------------------------
-  // 5. AJUSTAR BOTON DE COMPARACION Y MENSAJES
-  // ----------------------------------------------------------
-  const vf192RealSourcesHtml=vf183SourcesHtml;
-
-  vf183SourcesHtml=function(d){
-    let html=vf192RealSourcesHtml(d);
-
-    // El boton visible pasa por el permiso manual.
-    html=html.replace(
-      /onclick="vf190CompareSources\(\)"/g,
-      'onclick="vf192ManualCompare()"'
-    );
-
-    // Cambiar el texto que antes sugeria carga automatica.
-    html=html.replace(
-      'Pulse Actualizar comparacion para ver los numeros detectados ahora mismo.',
-      'Guarda primero todas las fuentes. Luego pulsa Actualizar comparacion. No se actualiza automaticamente.'
-    );
-
-    return html;
-  };
-
-  function vf192EnhanceScreen(){
-    if(state.tab!=='fuentes')return;
-
-    vf192RestoreDraft();
-
-    const compareHost=document.getElementById('vf190CompareHost');
-    if(compareHost&&!compareHost.dataset.vf192Ready){
-      compareHost.dataset.vf192Ready='1';
-
-      if(
-        !compareHost.textContent.trim() ||
-        /Leyendo .*fuente/i.test(compareHost.textContent)
-      ){
-        compareHost.innerHTML=
-          '<div class="vf192-manual-note">'+
-          '<b>Comparacion manual.</b> '+
-          'Guarda todas las URLs que quieras. '+
-          'La comparacion solo comienza cuando pulses <b>Actualizar comparacion</b>.'+
-          '</div>';
-      }
-    }
-
-    const url=document.getElementById('fsurl');
-    const card=url?.closest('.card');
-
-    if(card&&!document.getElementById('vf192SavedCounter')){
-      const total=Array.isArray(state.data?.resultSources)
-        ? state.data.resultSources.length
-        : 0;
-
-      const info=document.createElement('div');
-      info.id='vf192SavedCounter';
-      info.className='vf192-saved-counter';
-
-      info.innerHTML=
-        '<b>Fuentes configuradas actualmente: '+Number(total)+'</b>'+
-        '<br><small>Puedes guardar otra URL, incluso si es exactamente igual a una ya guardada.</small>';
-
-      card.insertBefore(info,card.firstChild.nextSibling);
-    }
-  }
-
-  if(typeof vf157AfterContentRender==='function'){
-    const vf192After=vf157AfterContentRender;
-
-    vf157AfterContentRender=function(pos){
-      vf192After(pos);
-      setTimeout(vf192EnhanceScreen,35);
-    };
-  }
-
-  const style=document.createElement('style');
-  style.id='vf192-fuentes-stable-v2-style';
-  style.textContent=`
-    .vf192-save-status,
-    .vf192-manual-note,
-    .vf192-saved-counter{
-      margin:10px 0;
-      padding:10px 12px;
-      border:1px solid var(--vf-admin-border);
-      border-radius:10px;
-      background:var(--vf-ui-surface-3);
-    }
-
-    .vf192-save-status.ok{
-      border-color:#22c55e;
-    }
-
-    .vf192-save-status.working{
-      border-color:#3b82f6;
-    }
-
-    .vf192-save-status.bad{
-      border-color:#ef4444;
-    }
-
-    .vf192-manual-note{
-      border-color:#f59e0b;
-    }
-
-    .vf192-saved-counter{
-      border-color:#22c55e;
-    }
-  `;
-
-  document.head.appendChild(style);
-
-  setTimeout(vf192EnhanceScreen,60);
-})();
-// ==================== FIN LIZLOTTERY_FUENTES_V2_STABLE_EDIT_FIX_V2 ====================
 
 // ==================== LIZLOTTERY_OTA_ADMIN_UPLOAD_V1 ====================
 async function otaSha256HexV1(buffer){
@@ -9151,457 +7898,3 @@ if(typeof vf157AfterContentRender==='function'){
 
 setTimeout(otaV3Bind,50);
 // ==================== FIN LIZLOTTERY_OTA_INSPECT_V3_ADMIN ====================
-
-// ==================== LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
-(()=>{
-  let saveBusy=false,compareBusy=false;
-  const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
-
-  function status(kind,msg){
-    let h=document.getElementById('vf193Status');
-    if(!h){
-      const url=document.getElementById('fsurl'),card=url?.closest('.card');
-      if(!card)return;
-      h=document.createElement('div');h.id='vf193Status';card.appendChild(h);
-    }
-    h.className='vf193-status '+kind;h.innerHTML=msg;
-  }
-
-  async function getSources(){
-    const r=await api('/api/result-sources?_='+Date.now());
-    return r?.ok?{ok:true,data:Array.isArray(r.data)?r.data:[]}:{ok:false,message:r?.message||'No se pudieron leer las fuentes.',data:[]};
-  }
-
-  async function saveSourceDef(){
-    if(saveBusy)return;
-    const draft=vf183ReadSource('fs');
-    const err=vf183ValidateSourceDraft(draft);
-    if(err){status('bad','<b>No se guardo.</b> '+esc(err));alert(err);return}
-    saveBusy=true;
-    status('working','<b>Guardando...</b> No se limpiara el formulario hasta confirmar.');
-    try{
-      const before=await getSources();
-      if(!before.ok){status('bad','<b>No se guardo.</b> '+esc(before.message));return}
-      const ids=new Set(before.data.map(x=>String(x.id)));
-      const r=await api('/api/result-sources',{method:'POST',body:JSON.stringify(draft)});
-      if(!r?.ok){status('bad','<b>No se guardo.</b> '+esc(r?.message||'Servidor rechazo la fuente.')+'<br><small>Lo escrito permanece intacto.</small>');return}
-      const after=await getSources();
-      if(!after.ok){status('bad','<b>Se recibio respuesta, pero no se pudo verificar.</b> '+esc(after.message));return}
-      const rid=String(r?.data?.id||r?.source?.id||'');
-      const created=rid?after.data.find(x=>String(x.id)===rid):after.data.find(x=>!ids.has(String(x.id)));
-      if(!created){status('bad','<b>No se pudo confirmar la nueva fuente.</b> El formulario queda intacto.');return}
-      state.data ||= {};state.data.resultSources=after.data;
-      state.vf192NewDraft=null;state.vf192SourceEditing=false;state.vf192RenderSkipped=false;state.vf192ForceRender=true;
-      await refresh();
-      setTimeout(()=>status('ok','<b>Fuente guardada y verificada.</b> '+esc(created.name||'Fuente')+' - ID '+esc(created.id)+'<br><small>Total: <b>'+after.data.length+'</b>. Puedes agregar otra inmediatamente, incluso con la misma URL.</small>'),80);
-    }catch(e){status('bad','<b>No se guardo.</b> '+esc(e?.message||e)+'<br><small>Lo escrito permanece intacto.</small>')}
-    finally{saveBusy=false}
-  }
-
-  async function post(path,data,timeoutMs){
-    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeoutMs);
-    const headers={'Content-Type':'application/json','Cache-Control':'no-cache'};
-    if(typeof token!=='undefined'&&token)headers.Authorization='Bearer '+token;
-    try{
-      const res=await fetch(path,{method:'POST',cache:'no-store',headers,body:JSON.stringify(data||{}),signal:ctrl.signal});
-      let j={};try{j=await res.json()}catch{}
-      if(!res.ok)return {ok:false,status:res.status,message:j?.message||('Error '+res.status),...j};
-      return j;
-    }catch(e){return {ok:false,message:e?.name==='AbortError'?'La lectura tardo demasiado. Reintenta; no se perdio ninguna fuente.':String(e?.message||e)}}
-    finally{clearTimeout(timer)}
-  }
-
-  function candidate(c){
-    const nums=[c?.first,c?.second,c?.third,c?.fourth].filter(x=>String(x??'').trim()!=='');
-    return `<div class="vf193-result"><div><b>${esc(c?.lottery||c?.lotteryId||'Loteria')}</b><small>${esc(c?.date||'')} ${esc(c?.drawTime||c?.drawName||'')}</small></div><strong>${nums.map(esc).join(' ')||'-'}</strong></div>`;
-  }
-
-  function renderCompare(data){
-    const host=document.getElementById('vf190CompareHost');if(!host)return;
-    const sources=Array.isArray(data?.sources)?data.sources:[],groups=Array.isArray(data?.groups)?data.groups:[],s=data?.summary||{};
-    const cards=sources.map(x=>{
-      const cs=Array.isArray(x?.candidates)?x.candidates:[],rej=Array.isArray(x?.rejected)?x.rejected:[];
-      return `<article class="vf193-source ${x?.ok?'ok':'bad'}"><div class="vf193-head"><div><b>${esc(x?.sourceName||'Fuente')}</b><small>${esc(x?.url||'')}</small></div><span>${x?.ok?'OK':'ERROR'} - ${Number(x?.durationMs||0)} ms</span></div><p class="small">${esc(x?.message||'')}</p><div class="vf193-count">Resultados detectados: <b>${cs.length}</b></div><div class="vf193-results">${cs.map(candidate).join('')||'<div class="vf193-empty">Sin resultados detectables.</div>'}</div>${rej.length?`<details><summary>Datos rechazados (${rej.length})</summary><div class="vf193-rejected">${rej.map(r=>`<p class="small">${esc(r?.reason||'Dato rechazado')}</p>`).join('')}</div></details>`:''}</article>`;
-    }).join('');
-    const matrix=groups.map(g=>`<article class="vf193-group ${g?.agreement==='FULL'?'agree':'different'}"><div class="vf193-head"><div><b>${esc(g?.lottery||g?.lotteryId||'Loteria')}</b><small>${esc(g?.date||'')} ${esc(g?.drawTime||g?.drawName||'')}</small></div><span>${g?.agreement==='FULL'?'COINCIDEN':'DIFERENCIA'}</span></div>${(g?.variants||[]).map(v=>`<div class="vf193-variant"><strong>${esc(v?.first||'-')} ${esc(v?.second||'-')} ${esc(v?.third||'-')}</strong><span>${Number(v?.count||0)} fuente(s): ${esc((v?.sourceNames||[]).join(' + '))}</span></div>`).join('')}</article>`).join('');
-    host.innerHTML=`<div class="vf193-summary"><span>Seleccionadas <b>${sources.length}</b></span><span>Leidas <b>${Number(s.readable||0)}</b></span><span>Con resultados <b>${Number(s.withResults||0)}</b></span><span>Coincidencias <b>${Number(s.fullAgreements||0)}</b></span><span>Diferencias <b>${Number(s.differences||0)}</b></span></div><h3>Resultados encontrados ahora</h3><div class="vf193-grid">${cards||'<div class="vf193-empty">No hay fuentes.</div>'}</div><h3>Comparacion entre fuentes</h3><div class="vf193-grid">${matrix||'<div class="vf193-empty">No hay resultados comparables. Revisa arriba cada fuente.</div>'}</div>`;
-  }
-
-  async function compareDef(){
-    if(compareBusy)return;
-    const host=document.getElementById('vf190CompareHost');if(!host)return;
-    let ids=[...document.querySelectorAll('.vf190-source-check:checked')].map(x=>String(x.value||'')).filter(Boolean);
-    if(!ids.length)ids=(state.data?.resultSources||[]).map(x=>String(x.id||'')).filter(Boolean);
-    if(!ids.length){host.innerHTML='<div class="vf193-empty">Agrega al menos una fuente.</div>';return}
-    compareBusy=true;
-    host.innerHTML=`<div class="vf193-loading"><b>Leyendo ${ids.length} fuente(s)...</b><p class="small">Se procesaran todas; ya no existe el limite de 12.</p></div>`;
-    try{
-      const batches=Math.max(1,Math.ceil(ids.length/4));
-      const r=await post('/api/result-sources/compare-fast',{sourceIds:ids},Math.min(180000,Math.max(30000,batches*12000)));
-      if(!r?.ok){host.innerHTML=`<div class="vf193-error"><b>No se pudo comparar.</b><p>${esc(r?.message||'Error')}</p><button class="btn" onclick="vf192ManualCompare()">Reintentar</button></div>`;return}
-      renderCompare(r);
-    }finally{compareBusy=false}
-  }
-
-  window.vf190SaveNewDraft=saveSourceDef;
-  window.saveSource=saveSourceDef;
-  window.vf192ManualCompare=compareDef;
-  window.vf193ManualCompare=compareDef;
-
-  const style=document.createElement('style');style.id='vf193-fuentes-style';style.textContent=`
-  .vf193-status,.vf193-empty,.vf193-error,.vf193-loading,.vf193-source,.vf193-group{padding:11px;border:1px solid var(--vf-admin-border);border-radius:12px;background:var(--vf-ui-surface-1)}
-  .vf193-status{margin-top:10px}.vf193-status.ok,.vf193-source.ok,.vf193-group.agree{border-color:#22c55e}.vf193-status.bad,.vf193-source.bad{border-color:#ef4444}.vf193-group.different{border-color:#f59e0b}
-  .vf193-summary{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.vf193-summary span,.vf193-count{padding:7px 9px;border:1px solid var(--vf-admin-border);border-radius:9px;background:var(--vf-ui-surface-3)}
-  .vf193-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px}.vf193-head,.vf193-result,.vf193-variant{display:flex;justify-content:space-between;gap:10px;align-items:center}.vf193-head>div,.vf193-result>div{display:flex;flex-direction:column;min-width:0}.vf193-head small{overflow-wrap:anywhere}
-  .vf193-results{max-height:520px;overflow:auto;margin-top:8px}.vf193-result,.vf193-variant{padding:8px 0;border-bottom:1px solid var(--vf-admin-border)}.vf193-result strong,.vf193-variant strong{font-size:19px;letter-spacing:1px;white-space:nowrap}.vf193-rejected{max-height:220px;overflow:auto}
-  @media(max-width:760px){.vf193-head,.vf193-result,.vf193-variant{align-items:flex-start;flex-direction:column}}`;
-  if(!document.getElementById(style.id))document.head.appendChild(style);
-})();
-// ==================== FIN LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
-// ==================== LIZLOTTERY_FUENTES_API_HF74 ====================
-(()=>{
-  const vf194DefaultsBase=vf183SourceDefaults;
-  const vf194EditorBase=vf183SourceEditorHtml;
-  const vf194ReadBase=vf183ReadSource;
-  const vf194ValidateBase=vf183ValidateSourceDraft;
-  const vf194ApplyDefaultsBase=vf183ApplySourceDefaults;
-
-  vf183SourceDefaults=function(type){
-    const t=String(type||'json').toLowerCase();
-
-    if(t==='api-json'){
-      return {
-        rowsPath:'resultados|results|data|items|draws',
-        rowSelector:'',
-        lottery:'lottery|loteria|lotteryName|nombreLoteria|sorteo_nombre|name',
-        date:'date|fecha|drawDate',
-        time:'time|hora|drawTime|sorteo_hora',
-        first:'first|primero|numero1|number1|n1|numeros[0]|numbers[0]',
-        second:'second|segundo|numero2|number2|n2|numeros[1]|numbers[1]',
-        third:'third|tercero|numero3|number3|n3|numeros[2]|numbers[2]',
-        drawName:'drawName|sorteo_nombre|sorteo|draw'
-      };
-    }
-
-    return vf194DefaultsBase(type);
-  };
-
-  function vf194ApiPanel(prefix,isApi){
-    return `<div id="${prefix}apiPanel" class="vf194-api-panel" style="${isApi?'':'display:none'}">
-      <div>
-        <b>API JSON</b>
-        <small>Consulta GET desde el servidor. Configure la ruta del arreglo y los campos que trae el JSON.</small>
-      </div>
-      <div class="vf194-api-actions">
-        <span class="vf194-api-chip">GET</span>
-        <span class="vf194-api-chip">JSON</span>
-        <span class="vf194-api-chip">AUTO-SYNC</span>
-        <button type="button" class="btn ghost smallbtn" onclick="vf194TestApi('${prefix}')">Probar API</button>
-      </div>
-      <small class="vf194-api-note">HF74 admite APIs JSON publicas sin token. Si la API exige API Key/Bearer, no coloque la clave en la URL; se agregara autenticacion segura por encabezado en una fase separada.</small>
-    </div>`;
-  }
-
-  vf183SourceEditorHtml=function(prefix,s={},lotteries=[]){
-    const type=String(s?.type||'json').toLowerCase();
-    const isApi=type==='api-json';
-    let html=vf194EditorBase(prefix,s,lotteries);
-
-    if(!html.includes('value="api-json"')){
-      html=html.replace(
-        /<option value="json"[^>]*>JSON<\/option>/,
-        `<option value="api-json" ${isApi?'selected':''}>API JSON</option>$&`
-      );
-    }
-
-    html=html.replace(
-      '</div><details ',
-      `</div>${vf194ApiPanel(prefix,isApi)}<details `
-    );
-
-    if(isApi){
-      html=html
-        .replace('Configurar cómo leer esta página','Configurar respuesta JSON de la API')
-        .replace('Ruta de filas JSON','Ruta del arreglo JSON')
-        .replace('Selector/fila HTML o XML','Selector HTML/XML (no usado por API)')
-        .replace('URL<input','Endpoint API<input');
-    }
-
-    return html;
-  };
-
-  window.vf194UpdateApiUi=function(prefix){
-    const type=String(document.getElementById(prefix+'type')?.value||'').toLowerCase();
-    const panel=document.getElementById(prefix+'apiPanel');
-    if(panel)panel.style.display=type==='api-json'?'':'none';
-  };
-
-  vf183ApplySourceDefaults=function(prefix){
-    vf194ApplyDefaultsBase(prefix);
-    vf194UpdateApiUi(prefix);
-  };
-
-  vf183ReadSource=function(prefix){
-    const draft=vf194ReadBase(prefix);
-    const selected=String(document.getElementById(prefix+'type')?.value||draft.type||'json').toLowerCase();
-
-    if(selected==='api-json'){
-      draft.type='api-json';
-      draft.apiMode=true;
-      draft.simpleMode=false;
-    }
-
-    return draft;
-  };
-
-  vf183ValidateSourceDraft=function(draft){
-    const d=draft||{};
-
-    if(String(d.type||'').toLowerCase()==='api-json'){
-      if(!String(d.name||'').trim())return 'Escriba el nombre de la API';
-      if(!/^https?:\/\//i.test(String(d.url||'').trim()))return 'La API necesita un endpoint http:// o https://';
-      if(!String(d.mapping?.first||'').trim())return 'Indique el campo del primer numero de la API';
-      if(!String(d.mapping?.date||'').trim()&&!d.validation?.allowServerDateFallback)return 'Indique el campo fecha o active la fecha del servidor';
-      return '';
-    }
-
-    return vf194ValidateBase(draft);
-  };
-
-  window.vf194TestApi=async function(prefix){
-    const draft=vf183ReadSource(prefix);
-
-    if(String(draft.type||'').toLowerCase()!=='api-json'){
-      return alert('Seleccione Tipo: API JSON.');
-    }
-
-    const err=vf183ValidateSourceDraft(draft);
-    if(err)return alert(err);
-
-    const button=document.activeElement;
-    const oldText=button?.textContent||'';
-
-    try{
-      if(button&&button.tagName==='BUTTON'){
-        button.disabled=true;
-        button.textContent='Probando...';
-      }
-
-      const r=await api('/api/result-sources/test',{
-        method:'POST',
-        body:JSON.stringify(draft)
-      });
-
-      if(!r?.ok){
-        return alert(r?.message||'No se pudo probar la API');
-      }
-
-      const candidates=Array.isArray(r.candidates)?r.candidates:[];
-      const rejected=Array.isArray(r.rejected)?r.rejected:[];
-      const sample=candidates.slice(0,3).map(x=>{
-        const nums=[x.first,x.second,x.third].filter(Boolean).join(' - ');
-        return `${x.lottery||x.lotteryId||'Loteria'}: ${nums}`;
-      });
-
-      alert(
-        `API conectada correctamente\n`+
-        `HTTP: ${Number(r.status||200)}\n`+
-        `Tipo: ${r.contentType||'application/json'}\n`+
-        `Filas: ${Number(r.totalRows||0)}\n`+
-        `Validos: ${candidates.length}\n`+
-        `Bloqueados: ${rejected.length}`+
-        (sample.length?`\n\nEjemplo:\n${sample.join('\n')}`:'')
-      );
-    }finally{
-      if(button&&button.tagName==='BUTTON'){
-        button.disabled=false;
-        button.textContent=oldText;
-      }
-    }
-  };
-
-  const style=document.createElement('style');
-  style.id='vf194-fuentes-api-style';
-  style.textContent=`
-    .vf194-api-panel{
-      margin:10px 0 2px;
-      padding:11px 12px;
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:12px;
-      flex-wrap:wrap;
-      border:1px solid #3b82f6;
-      border-radius:12px;
-      background:color-mix(in srgb,var(--vf-ui-surface-1) 88%,#2563eb 12%);
-    }
-    .vf194-api-panel>div:first-child{display:flex;flex-direction:column;gap:2px}
-    .vf194-api-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    .vf194-api-chip{
-      padding:4px 7px;
-      border:1px solid var(--vf-admin-border);
-      border-radius:999px;
-      font-size:11px;
-      font-weight:700;
-    }
-    .vf194-api-note{width:100%;opacity:.78}
-  `;
-  if(!document.getElementById(style.id))document.head.appendChild(style);
-})();
-// ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================
-
-// ==================== LIZLOTTERY_RESULT_HUB_HF75_UI ====================
-(()=>{
-  window.vf196SyncSelectedResultDates=async function(rawDates){
-    const dates=[...new Set(
-      (Array.isArray(rawDates)?rawDates:[rawDates])
-        .map(value=>String(value||'').trim().slice(0,10))
-        .filter(value=>/^\d{4}-\d{2}-\d{2}$/.test(value))
-    )].slice(0,31);
-
-    state.resultFilterDates=dates;
-
-    if(!dates.length){
-      state.vf196DateSyncStatus='';
-      render();
-      return;
-    }
-
-    if(state.vf196DateSyncing){
-      state.vf196PendingDates=dates;
-      state.vf196DateSyncStatus='Esperando sincronización anterior...';
-      render();
-      return;
-    }
-
-    state.vf196DateSyncing=true;
-    state.vf196DateSyncStatus='Sincronizando '+(dates.length===1?dates[0]:dates.length+' fechas')+'...';
-    render();
-
-    try{
-      const r=await api('/api/results/sync-dates',{
-        method:'POST',
-        body:JSON.stringify({dates})
-      });
-
-      if(!r?.ok){
-        state.vf196DateSyncStatus='Error: '+String(r?.message||r?.sync?.error||'No se pudo sincronizar');
-        render();
-        alert(state.vf196DateSyncStatus);
-        return;
-      }
-
-      const x=r.sync||{};
-      state.vf196DateSyncStatus=
-        'Sincronizado · reconocidos '+Number(x.recognized||0)+
-        ' · nuevos '+Number(x.imported||0)+
-        ' · revisión '+Number(x.conflicts||0);
-
-      await refresh();
-
-      state.resultFilterDates=dates;
-      render();
-    }catch(error){
-      state.vf196DateSyncStatus='Error de sincronización';
-      render();
-      alert('No se pudo sincronizar la fecha: '+String(error?.message||error));
-    }finally{
-      state.vf196DateSyncing=false;
-
-      const pending=state.vf196PendingDates;
-      state.vf196PendingDates=null;
-
-      if(Array.isArray(pending)&&pending.join('|')!==dates.join('|')){
-        setTimeout(()=>vf196SyncSelectedResultDates(pending),0);
-      }
-    }
-  };
-
-  window.vf196ResultDatesChanged=function(input){
-    const dates=MultiDatePicker.getDates(input);
-    vf196SyncSelectedResultDates(dates);
-  };
-
-  window.vf196SetResultDates=function(dates){
-    vf196SyncSelectedResultDates(dates);
-  };
-
-  resultFilterBarHtml=function(){
-    const today=adminToday();
-    const dates=state.resultFilterDates!==undefined
-      ? state.resultFilterDates
-      : [today];
-
-    const yesterdayDate=new Date();
-    yesterdayDate.setDate(yesterdayDate.getDate()-1);
-    const yesterday=yesterdayDate.toISOString().slice(0,10);
-
-    const status=String(state.vf196DateSyncStatus||'');
-
-    return `<div class="card row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
-      <div>
-        <div class="small">Buscar resultados por fecha</div>
-        <input
-          id="resFilterDate"
-          class="inp multi-date"
-          type="date"
-          data-multi-date
-          value="${dates.join(',')}"
-          placeholder="Desde — Hasta"
-          onchange="vf196ResultDatesChanged(this)">
-      </div>
-
-      <button class="btn ghost" onclick="vf196SetResultDates(['${today}'])">Hoy</button>
-      <button class="btn ghost" onclick="vf196SetResultDates(['${yesterday}'])">Ayer</button>
-      <button class="btn ghost" onclick="state.resultFilterDates=[];state.vf196DateSyncStatus='';render()">Todas las fechas</button>
-
-      <span class="small">
-        ${dates.length
-          ? (dates.length===1?'Mostrando: '+dates[0]:'Rango: '+dates.length+' días')
-          : 'Sin filtro de fecha'}
-      </span>
-
-      ${status
-        ? `<span class="small" style="color:#38bdf8"><b>${vf152Esc(status)}</b></span>`
-        : ''}
-
-      <span class="small" style="width:100%;opacity:.8">
-        Al cambiar la fecha, LIZLOTTERY consulta automáticamente las fuentes activas.
-        LIZ Result Hub usa su JSON validado para la fecha seleccionada.
-      </span>
-    </div>`;
-  };
-
-  const vf196SourcesHtmlBase=vf183SourcesHtml;
-  vf183SourcesHtml=function(d){
-    let html=vf196SourcesHtmlBase(d);
-
-    const hub=(d.resultSources||[]).find(source=>
-      String(source?.systemKey||'').toLowerCase()==='liz-result-hub'||
-      String(source?.url||'').includes('liz-result-hub.onrender.com/compartir/resultados.json')
-    );
-
-    const card=`<div class="card" style="border-color:#38bdf8">
-      <h2 style="margin-top:0">🔗 LIZ Result Hub</h2>
-      <p>
-        <b>${hub&&hub.active?'🟢 Conectado como fuente':'🟡 Fuente pendiente'}</b>
-      </p>
-      <p class="small">
-        JSON validado:
-        <code>https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}</code>
-      </p>
-      <p class="small">
-        La fecha se sustituye automáticamente por el día seleccionado.
-        La IP privada 10.x.x.x no se utiliza desde Render.
-      </p>
-    </div>`;
-
-    const h1End=html.indexOf('</h1>');
-    if(h1End>=0){
-      html=html.slice(0,h1End+5)+card+html.slice(h1End+5);
-    }
-
-    return html;
-  };
-})();
-// ==================== FIN LIZLOTTERY_RESULT_HUB_HF75_UI ====================

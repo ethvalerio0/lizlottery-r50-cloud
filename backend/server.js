@@ -8,7 +8,6 @@
 const http = require('http');
 // LIZLOTTERY_SUBADMIN_TERRITORY_V1
 // LIZLOTTERY_SUBADMIN_SECURITY_THEME_V2
-// LIZLOTTERY_SOURCES_RESULTS_FIX_V3
 // LIZLOTTERY_V5_MANTENIMIENTO_RESULTADOS_DISENOS_V185
 // LIZLOTTERY_V5_RESULTADOS_POR_FECHA_SYNC_APK_V189
 // LIZLOTTERY_V5_SYNC_APK_ESTABLE_SIN_PARPADEO_V190
@@ -51,8 +50,6 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const dns = require('dns').promises;
-const net = require('net');
 const { WebSocketServer } = require('ws');
 const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
@@ -64,7 +61,7 @@ const PORT = process.env.PORT || 3000;
 // LIZLOTTERY_SESSION_PRINT_AND_LOTTERY_REMOVAL_HF9
 // LIZLOTTERY_POS_LIMITS_PERMISSIONS_FLUIDITY_HF10
 const BUILD_VERSION = '1.0.240';
-const BUILD_ID = 'LIZLOTTERY-R50-H43-SP-GEO1-HF21-ELIMINAR-CUALQUIER-CAPA-OSCURA-HUERFANA-HF44-RESULTS-ASSOCIATED-URLS-HF45-WINNING-NUMBERS-AUTO-PARSER-HF46-ENLOTERIA-SCRAPER-HF47-RESULT-SOURCES-V2-HF47-V2-INTEGRATED';
+const BUILD_ID = 'LIZLOTTERY-R50-HF77A-MANUAL-SOURCES-REMOVED';
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_DB_FILE = path.join(ROOT, 'database', 'db.json');
 const DB_FILE = process.env.VF_DB_FILE ? path.resolve(String(process.env.VF_DB_FILE)) : DEFAULT_DB_FILE;
@@ -106,9 +103,6 @@ const LOGIN_WINDOW_MS = envMs('VF_LOGIN_WINDOW_MS',1000*60*15);
 const LOGIN_MAX_FAILURES = Math.max(3,Number(process.env.VF_LOGIN_MAX_FAILURES||5));
 const ALLOW_LEGACY_UNKNOWN_ENROLLMENT = envBool('VF_ALLOW_LEGACY_UNKNOWN_ENROLLMENT',false);
 const REQUEST_BODY_MAX_BYTES = envBytes('VF_REQUEST_BODY_MAX_BYTES',1024*1024,16*1024,10*1024*1024);
-const RESULT_SOURCE_MAX_BYTES = envBytes('VF_RESULT_SOURCE_MAX_BYTES',2*1024*1024,64*1024,10*1024*1024);
-const RESULT_SOURCE_MAX_REDIRECTS = Math.max(0,Math.min(5,Number(process.env.VF_RESULT_SOURCE_MAX_REDIRECTS||3)));
-const RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST = new Set(String(process.env.VF_RESULT_SOURCE_PRIVATE_HOSTS||'').split(',').map(x=>x.trim().toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'')).filter(Boolean));
 const BOOTSTRAP_ADMIN_PASSWORD = String(process.env.VF_BOOTSTRAP_ADMIN_PASSWORD||'').trim();
 const MUTATION_LOCK_ENABLED = envBool('VF_MUTATION_LOCK_ENABLED',true);
 const MUTATION_WARN_WAIT_MS = envMs('VF_MUTATION_WARN_WAIT_MS',1500);
@@ -256,7 +250,6 @@ function requestNeedsMutationLock(req){
   const method=String(req.method||'GET').toUpperCase();
   let pathname='/'; try{pathname=new URL(req.url,'http://localhost').pathname}catch{}
   if(!pathname.startsWith('/api/')) return false;
-  if(method==='POST'&&pathname==='/api/results/sync-dates') return false;
   if(['POST','PATCH','PUT','DELETE'].includes(method)) return true;
   if(method!=='GET') return false;
   if(['/api/tickets','/api/sync/pull','/api/backups/export'].includes(pathname)) return true;
@@ -817,7 +810,7 @@ function consumeUserCreateIntent(auth,req,token){
   return {ok:true};
 }
 function defaultLottery(id,name,closeTime){return { id, name, group:'Dominicanas', active:true, openTime:'08:00', closeTime, allowedTypes:['directo','pale','superpale','tripleta'], maxByNumber:0, createdAt:now() }}
-// V188: catálogo completo de sorteos de Anguilla publicado por EnLoteria.
+// V188: catálogo histórico de sorteos de Anguilla.
 const ANGUILLA_LOTTERIES_V188=[
   {name:'Anguilla 8AM',closeTime:'08:00',shortCode:'ANG08'},
   {name:'Anguilla 9AM',closeTime:'09:00',shortCode:'ANG09'},
@@ -843,10 +836,10 @@ function ensureAnguillaLotteriesV188(db,{force=false}={}){
   for(const def of ANGUILLA_LOTTERIES_V188){
     let lot=db.lotteries.find(l=>fold(l.name)===fold(def.name));
     if(!lot){
-      lot={id:nextId++,name:def.name,group:'Anguilla',active:true,openTime:'00:00',closeTime:def.closeTime,shortCode:def.shortCode,shortCodes:{directo:def.shortCode,pale:def.shortCode,tripleta:def.shortCode,pega4:def.shortCode},allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),catalogSource:'enloteria.com',catalogVersion:188};
+      lot={id:nextId++,name:def.name,group:'Anguilla',active:true,openTime:'00:00',closeTime:def.closeTime,shortCode:def.shortCode,shortCodes:{directo:def.shortCode,pale:def.shortCode,tripleta:def.shortCode,pega4:def.shortCode},allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),catalogSource:'legacy-catalog',catalogVersion:188};
       db.lotteries.push(lot);created++;
     }else{
-      lot.group='Anguilla';lot.active=true;lot.openTime='00:00';lot.closeTime=def.closeTime;lot.shortCode ||= def.shortCode;lot.shortCodes ||= {directo:lot.shortCode,pale:lot.shortCode,tripleta:lot.shortCode,pega4:lot.shortCode};lot.allowedTypes ||= ['directo','pale','superpale','tripleta'];lot.catalogSource='enloteria.com';lot.catalogVersion=188;updated++;
+      lot.group='Anguilla';lot.active=true;lot.openTime='00:00';lot.closeTime=def.closeTime;lot.shortCode ||= def.shortCode;lot.shortCodes ||= {directo:lot.shortCode,pale:lot.shortCode,tripleta:lot.shortCode,pega4:lot.shortCode};lot.allowedTypes ||= ['directo','pale','superpale','tripleta'];lot.catalogSource='legacy-catalog';lot.catalogVersion=188;updated++;
     }
   }
   db.settings.anguillaCatalogVersion=188;db.settings.anguillaCatalogUpdatedAt=now();
@@ -995,12 +988,12 @@ function ensureDb() {
     }
     const db = {
       meta: { name: 'LOTERIAS DOMINICANAS', version: '1.0.132', deviceSeq: 0, createdAt: now() },
-      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, resultAutoSyncEnabled:true, autoImportEveryMinutes:0.5, autoImportEverySeconds:30, cancelLimitMinutes:5, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
+      settings: { offlineSalesEnabled: false, offlinePolicy: 'never', currency: 'DOP', requireLocation:true, locationRequiredForLogin:true, locationRequiredForSales:true, locationMaxAccuracyMeters:250, locationMaxAgeSeconds:120, blockMockLocation:true, companyName: 'LOTERIAS DOMINICANAS', requireAuthorizedDevice: true, requireHardwareBinding: true, allowLegacyDeviceProofFallback: false, posTheme:'sunmi', printerMode:'sunmi', ticketFooter:'GRACIAS POR PREFERIRNOS', ticketHeaderTitle:'LOTERIAS DOMINICANAS', ticketLogoText:'LOTERIAS DOMINICANAS', ticketAddress:'', ticketPhone:'', ticketWidth:'58mm', ticketSeparator:'------------------------------', ticketShowCustomer:true, ticketShowValidation:true, ticketShowQrText:true, ticketCopies:1, screenPermissions:{resumen:true,detalle:true}, cancelLimitMinutes:5, salesPermissions:{multiLottery:true,multiTypes:true,applyLimits:true,showDirecto:true,showPale:true,showSuperpale:true,showTripleta:true,showPega4:true}, specialLimits:[], requireTimeSync:true, maxClockSkewSeconds:120, requireMatchingTimeZone:false, clockSource:'SERVER_ONLY', requireServerClockSync:true, maxServerClockAgeSeconds:90, systemTimeZone:DEFAULT_SYSTEM_TIME_ZONE, systemUtcOffsetMinutes:DEFAULT_SYSTEM_UTC_OFFSET_MINUTES },
       permissions: [
         'dashboard:read','users:read','users:create','users:update','roles:read',
         'branches:read','branches:create','branches:update','devices:read','devices:create','devices:update','devices:repair',
         'lotteries:read','lotteries:create','lotteries:update','schedules:read','schedules:update',
-        'sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate','results:read','results:create','tickets:pay','payments:read','reports:read','settings:update','audit:read','resultSources:read','resultSources:update','sync:admin','apk:remote-block'
+        'sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate','results:read','results:create','tickets:pay','payments:read','reports:read','settings:update','audit:read','sync:admin','apk:remote-block'
       ],
       roles: [
         { id: 1, name: 'Administrador', code: 'admin', permissions: ['*'], active: true },
@@ -1015,7 +1008,7 @@ function ensureDb() {
       lotteries: [
         defaultLottery(1,'Nacional','20:45'), defaultLottery(2,'Leidsa','20:55'), defaultLottery(3,'Real','13:00')
       ],
-      tickets: [], results: [], payments: [], cashMovements: [], cashSessions: [], customers: [], resultSources: [], resultSourceLogs: [], printers: [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }], printQueue: [], hardwareAcceptanceRuns: [], goLiveApprovals: [], deploymentRollbackRequests: [], audit: [], auditArchive: [], deletedTicketsArchive: [], recoveryLog: []
+      tickets: [], results: [], payments: [], cashMovements: [], cashSessions: [], customers: [], printers: [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }], printQueue: [], hardwareAcceptanceRuns: [], goLiveApprovals: [], deploymentRollbackRequests: [], audit: [], auditArchive: [], deletedTicketsArchive: [], recoveryLog: []
     };
     console.warn('[SEGURIDAD MASTER] Base nueva creada. Usuario Master: admin · credencial recibida de VF_BOOTSTRAP_ADMIN_PASSWORD · valor no mostrado.');
     ensureSubAdminRole(db);
@@ -1023,7 +1016,6 @@ function ensureDb() {
     ensureUserCreatorHierarchy(db);
     ensureDeviceActivationHierarchy(db);
     ensureAdminDesignSettings(db);
-    ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
     ensureResultLedgerV189(db);
     ensureUserPasswordHashes(db);
@@ -1031,7 +1023,7 @@ function ensureDb() {
   } else {
     const db = JSON.parse(fs.readFileSync(DB_FILE,'utf8'));
     db.meta ||= { name:'LOTERIAS DOMINICANAS', createdAt:now()}; db.meta.version = BUILD_VERSION; db.meta.buildId = BUILD_ID; db.meta.uiNote = 'v179: huella de código, detección de drift, APK estricta y rollback planificado.'; db.meta.deviceSeq = Number(db.meta.deviceSeq||0);
-    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, maxPega4: 100, blockClosedLotteries: true }; db.settings.limits.maxTicketAmount ??= 5000; db.settings.limits.maxPlayAmount ??= 1000; db.settings.limits.maxDirecto ??= 1000; db.settings.limits.maxPale ??= 500; db.settings.limits.maxSuperpale ??= 500; db.settings.limits.maxTripleta ??= 200; db.settings.limits.maxPega4 ??= 100; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.resultAutoSyncEnabled ??= true; db.settings.autoImportEverySeconds = Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30)); db.settings.autoImportEveryMinutes = Number((db.settings.autoImportEverySeconds/60).toFixed(2)); db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 5; if(db.settings.ticketCancelPolicyVersion!=='HF8'){db.settings.cancelLimitMinutes=5;db.settings.ticketCancelPolicyVersion='HF8';} db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
+    db.settings ||= {}; db.settings.requireLocation = true; db.settings.locationRequiredForLogin = true; db.settings.locationRequiredForSales = true; db.settings.locationMaxAccuracyMeters = Math.round(clampNumber(db.settings.locationMaxAccuracyMeters,25,5000,250)); db.settings.locationMaxAgeSeconds = Math.round(clampNumber(db.settings.locationMaxAgeSeconds,15,600,120)); db.settings.blockMockLocation = true; db.settings.requireTimeSync ??= true; db.settings.maxClockSkewSeconds ??= 120; db.settings.requireMatchingTimeZone = false; db.settings.clockSource = 'SERVER_ONLY'; db.settings.requireServerClockSync = true; db.settings.maxServerClockAgeSeconds ??= 90; db.settings.systemTimeZone = canonicalTimeZone(db.settings.systemTimeZone||DEFAULT_SYSTEM_TIME_ZONE)||DEFAULT_SYSTEM_TIME_ZONE; db.settings.systemUtcOffsetMinutes = DEFAULT_SYSTEM_UTC_OFFSET_MINUTES; db.settings.requireAuthorizedDevice ??= true; db.settings.requireHardwareBinding ??= true; db.settings.allowLegacyDeviceProofFallback ??= true; db.settings.requireMandatoryDeviceActivation ??= true; db.settings.minimumApkVersion ??= '1.0.0'; db.settings.offlineSalesEnabled ??= false; db.settings.offlinePolicy ??= (db.settings.offlineSalesEnabled?'always':'never'); db.settings.posTheme ??= 'sunmi'; db.settings.printerMode ??= 'sunmi'; db.settings.ticketFooter ??= 'GRACIAS POR PREFERIRNOS'; db.settings.ticketHeaderTitle ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketLogoText ??= 'LOTERIAS DOMINICANAS'; db.settings.ticketAddress ??= ''; db.settings.ticketPhone ??= ''; db.settings.ticketWidth ??= '58mm'; db.settings.ticketSeparator ??= '------------------------------'; db.settings.ticketShowCustomer ??= true; db.settings.ticketShowValidation ??= true; db.settings.ticketShowQrText ??= true; db.settings.ticketCopies ??= 1; db.settings.primaryColor ??= '#22c55e'; db.settings.bgColor ??= '#07111f'; db.settings.cardColor ??= '#101d34'; db.settings.textColor ??= '#eef6ff'; db.settings.keyColor ??= '#1e293b'; db.settings.uiScale ??= 100; db.settings.keyboardHeight ??= 58; db.settings.keyboardFontSize ??= 23; db.settings.previewHeight ??= 160; db.settings.borderRadius ??= 16; db.settings.maxWidth ??= 430; db.settings.lotteryColumns ??= 2; db.settings.buttonFontSize ??= 15; db.settings.showSubTitle ??= true; db.settings.keyRoundness ??= 14; db.settings.ticketFontSize ??= 13; db.settings.ticketPrintFontSize ??= 24; db.settings.limits ||= { maxTicketAmount: 5000, maxPlayAmount: 1000, maxDirecto: 1000, maxPale: 500, maxSuperpale: 500, maxTripleta: 200, maxPega4: 100, blockClosedLotteries: true }; db.settings.limits.maxTicketAmount ??= 5000; db.settings.limits.maxPlayAmount ??= 1000; db.settings.limits.maxDirecto ??= 1000; db.settings.limits.maxPale ??= 500; db.settings.limits.maxSuperpale ??= 500; db.settings.limits.maxTripleta ??= 200; db.settings.limits.maxPega4 ??= 100; db.settings.limits.blockClosedLotteries = true; db.settings.screenPermissions ||= {resumen:true, detalle:true}; db.settings.screenPermissions.resumen ??= true; db.settings.screenPermissions.detalle ??= true; db.settings.cancelRequiresReason ??= false; db.settings.cancelLimitMinutes ??= 5; if(db.settings.ticketCancelPolicyVersion!=='HF8'){db.settings.cancelLimitMinutes=5;db.settings.ticketCancelPolicyVersion='HF8';} db.settings.buttonSpacing ??= 8; db.settings.inputHeight ??= 44; db.settings.brandTitle ??= 'LOTERIAS DOMINICANAS POS';
     // Rebranding seguro: solo migra valores exactos de la marca anterior.
     const legacyBrandValues = new Set(['ValerioFix','VALERIO FIX','VALERIOFIX','ValerioFix POS','ValerioFix POS/APK','ValerioFix Lotería Pro','VALERIOFIX LOTERIA']);
     if (legacyBrandValues.has(String(db.settings.companyName||''))) db.settings.companyName = 'LOTERIAS DOMINICANAS';
@@ -1061,7 +1053,7 @@ function ensureDb() {
     delete db.settings.autoAuthorizeOnActivation;
     db.lotteries = (db.lotteries||[]).map(l=>({group:'Dominicanas',allowedTypes:['directo','pale','superpale','tripleta'],maxByNumber:0,createdAt:now(),...l}));
     seedDefaultLotteries(db);
-    db.results ||= []; db.locationAudit ||= []; db.resultSources ||= []; db.resultSourceLogs ||= []; db.resultHistory ||= []; db.resultConflicts ||= []; db.resultPreviewAudit ||= []; db.payments ||= []; db.cashMovements ||= []; db.cashSessions ||= []; db.customers ||= []; db.dailyClosures ||= []; db.printers ||= [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }]; db.printQueue ||= []; db.hardwareAcceptanceRuns ||= []; db.goLiveApprovals ||= []; db.deploymentRollbackRequests ||= []; db.settings.payoutMultipliers ||= { directo:70, pale:1000, superpale:1000, tripleta:60000 }; db.audit ||= []; db.auditArchive ||= []; db.deletedTicketsArchive ||= []; db.recoveryLog ||= [];
+    db.results ||= []; db.locationAudit ||= []; db.resultHistory ||= []; db.resultConflicts ||= []; db.resultPreviewAudit ||= []; db.payments ||= []; db.cashMovements ||= []; db.cashSessions ||= []; db.customers ||= []; db.dailyClosures ||= []; db.printers ||= [{ id: 1, name:'Impresora principal', type:'browser', width:'58mm', branchId:1, deviceId:1, default:true, active:true, connection:{}, createdAt:now() }]; db.printQueue ||= []; db.hardwareAcceptanceRuns ||= []; db.goLiveApprovals ||= []; db.deploymentRollbackRequests ||= []; db.settings.payoutMultipliers ||= { directo:70, pale:1000, superpale:1000, tripleta:60000 }; db.audit ||= []; db.auditArchive ||= []; db.deletedTicketsArchive ||= []; db.recoveryLog ||= [];
     db.settings.superPalePairs = normalizeSuperPalePairs(db.settings.superPalePairs||[]);
     db.settings.superPaleBlockedPairs = normalizeSuperPalePairs(db.settings.superPaleBlockedPairs||[]);
     db.settings.ticketPrintFontSize = normalizeTicketPrintFontSize(db.settings.ticketPrintFontSize);
@@ -1071,7 +1063,6 @@ function ensureDb() {
     ensureUserCreatorHierarchy(db);
     ensureDeviceActivationHierarchy(db);
     ensureAdminDesignSettings(db);
-    ensureResultSourceSettings(db);
     ensureAnguillaLotteriesV188(db);
     ensureResultLedgerV189(db);
     ensureUserPasswordHashes(db);
@@ -2380,227 +2371,9 @@ function pushResultConflict(db,candidate,existing,reason,actor='system'){
   return conflict;
 }
 
-function sourceRefText(value){
-  return value===undefined||value===null?'':String(value).trim();
-}
-function uniqueStringList(values){
-  const out=[];
-  const visit=(value)=>{
-    if(Array.isArray(value)){ value.forEach(visit); return; }
-    const clean=sourceRefText(value);
-    if(clean&&!out.includes(clean)) out.push(clean);
-  };
-  visit(values);
-  return out;
-}
-function resultSourceIds(result){
-  return uniqueStringList([result?.sourceId,result?.sourceIds||[]]);
-}
-function resultSourceNames(result){
-  const direct=String(result?.source||'').trim();
-  return uniqueStringList([
-    result?.sourceName,
-    result?.sourceNames||[],
-    direct.toLowerCase()==='manual'?'':direct
-  ]);
-}
-function applyResultProvenance(target,incoming){
-  const ids=uniqueStringList([resultSourceIds(target),resultSourceIds(incoming)]);
-  const names=uniqueStringList([resultSourceNames(target),resultSourceNames(incoming)]);
-  if(ids.length){target.sourceIds=ids;target.sourceId=ids[0];}
-  else{delete target.sourceIds;delete target.sourceId;}
-  if(names.length){
-    target.sourceNames=names;target.sourceName=names[0];
-    if(String(target.source||'').toLowerCase()!=='manual') target.source=names[0];
-  }
-  if(incoming?.sourceType) target.sourceType=incoming.sourceType;
-  if(incoming?.sourceImportedAt) target.sourceImportedAt=incoming.sourceImportedAt;
-  target.sourceLastSeenAt=now();
-  return target;
-}
 function normalizeImportedLotteryKey(value){
   return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 }
-function safeImportedLotteryName(value){
-  const name=String(value||'').replace(/\s+/g,' ').trim().slice(0,80);
-  const key=normalizeImportedLotteryKey(name);
-  if(!key||key.length<2||/^\d+$/.test(key)||/^https?:/i.test(name)) return '';
-  if(['resultado','resultados','data','latest','api'].includes(key)) return '';
-  return name;
-}
-function lotterySourceIds(lottery){
-  return uniqueStringList([lottery?.sourceId,lottery?.sourceIds||[]]);
-}
-function ensureSourceLottery(db,rawName,source){
-  db.lotteries ||= [];
-  const name=safeImportedLotteryName(rawName);
-  if(!name) return null;
-  const key=normalizeImportedLotteryKey(name);
-  let lottery=(db.lotteries||[]).find(item=>normalizeImportedLotteryKey(item.name)===key);
-  const sourceId=sourceRefText(source?.id);
-  const sourceName=String(source?.name||'').trim();
-  if(lottery){
-    if(sourceId){lottery.sourceIds=uniqueStringList([lotterySourceIds(lottery),sourceId]);lottery.sourceId=lottery.sourceIds[0];}
-    if(sourceName){lottery.sourceNames=uniqueStringList([lottery.sourceNames||[],sourceName]);lottery.sourceName=lottery.sourceNames[0];}
-    return lottery;
-  }
-  if(source?.autoCreateLotteries===false) return null;
-  lottery={
-    id:uid(),name,group:'Importadas por fuentes',active:true,
-    openTime:'00:00',closeTime:'23:59',
-    allowedTypes:['directo','pale','superpale','tripleta'],
-    maxByNumber:0,autoCreatedFromSource:true,
-    sourceId:sourceId||null,sourceIds:sourceId?[sourceId]:[],
-    sourceName:sourceName||'Fuente automática',sourceNames:sourceName?[sourceName]:[],
-    createdAt:now()
-  };
-  db.lotteries.push(lottery);
-  audit(db,'LOTTERY_AUTO_CREATE_SOURCE',`${lottery.name} · fuente ${sourceName||sourceId||'automática'}`,'sistema');
-  return lottery;
-}
-function resultBelongsToSource(db,result,source){
-  const sourceId=sourceRefText(source?.id);
-  const ids=resultSourceIds(result);
-  if(sourceId&&ids.includes(sourceId)) return true;
-  if(ids.length) return false;
-  const current=String(result?.sourceName||result?.source||'').trim().toLowerCase();
-  const name=String(source?.name||'').trim().toLowerCase();
-  const sourceUrl=String(source?.url||'').trim().toLowerCase();
-  if(name&&current===name) return true;
-  if(sourceUrl&&current===sourceUrl) return true;
-  if(String(source?.type||'').toLowerCase()==='dgii-rd'&&['dgiiapicloud-rd','dgii-rd'].includes(current)){
-    return !(db.resultSources||[]).some(other=>String(other.id)!==sourceId&&String(other.type||'').toLowerCase()==='dgii-rd');
-  }
-  return false;
-}
-function automaticResultHasLiveSource(db,result){
-  if(String(result?.source||'').trim().toLowerCase()==='manual') return true;
-  const sources=db.resultSources||[];
-  const ids=resultSourceIds(result);
-  if(ids.length) return ids.some(id=>sources.some(source=>String(source.id)===id));
-  const current=String(result?.sourceName||result?.source||'').trim().toLowerCase();
-  if(!current) return false;
-  if(sources.some(source=>String(source.name||'').trim().toLowerCase()===current||String(source.url||'').trim().toLowerCase()===current)) return true;
-  return ['dgiiapicloud-rd','dgii-rd'].includes(current)&&sources.some(source=>String(source.type||'').toLowerCase()==='dgii-rd');
-}
-function recalcAfterRemovedResults(db,removedResults){
-  if(!removedResults.length) return {reset:0,recalculated:0};
-  const keys=new Set(removedResults.map(result=>`${Number(result.lotteryId)}|${String(result.date||'')}`));
-  let reset=0;
-  for(const ticket of (db.tickets||[])){
-    const status=String(ticket.status||'').toUpperCase();
-    if(['ANULADO','CANCELADO','PAGADO','FRAUDE'].includes(status)||ticket.prizeCanceled===true) continue;
-    const date=ticketDateKey(ticket,db);
-    const affected=(ticket.plays||[]).some(play=>
-      keys.has(`${Number(play.lotteryId)}|${date}`)||
-      keys.has(`${Number(play.linkedLotteryId||play.lotteryId2||0)}|${date}`)
-    );
-    if(!affected) continue;
-    ticket.status='PENDIENTE';ticket.prize=0;ticket.updatedAt=now();reset++;
-  }
-  return {reset,recalculated:recalcAllTicketsWithResults(db)};
-}
-function removeAutomaticResultsSafely(db,candidates,reason,actor){
-  const ids=new Set((candidates||[]).map(item=>String(item.id)));
-  const kept=[],removed=[],paidProtected=[];
-  for(const result of (db.results||[])){
-    if(!ids.has(String(result.id))){kept.push(result);continue;}
-    const paid=paidTicketsDependingOnResult(db,result);
-    if(paid.length){
-      result.sourceOrphaned=true;result.requiresMasterReview=true;result.sourceOrphanedAt=result.sourceOrphanedAt||now();
-      if(!result.sourceProtectionConflictId){
-        const conflict=pushResultConflict(db,result,[result],`${reason}: ${paid.length} ticket(s) pagado(s) dependen del resultado`,actor);
-        conflict.type='SOURCE_RESULT_DELETE_PAID_PROTECTED';
-        result.sourceProtectionConflictId=conflict.id;
-      }
-      paidProtected.push({resultId:result.id,lotteryId:result.lotteryId,date:result.date,paidTickets:paid.length});
-      kept.push(result);continue;
-    }
-    pushResultHistory(db,result,reason,actor);removed.push(result);
-  }
-  db.results=kept;
-  return {removed,paidProtected,...recalcAfterRemovedResults(db,removed)};
-}
-function cleanupUnusedSourceLotteries(db,removedSourceId=''){
-  const sourceId=sourceRefText(removedSourceId),removed=[],protectedItems=[],kept=[];
-  for(const lottery of (db.lotteries||[])){
-    let ids=lotterySourceIds(lottery);
-    if(sourceId){
-      if(!ids.includes(sourceId)){kept.push(lottery);continue;}
-      ids=ids.filter(id=>id!==sourceId);
-      if(ids.length){lottery.sourceIds=ids;lottery.sourceId=ids[0];kept.push(lottery);continue;}
-      delete lottery.sourceIds;delete lottery.sourceId;
-    }else if(ids.some(id=>(db.resultSources||[]).some(source=>String(source.id)===id))){
-      kept.push(lottery);continue;
-    }
-    const hasResults=(db.results||[]).some(result=>Number(result.lotteryId)===Number(lottery.id));
-    const hasTickets=(db.tickets||[]).some(ticket=>(ticket.plays||[]).some(play=>Number(play.lotteryId)===Number(lottery.id)||Number(play.linkedLotteryId||play.lotteryId2||0)===Number(lottery.id)));
-    if(lottery.autoCreatedFromSource===true&&!hasResults&&!hasTickets){removed.push(lottery);continue;}
-    if(lottery.autoCreatedFromSource===true){lottery.sourceOrphaned=true;lottery.sourceOrphanedAt=lottery.sourceOrphanedAt||now();protectedItems.push(lottery);}
-    kept.push(lottery);
-  }
-  db.lotteries=kept;
-  return {removedLotteries:removed.length,protectedLotteries:protectedItems.length};
-}
-function cleanupDeletedResultSource(db,source,actor){
-  const sourceId=sourceRefText(source?.id);
-  const removedName=String(source?.name||'').trim().toLowerCase();
-  const candidates=[];let detached=0;
-  for(const result of (db.results||[])){
-    if(String(result.source||'').trim().toLowerCase()==='manual'||!resultBelongsToSource(db,result,source)) continue;
-    const originalIds=resultSourceIds(result);
-    if(originalIds.length){
-      const ids=originalIds.filter(id=>id!==sourceId);
-      if(ids.length){
-        const liveNames=ids.map(id=>(db.resultSources||[]).find(item=>String(item.id)===id)?.name||'').filter(Boolean);
-        result.sourceIds=ids;result.sourceId=ids[0];
-        result.sourceNames=uniqueStringList(liveNames);
-        result.sourceName=result.sourceNames[0]||result.sourceName||result.source;
-        result.source=result.sourceName;
-        result.sourceDetachedAt=now();detached++;continue;
-      }
-      candidates.push(result);continue;
-    }
-    const names=resultSourceNames(result).filter(name=>String(name).trim().toLowerCase()!==removedName);
-    if(names.length){
-      const backedByLiveSource=names.some(name=>(db.resultSources||[]).some(item=>String(item.name||'').trim().toLowerCase()===String(name).trim().toLowerCase()));
-      if(backedByLiveSource){
-        result.sourceNames=names;result.sourceName=names[0];result.source=names[0];
-        result.sourceDetachedAt=now();detached++;continue;
-      }
-    }
-    candidates.push(result);
-  }
-  const cleaned=removeAutomaticResultsSafely(db,candidates,'RESULT_SOURCE_DELETED',actor);
-  return {
-    detached,removedResults:cleaned.removed.length,protectedPaidResults:cleaned.paidProtected.length,
-    resetTickets:cleaned.reset,recalculatedTickets:cleaned.recalculated,
-    ...cleanupUnusedSourceLotteries(db,sourceId)
-  };
-}
-function cleanupOrphanResults(db,actor){
-  const candidates=(db.results||[]).filter(result=>String(result.source||'').trim().toLowerCase()!=='manual'&&!automaticResultHasLiveSource(db,result));
-  const cleaned=removeAutomaticResultsSafely(db,candidates,'RESULT_ORPHAN_SOURCE_CLEANUP',actor);
-  return {
-    found:candidates.length,removedResults:cleaned.removed.length,protectedPaidResults:cleaned.paidProtected.length,
-    resetTickets:cleaned.reset,recalculatedTickets:cleaned.recalculated,
-    ...cleanupUnusedSourceLotteries(db,'')
-  };
-}
-async function synchronizeSingleResultSource(db,source,authUser){
-  try{
-    const result=await importFromSource(db,source,authUser);
-    source.lastRunAt=now();source.lastImported=Number(result?.imported||0);
-    source.lastCorrected=Number(result?.corrected||0);source.lastConflicts=Number(result?.conflicts||0);
-    if(result?.ok===false){source.lastStatus='ERROR';source.lastError=String(result.message||result.error||'Error de sincronización');}
-    else{source.lastStatus=Number(result?.conflicts||0)>0?'CONFLICTO':(Number(result?.recognized||0)>0?'OK':'SIN_RESULTADOS');source.lastError='';}
-    return result;
-  }catch(error){
-    source.lastRunAt=now();source.lastStatus='ERROR';source.lastError=String(error?.message||error);
-    return {ok:false,source:source.name,imported:0,corrected:0,conflicts:0,recognized:0,touched:0,message:source.lastError};
-  }
-}
-
 function upsertOfficialResult(db,candidate,actor='system'){
   db.results ||= [];
   ensureResultLedgerV189(db);
@@ -2628,16 +2401,15 @@ function upsertOfficialResult(db,candidate,actor='system'){
     exact.registeredAt=exact.registeredAt||exact.createdAt||incoming.registeredAt;
     exact.registeredDate=exact.registeredDate||systemDateKey(exact.registeredAt,db)||String(exact.registeredAt).slice(0,10);
     exact.lastSeenAt=now();
-    applyResultProvenance(exact,incoming);
     return {ok:true,action:'duplicate',result:exact,touched:0,recognized:1};
   }
   if(sameDraw.length){
     const paid=paidTicketsDependingOnResult(db,incoming);
-    const reason=paid.length?`Resultado diferente: ${paid.length} ticket(s) pagado(s) dependen del resultado`:'Resultado diferente detectado entre fuentes. Requiere revisión del Master';
+    const reason=paid.length?`Resultado diferente: ${paid.length} ticket(s) pagado(s) dependen del resultado`:'Resultado diferente detectado. Requiere revisión del Master';
     const identity=resultIdentityKey(incoming);
     const existingPending=(db.resultConflicts||[]).find(x=>x.status==='PENDIENTE'&&x.key===identity&&sameResultNumbers(x.candidate,incoming));
     const conflict=existingPending||pushResultConflict(db,{...incoming,requiresMasterReview:true},sameDraw,reason,actor);
-    conflict.type='RESULT_MISMATCH';conflict.paidAffected=paid.length;conflict.lastSeenAt=now();conflict.sourceIds=uniqueStringList([conflict.sourceIds||[],resultSourceIds(incoming)]);conflict.sourceNames=uniqueStringList([conflict.sourceNames||[],resultSourceNames(incoming)]);
+    conflict.type='RESULT_MISMATCH';conflict.paidAffected=paid.length;conflict.lastSeenAt=now();
     if(!existingPending) bumpResultRevision(db);
     return {ok:false,action:'conflict',conflict:true,paidAffected:paid.length,conflictId:conflict.id,touched:0,recognized:1,message:reason};
   }
@@ -10129,7 +9901,6 @@ const ADMIN_SERVICE_DEFS=[
   {key:'validar',perm:'tickets:read',label:'Validar tickets',group:'Ventas',tab:'validar'},
   {key:'premios',perm:'tickets:pay',label:'Premios',group:'Ventas',tab:'premios'},
   {key:'resultados',perm:'results:read',label:'Resultados',group:'Resultados',tab:'resultados'},
-  {key:'fuentes',perm:'resultSources:read',label:'Fuentes resultados',group:'Resultados',tab:'fuentes',masterOnly:true},
   {key:'monitoreo',perm:'reports:read',label:'Monitoreo',group:'Reportes',tab:'monitoreo'},
   {key:'reportes',perm:'reports:read',label:'Reportes',group:'Reportes',tab:'reportes'},
   {key:'caja',perm:'payments:read',label:'Caja',group:'Reportes',tab:'caja'},
@@ -10326,7 +10097,6 @@ function serviceGateForRequest(pathname,method){
   if(p==='/api/devices'||/^\/api\/devices\//.test(p)||p==='/api/devices/manage-state') return ['dispositivos','control'];
   if(p==='/api/lotteries'||/^\/api\/lotteries\//.test(p)) return ['loterias'];
   if(p==='/api/schedules'||/^\/api\/schedules\//.test(p)) return ['horarios'];
-  if(p==='/api/result-sources'||/^\/api\/result-sources\//.test(p)) return ['fuentes'];
   if(p==='/api/results'||/^\/api\/results\//.test(p)) return ['resultados'];
   if(p==='/api/special-limits'||/^\/api\/special-limits\//.test(p)) return ['limites'];
   if(p==='/api/printers'||/^\/api\/printers\//.test(p)||p.startsWith('/api/print-')) return ['impresion'];
@@ -10441,7 +10211,6 @@ const SUBADMIN_PERMISSIONS=[
   'sales:create','tickets:read','tickets:update','tickets:cancel','tickets:duplicate',
   'results:read','results:create','tickets:pay','payments:read',
   'reports:read','settings:update','audit:read',
-  'resultSources:read','resultSources:update',
   'printers:read','printers:update',
   'sync:admin','apk:remote-block'
 ];
@@ -12640,188 +12409,7 @@ function generateTicketCode(db){
   throw httpRequestError(503,'TICKET_CODE_GENERATION_FAILED','No se pudo generar un código único de ticket');
 }
 
-function isPrivateOrReservedIp(address){
-  const value=String(address||'').trim().toLowerCase().replace(/^\[|\]$/g,'');
-  const version=net.isIP(value);
-  if(version===4){
-    const parts=value.split('.').map(Number);if(parts.length!==4||parts.some(x=>!Number.isInteger(x)||x<0||x>255))return true;
-    const [a,b,c]=parts;
-    return a===0||a===10||a===127||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===0)||(a===192&&b===168)||(a===198&&[18,19].includes(b))||(a===198&&b===51&&c===100)||(a===203&&b===0&&c===113)||a>=224;
-  }
-  if(version===6){
-    if(value==='::'||value==='::1')return true;
-    if(value.startsWith('fc')||value.startsWith('fd')||value.startsWith('fe8')||value.startsWith('fe9')||value.startsWith('fea')||value.startsWith('feb'))return true;
-    if(value.startsWith('::ffff:'))return isPrivateOrReservedIp(value.slice(7));
-    return value.startsWith('2001:db8:');
-  }
-  return true;
-}
-function validatePublicSourceUrl(urlText){
-  let u;try{u=new URL(String(urlText||''))}catch{return {ok:false,message:'La URL no es válida'}}
-  if(!['http:','https:'].includes(u.protocol))return {ok:false,message:'La URL debe comenzar con http:// o https://'};
-  if(u.username||u.password)return {ok:false,message:'La URL no puede contener usuario ni contraseña'};
-  const host=String(u.hostname||'').trim().toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
-  const explicitlyAllowed=RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST.has(host);
-  if(!explicitlyAllowed&&(!host||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal')))return {ok:false,message:'No se permiten direcciones locales'};
-  if(!explicitlyAllowed&&net.isIP(host)&&isPrivateOrReservedIp(host))return {ok:false,message:'No se permiten direcciones privadas o reservadas'};
-  return {ok:true,url:u.toString()};
-}
-async function resolveSafeExternalUrl(urlText){
-  const checked=validatePublicSourceUrl(urlText);
-  if(!checked.ok)throw httpRequestError(400,'SOURCE_URL_BLOCKED',checked.message);
-
-  const u=new URL(checked.url);
-  const host=String(u.hostname||'').replace(/^\[|\]$/g,'');
-  let resolved=[];
-  const failures=[];
-
-  // LIZLOTTERY_RESULT_SOURCE_DNS_HF73
-  // Primero: resolver del sistema con reintentos cortos.
-  for(let attempt=1;attempt<=3&&!resolved.length;attempt++){
-    try{
-      const rows=await dns.lookup(host,{all:true,verbatim:true});
-      if(Array.isArray(rows)&&rows.length)resolved=rows;
-    }catch(error){
-      failures.push(`lookup-${attempt}:${String(error?.code||error?.message||error)}`);
-      if(attempt<3)await new Promise(done=>setTimeout(done,150*attempt));
-    }
-  }
-
-  // Segundo: c-ares A/AAAA. Mantiene la validacion de IP antes de conectar.
-  if(!resolved.length){
-    const answers=await Promise.allSettled([
-      dns.resolve4(host),
-      dns.resolve6(host)
-    ]);
-
-    if(answers[0].status==='fulfilled'){
-      for(const address of answers[0].value||[]){
-        if(net.isIP(String(address))===4)resolved.push({address:String(address),family:4});
-      }
-    }else{
-      failures.push(`resolve4:${String(answers[0].reason?.code||answers[0].reason?.message||answers[0].reason)}`);
-    }
-
-    if(answers[1].status==='fulfilled'){
-      for(const address of answers[1].value||[]){
-        if(net.isIP(String(address))===6)resolved.push({address:String(address),family:6});
-      }
-    }else{
-      failures.push(`resolve6:${String(answers[1].reason?.code||answers[1].reason?.message||answers[1].reason)}`);
-    }
-  }
-
-  const seen=new Set();
-  resolved=resolved.filter(item=>{
-    const address=String(item?.address||'').trim();
-    const family=Number(item?.family)||net.isIP(address);
-    if(!address||![4,6].includes(family))return false;
-    const key=`${family}:${address}`;
-    if(seen.has(key))return false;
-    seen.add(key);
-    item.address=address;
-    item.family=family;
-    return true;
-  });
-
-  if(!resolved.length){
-    const detail=failures.filter(Boolean).slice(0,6).join(' | ');
-    throw httpRequestError(
-      502,
-      'SOURCE_DNS_FAILED',
-      'No se pudo resolver el dominio de la fuente'+
-      (detail?` (${host}; ${detail})`:` (${host})`)
-    );
-  }
-
-  if(
-    !RESULT_SOURCE_PRIVATE_HOST_ALLOWLIST.has(host.toLowerCase())&&
-    resolved.some(item=>isPrivateOrReservedIp(item.address))
-  ){
-    throw httpRequestError(
-      400,
-      'SOURCE_PRIVATE_ADDRESS',
-      'La fuente apunta a una red privada o reservada'
-    );
-  }
-
-  const selected=resolved.find(item=>Number(item.family)===4)||resolved[0];
-
-  return {
-    url:u,
-    address:selected.address,
-    family:Number(selected.family)||net.isIP(selected.address)
-  };
-}
-function requestSafeExternalText(target,timeoutMs){
-  return new Promise((resolve,reject)=>{
-    const u=target.url,client=u.protocol==='https:'?https:http;
-    let settled=false,total=0;const chunks=[];
-    const done=(error,value)=>{if(settled)return;settled=true;error?reject(error):resolve(value)};
-    const request=client.request({
-      protocol:u.protocol,hostname:u.hostname.replace(/^\[|\]$/g,''),port:u.port||(u.protocol==='https:'?443:80),path:u.pathname+u.search,method:'GET',
-      servername:u.hostname.replace(/^\[|\]$/g,''),
-      lookup:(hostname,options,callback)=>callback(null,target.address,target.family),
-      headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,text/csv;q=0.8,*/*;q=0.5','Accept-Language':'es-DO,es;q=0.9,en;q=0.6','Accept-Encoding':'identity','Cache-Control':'no-cache','Host':u.host}
-    },response=>{
-      const declared=Number(response.headers['content-length']||0);
-      if(Number.isFinite(declared)&&declared>RESULT_SOURCE_MAX_BYTES){response.resume();return done(httpRequestError(413,'SOURCE_RESPONSE_TOO_LARGE',`La fuente supera el límite de ${RESULT_SOURCE_MAX_BYTES} bytes`))}
-      response.on('data',chunk=>{if(settled)return;const data=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);total+=data.length;if(total>RESULT_SOURCE_MAX_BYTES){response.destroy();return done(httpRequestError(413,'SOURCE_RESPONSE_TOO_LARGE',`La fuente supera el límite de ${RESULT_SOURCE_MAX_BYTES} bytes`))}chunks.push(data)});
-      response.on('error',error=>done(error));
-      response.on('end',()=>done(null,{status:Number(response.statusCode||0),headers:response.headers,text:Buffer.concat(chunks,total).toString('utf8')}));
-    });
-    request.setTimeout(timeoutMs,()=>request.destroy(httpRequestError(504,'SOURCE_TIMEOUT','La fuente tardó demasiado en responder')));
-    request.on('error',error=>done(error));request.end();
-  });
-}
-async function fetchText(urlText,timeoutMs=8000){
-  let current=String(urlText||'');
-  for(let redirect=0;redirect<=RESULT_SOURCE_MAX_REDIRECTS;redirect++){
-    const target=await resolveSafeExternalUrl(current),response=await requestSafeExternalText(target,timeoutMs),status=response.status;
-    if([301,302,303,307,308].includes(status)){
-      const location=String(response.headers.location||'');
-      if(!location)throw httpRequestError(502,'SOURCE_REDIRECT_INVALID','La fuente respondió con una redirección sin destino');
-      if(redirect>=RESULT_SOURCE_MAX_REDIRECTS)throw httpRequestError(508,'SOURCE_TOO_MANY_REDIRECTS','La fuente excedió el máximo de redirecciones');
-      current=new URL(location,target.url).toString();continue;
-    }
-    return {ok:status>=200&&status<300,status,text:response.text,contentType:String(response.headers['content-type']||''),finalUrl:target.url.toString(),bytes:Buffer.byteLength(response.text,'utf8')};
-  }
-  throw httpRequestError(508,'SOURCE_TOO_MANY_REDIRECTS','La fuente excedió el máximo de redirecciones');
-}
-
-const RESULT_SOURCE_PREVIEW_TTL_MS=10*60*1000;
-const resultSourcePreviewCache=new Map();
-const DEFAULT_SOURCE_BLOCKED_WORDS=['publicidad','anuncio','patrocinado','sponsored','promo','promoción','oferta','banner','ejemplo','sample','demo','placeholder','prueba','teléfono','telefono','whatsapp','copyright'];
 function clampNumber(value,min,max,fallback){const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback}
-function normalizeSourceMapping(value={},type='json'){
-  const v=value&&typeof value==='object'&&!Array.isArray(value)?value:{};const t=String(type||'json').toLowerCase();
-  const defaults=t==='xml'?{rowSelector:'resultado|result|item',lottery:'loteria|lottery|nombre',date:'fecha|date',time:'hora|time',first:'primero|first|numero1',second:'segundo|second|numero2',third:'tercero|third|numero3',drawName:'sorteo|drawName'}:
-    t==='web'?{rowSelector:'',lottery:'.lottery|.loteria|[data-lottery]',date:'.date|.fecha|[data-date]',time:'.time|.hora|[data-time]',first:'.first|.primero|[data-first]',second:'.second|.segundo|[data-second]',third:'.third|.tercero|[data-third]',drawName:'.draw|.sorteo'}:
-    {rowsPath:'',rowSelector:'',lottery:'lotteryId|loteriaId|lottery|loteria|lotteryName|nombreLoteria',date:'date|fecha|drawDate',time:'time|hora|drawTime|sorteo_hora',first:'first|primero|numero1|number1|n1|resultado|result|numeroGanador',second:'second|segundo|numero2|number2|n2',third:'third|tercero|numero3|number3|n3',drawName:'drawName|sorteo_nombre|sorteo'};
-  const text=(x,max=500)=>String(x??'').trim().slice(0,max);
-  return {rowsPath:text(v.rowsPath??defaults.rowsPath??'',300),rowSelector:text(v.rowSelector??v.rowTag??defaults.rowSelector??'',300),rowPattern:text(v.rowPattern||'',600),lottery:text(v.lottery??v.lotteryField??defaults.lottery??'',300),date:text(v.date??v.dateField??defaults.date??'',300),time:text(v.time??v.timeField??defaults.time??'',300),first:text(v.first??v.firstField??defaults.first??'',300),second:text(v.second??v.secondField??defaults.second??'',300),third:text(v.third??v.thirdField??defaults.third??'',300),drawName:text(v.drawName??v.drawField??defaults.drawName??'',300)};
-}
-function normalizeSourceValidation(value={}){
-  const v=value&&typeof value==='object'&&!Array.isArray(value)?value:{};const blocked=Array.isArray(v.blockedWords)?v.blockedWords:String(v.blockedWords||'').split(/[,;\n]+/);
-  return {requireThreeNumbers:v.requireThreeNumbers!==false,requireTime:v.requireTime===true,maxAgeDays:Math.round(clampNumber(v.maxAgeDays,0,365,10)),futureGraceMinutes:Math.round(clampNumber(v.futureGraceMinutes,0,180,10)),allowFutureDate:v.allowFutureDate===true,allowServerDateFallback:v.allowServerDateFallback===true,dateFormat:['auto','ymd','dmy','mdy'].includes(String(v.dateFormat||'').toLowerCase())?String(v.dateFormat).toLowerCase():'auto',blockedWords:[...new Set([...DEFAULT_SOURCE_BLOCKED_WORDS,...blocked.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean)])].slice(0,80)};
-}
-function normalizeResultSourceConfig(raw={},current={}){
-  const b={...current,...(raw&&typeof raw==='object'?raw:{})};const type=String(b.type||'json').trim().toLowerCase();
-  return {...b,name:String(b.name||'').trim().slice(0,100),url:String(b.url||'').trim().slice(0,2000),type:['json','csv','xml','web','dgii-rd'].includes(type)?type:'json',active:b.active===true,priority:Math.round(clampNumber(b.priority,1,999,1)),lotteryId:b.lotteryId?Number(b.lotteryId):null,defaultLottery:String(b.defaultLottery||'').trim().slice(0,100),autoCreateLotteries:b.autoCreateLotteries!==false,simpleMode:b.simpleMode===true,liveRefreshSeconds:Math.round(clampNumber(b.liveRefreshSeconds,10,300,20)),mapping:normalizeSourceMapping(b.mapping||b,type),validation:normalizeSourceValidation(b.validation||b),requirePreviewApproval:b.requirePreviewApproval!==false};
-}
-function ensureResultSourceSettings(db){
-  db.settings ||= {};db.settings.autoImportEverySeconds=Math.round(clampNumber(db.settings.autoImportEverySeconds,15,3600,Number(db.settings.autoImportEveryMinutes||0)*60||30));db.settings.autoImportEveryMinutes=Number((db.settings.autoImportEverySeconds/60).toFixed(2));db.settings.lastResultSyncAt=db.settings.lastResultSyncAt||null;db.settings.lastResultSyncAttemptAt=db.settings.lastResultSyncAttemptAt||null;db.settings.lastResultSyncError=String(db.settings.lastResultSyncError||'');db.settings.lastResultSourceUsed=String(db.settings.lastResultSourceUsed||'');db.settings.resultSyncState=String(db.settings.resultSyncState||'idle');
-  db.resultSources=(db.resultSources||[]).map(source=>{const clean=normalizeResultSourceConfig(source,source);clean.id=source.id;clean.createdAt=source.createdAt||now();clean.mappingApprovedAt=source.mappingApprovedAt||source.createdAt||now();clean.mappingApprovedBy=source.mappingApprovedBy||'migración V183';clean.active=source.active!==false;return {...source,...clean}});return db.resultSources;
-}
-function sourceConfigFingerprint(source){const clean=normalizeResultSourceConfig(source,source);const stable={name:clean.name,url:clean.url,type:clean.type,lotteryId:clean.lotteryId,defaultLottery:clean.defaultLottery,autoCreateLotteries:clean.autoCreateLotteries,simpleMode:clean.simpleMode,liveRefreshSeconds:clean.liveRefreshSeconds,mapping:clean.mapping,validation:clean.validation};return crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex')}
-function cleanupSourcePreviewCache(){const cutoff=Date.now()-RESULT_SOURCE_PREVIEW_TTL_MS;for(const [key,val] of resultSourcePreviewCache)if(Number(val.createdMs||0)<cutoff)resultSourcePreviewCache.delete(key)}
-function parseDateValue(v,format='auto'){
-  if(v===undefined||v===null||String(v).trim()==='')return '';const s=String(v).trim().replace(/[.]/g,'/');if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;
-  let m=s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);if(m){let a=Number(m[1]),b=Number(m[2]),y=Number(m[3]),day,month;if(format==='mdy'){month=a;day=b}else{day=a;month=b}const d=new Date(Date.UTC(y,month-1,day));if(d.getUTCFullYear()===y&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)return `${y}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;}
-  m=s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);if(m){const y=Number(m[1]),month=Number(m[2]),day=Number(m[3]);const d=new Date(Date.UTC(y,month-1,day));if(d.getUTCFullYear()===y&&d.getUTCMonth()===month-1&&d.getUTCDate()===day)return `${y}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;}
-  const d=new Date(s);if(!Number.isNaN(d.getTime()))return d.toISOString().slice(0,10);return '';
-}
-function lotteryByAny(db,raw){if(!raw)return null;const s=String(raw).trim().toLowerCase();return (db.lotteries||[]).find(l=>String(l.id)===s||String(l.name||'').toLowerCase()===s||String(l.code||'').toLowerCase()===s)}
 function normalizeDrawTime(value){
   const s=String(value??'').trim();
   const m=s.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(a\.?m\.?|p\.?m\.?)?\b/i);
@@ -12832,268 +12420,11 @@ function normalizeDrawTime(value){
   if(hour>23)return '';
   return `${String(hour).padStart(2,'0')}:${m[2]}`;
 }
-function normalizeResultRow(db,row,source,evidence=''){
-  const configuredLottery=(source?.lotteryId?lotteryByAny(db,source.lotteryId):null)||lotteryByAny(db,source?.defaultLottery||'');const rawLottery=row.lotteryId??row.loteriaId??row.idLoteria??row.lottery??row.loteria??row.name??row.nombre;const rowLottery=lotteryByAny(db,rawLottery);let lottery=rowLottery||configuredLottery;
-  if(!lottery&&source?.autoCreateLotteries!==false){const candidateName=row.lotteryName??row.nombreLoteria??row.loteriaNombre??row.lottery??row.loteria??row.sorteo_nombre??row.drawName??row.name??row.nombre;lottery=ensureSourceLottery(db,candidateName,source)}
-  if(!lottery||lottery.active===false)return null;const first=row.first??row.primero??row.numero1??row.number1??row.n1??row.resultado??row.result??row.numero??row.numeroGanador;if(first===undefined||first===null||String(first).trim()==='')return null;
-  let date=parseDateValue(row.date??row.fecha??row.drawDate,source?.validation?.dateFormat||'auto');if(!date&&source?.validation?.allowServerDateFallback)date=systemDateKey(now(),db);if(!date)return null;const secondRaw=row.second??row.segundo??row.numero2??row.number2??row.n2;const thirdRaw=row.third??row.tercero??row.numero3??row.number3??row.n3;
-  return {id:uid(),lotteryId:lottery.id,lottery:lottery.name,date,first:formatNumber(first,'directo'),second:secondRaw!==undefined&&secondRaw!==null&&String(secondRaw).trim()!==''?formatNumber(secondRaw,'directo'):'',third:thirdRaw!==undefined&&thirdRaw!==null&&String(thirdRaw).trim()!==''?formatNumber(thirdRaw,'directo'):'',drawTime:normalizeDrawTime(row.time??row.hora??row.drawTime??row.sorteo_hora),drawName:String(row.drawName??row.sorteo_nombre??row.sorteo??'').trim().slice(0,100),source:source.name||source.url||'api',sourceId:source.id!==undefined&&source.id!==null?String(source.id):null,sourceIds:source.id!==undefined&&source.id!==null?[String(source.id)]:[],sourceName:source.name||source.url||'api',sourceNames:[source.name||source.url||'api'],sourceType:String(source.type||'json'),sourceImportedAt:now(),sourceEvidence:String(evidence||'').replace(/\s+/g,' ').trim().slice(0,800),createdAt:now(),userId:1};
-}
-function getObjectPath(obj,pathText){for(const candidate of String(pathText||'').split('|').map(x=>x.trim()).filter(Boolean)){if(candidate.startsWith('fixed:'))return candidate.slice(6);const parts=candidate.replace(/\[(\d+)\]/g,'.$1').split('.').filter(Boolean);let cur=obj;for(const part of parts){if(cur===undefined||cur===null){cur=undefined;break}cur=cur[part]}if(cur!==undefined&&cur!==null&&String(cur).trim()!=='')return cur}return ''}
-function stripMarkup(value){return String(value||'').replace(/<!--[\s\S]*?-->/g,' ').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\s+/g,' ').trim()}
-function safeUserRegex(pattern,flags='i'){const p=String(pattern||'').slice(0,600);if(!p||/(\([^)]*[+*][^)]*\))[+*{]/.test(p))return null;try{return new RegExp(p,flags)}catch{return null}}
-function regexSpecValue(text,spec){let raw=String(spec||'');if(!raw.startsWith('re:'))return '';raw=raw.slice(3);let flags='i';const del=raw.match(/^\/(.*)\/([gimsuy]*)$/);if(del){raw=del[1];flags=del[2].replace('g','')||'i'}const rx=safeUserRegex(raw,flags);if(!rx)return '';const m=String(text||'').slice(0,50000).match(rx);return m?(m[1]??m[0]):''}
-function selectorParts(selector){const s=String(selector||'').trim();const m=s.match(/^([a-zA-Z][\w:-]*)?(?:#([\w:-]+))?(?:\.([\w:-]+))?$/);if(!m)return null;return {tag:m[1]||'[a-zA-Z][\\w:-]*',id:m[2]||'',cls:m[3]||''}}
-function elementRegexForSelector(selector,global=true){const p=selectorParts(selector);if(!p)return null;const esc=x=>String(x||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');const checks=(p.id?`(?=[^>]*\\bid=["']${esc(p.id)}["'])`:'')+(p.cls?`(?=[^>]*\\bclass=["'][^"']*\\b${esc(p.cls)}\\b[^"']*["'])`:'');try{return new RegExp(`<(${p.tag})\\b${checks}[^>]*>[\\s\\S]*?<\\/\\1\\s*>`,global?'gi':'i')}catch{return null}}
-function extractElementsBySelector(text,selector){const out=[];for(const alt of String(selector||'').split('|').map(x=>x.trim()).filter(Boolean)){if(alt.startsWith('re:')){let raw=alt.slice(3),rx=safeUserRegex(raw,'gi');if(rx){let m;while((m=rx.exec(String(text)))&&out.length<500){out.push(m[1]??m[0]);if(!m[0])rx.lastIndex++}}continue}const rx=elementRegexForSelector(alt,true);if(!rx)continue;const matches=String(text||'').match(rx)||[];out.push(...matches.slice(0,500-out.length))}return out}
-function markupFieldValue(block,spec){for(const alt of String(spec||'').split('|').map(x=>x.trim()).filter(Boolean)){if(alt.startsWith('fixed:'))return alt.slice(6);if(alt.startsWith('re:')){const v=regexSpecValue(block,alt);if(String(v).trim())return stripMarkup(v)}let selector=alt,attr='';const at=alt.lastIndexOf('@');if(at>0){selector=alt.slice(0,at);attr=alt.slice(at+1)}if(selector.startsWith('@')){attr=selector.slice(1);selector=''}let target=selector?extractElementsBySelector(block,selector)[0]:String(block||'');if(!target)continue;if(attr){const m=String(target).match(new RegExp(`\\b${attr.replace(/[^a-zA-Z0-9_:-]/g,'')}=["']([^"']*)["']`,'i'));if(m&&m[1])return m[1]}else{const v=stripMarkup(target);if(v)return v}}return ''}
-function mappedRow(row,mapping,type,evidence=''){
-  const value=(spec)=>type==='json'||type==='csv'?getObjectPath(row,spec):markupFieldValue(String(row||''),spec);return {lottery:value(mapping.lottery),date:value(mapping.date),time:value(mapping.time),first:value(mapping.first),second:value(mapping.second),third:value(mapping.third),drawName:value(mapping.drawName),_evidence:evidence||String(row||'')};
-}
-function rowsAtPath(json,pathText){if(pathText){const v=getObjectPath(json,pathText);if(Array.isArray(v))return v}if(Array.isArray(json))return json;for(const key of ['results','data','loterias','resultados','items','draws'])if(Array.isArray(json?.[key]))return json[key];return [json]}
-function parseDelimitedLine(line,sep){const out=[];let cur='',quoted=false;for(let i=0;i<String(line).length;i++){const ch=line[i];if(ch==='"'){if(quoted&&line[i+1]==='"'){cur+='"';i++}else quoted=!quoted}else if(ch===sep&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
-function simpleNumberAfterLabel(text,labels){for(const label of labels){const rx=new RegExp(`(?:^|[^0-9a-z])(?:${label})(?![0-9a-z])\\s*(?:premio|lugar|número|numero)?\\s*[:#\\-]?\\s*(\\d{1,2})(?!\\d)`,'i');const m=String(text||'').match(rx);if(m)return m[1]}return ''}
-function simpleTwoDigitTokens(text){const out=[];const rx=/(?:^|[^0-9])(\d{1,2})(?![0-9])/g;let m;while((m=rx.exec(String(text||'')))&&out.length<30){const value=String(m[1]).padStart(2,'0');if(!out.includes(value))out.push(value);if(!m[0])rx.lastIndex++}return out}
-function simpleSourceDate(text,source,db){const values=String(text||'').match(/\b(?:20\d{2}[-\/]\d{1,2}[-\/]\d{1,2}|\d{1,2}[-\/]\d{1,2}[-\/]20\d{2})\b/g)||[];for(const value of values){const d=parseDateValue(value,source?.validation?.dateFormat||'auto');if(d)return d}return source?.validation?.allowServerDateFallback?systemDateKey(now(),db):''}
-function autoDetectSimpleSourceRows(db,text,source){const visible=stripMarkup(text).slice(0,250000);if(!visible)return [];const configured=source?.lotteryId?lotteryByAny(db,source.lotteryId):null;const lotteries=configured?[configured]:(db.lotteries||[]).filter(l=>l.active!==false).sort((a,b)=>String(b.name||'').length-String(a.name||'').length);const rows=[];const lower=visible.toLowerCase();for(const lottery of lotteries){const name=String(lottery?.name||'').trim();if(!name)continue;let index=lower.indexOf(name.toLowerCase());if(index<0&&configured)index=0;if(index<0)continue;const start=Math.max(0,index-80),window=visible.slice(start,Math.min(visible.length,index+850));let first=simpleNumberAfterLabel(window,['1(?:ro|er|º)?','primero','primera']);let second=simpleNumberAfterLabel(window,['2(?:do|º)?','segundo','segunda']);let third=simpleNumberAfterLabel(window,['3(?:ro|er|º)?','tercero','tercera']);if(!first||!second||!third){const tokens=simpleTwoDigitTokens(window.replace(/\b20\d{2}\b/g,' ').replace(/\b\d{1,2}:\d{2}\b/g,' ').replace(/\b[123](?:ro|er|do|º)\b/gi,' '));if(!first)first=tokens[0]||'';if(!second)second=tokens[1]||'';if(!third)third=tokens[2]||''}if(!first)continue;const time=(window.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/)||[])[0]||'';rows.push({lottery:lottery.id,date:simpleSourceDate(window,source,db),time,first,second,third,drawName:name,_evidence:window.slice(0,800)});if(configured)break}return rows}
 
-function htmlEscapeServer(value){return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function sanitizeLiveSourceHtml(raw,urlText,contentType=''){const text=String(raw||'').slice(0,900000);if(!/html/i.test(contentType)&&!/<html|<body|<div|<table/i.test(text)){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:22px;background:#0b1220;color:#e5edf8;font:14px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap}pre{white-space:pre-wrap;word-break:break-word}</style></head><body><pre>${htmlEscapeServer(text)}</pre></body></html>`}let clean=text.replace(/<script\b[\s\S]*?<\/script>/gi,'').replace(/<iframe\b[\s\S]*?<\/iframe>/gi,'').replace(/<(?:object|embed)\b[^>]*>[\s\S]*?<\/(?:object|embed)>/gi,'').replace(/<meta\b[^>]*http-equiv=["']?refresh["']?[^>]*>/gi,'').replace(/\son[a-z]+\s*=\s*(["']).*?\1/gi,'').replace(/\son[a-z]+\s*=\s*[^\s>]+/gi,'').replace(/javascript:/gi,'');clean=clean.replace(/<form\b[^>]*>/gi,'<div class="vf184-disabled-form">').replace(/<\/form>/gi,'</div>').replace(/<(input|button|select|textarea)\b[^>]*>/gi,'');const base=`<base href="${htmlEscapeServer(urlText)}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline' http: https:; font-src http: https: data:; connect-src 'none'; frame-src 'none'; media-src 'none'"><style>html,body{min-height:100%;background:#fff;color:#111}body{margin:0;padding:12px;font-family:Arial,sans-serif}.vf184-disabled-form{pointer-events:none}</style>`;if(/<head\b[^>]*>/i.test(clean))clean=clean.replace(/<head\b[^>]*>/i,m=>m+base);else clean='<!doctype html><html><head>'+base+'</head><body>'+clean+'</body></html>';return clean}
-
-function parseSourcePayload(db,text,source){const type=String(source.type||'json').toLowerCase(),mapping=normalizeSourceMapping(source.mapping,type);let rawRows=[],simpleRows=false;
-  if(type==='json'){const json=JSON.parse(text);rawRows=rowsAtPath(json,mapping.rowsPath)}else if(type==='csv'){const lines=String(text||'').split(/\r?\n/).filter(x=>x.trim());if(lines.length){const sep=lines[0].includes(';')?';':',';const headers=parseDelimitedLine(lines[0],sep);rawRows=lines.slice(1).map(line=>{const vals=parseDelimitedLine(line,sep),row={};headers.forEach((h,i)=>row[h]=vals[i]);return row})}}
-  else{let clean=String(text||'').replace(/<!--[\s\S]*?-->/g,' ').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ');if(source.simpleMode===true){rawRows=autoDetectSimpleSourceRows(db,clean,source);simpleRows=rawRows.length>0}if(!rawRows.length&&mapping.rowPattern){const rx=safeUserRegex(mapping.rowPattern,'gi');if(rx){let m;while((m=rx.exec(clean))&&rawRows.length<500){rawRows.push(m[1]??m[0]);if(!m[0])rx.lastIndex++}}}if(!rawRows.length&&mapping.rowSelector)rawRows=extractElementsBySelector(clean,mapping.rowSelector);if(!rawRows.length&&mapping.first&&(mapping.date||source?.validation?.allowServerDateFallback))rawRows=[clean]}
-  const results=[],rejected=[];for(let i=0;i<rawRows.length&&i<500;i++){const raw=rawRows[i];const evidence=typeof raw==='string'?stripMarkup(raw).slice(0,800):String(raw?._evidence||JSON.stringify(raw)).slice(0,800);const mapped=simpleRows?raw:mappedRow(raw,mapping,type,evidence);const candidate=normalizeResultRow(db,mapped,source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudieron identificar lotería, fecha o primer premio',evidence});continue}const check=validateImportedResult(db,candidate,source,evidence);if(!check.ok){rejected.push({row:i+1,reason:check.reason,evidence,candidate});continue}candidate.validationWarnings=check.warnings;results.push(candidate)}return {results,rejected,totalRows:rawRows.length,mapping,simpleMode:simpleRows};
-}
-function parseResultsFromJson(db,json,source){return parseSourcePayload(db,JSON.stringify(json),normalizeResultSourceConfig({...source,type:'json'},source)).results}
-function parseResultsFromCsv(db,text,source){return parseSourcePayload(db,text,normalizeResultSourceConfig({...source,type:'csv'},source)).results}
-function validateImportedResult(db,result,source,evidence=''){
-  const v=normalizeSourceValidation(source.validation||{}),warnings=[];if(!/^\d{4}-\d{2}-\d{2}$/.test(String(result.date||'')))return {ok:false,reason:'Fecha ausente o inválida'};const today=systemDateKey(now(),db);if(!v.allowFutureDate&&String(result.date)>today)return {ok:false,reason:'Fecha futura bloqueada'};
-  const age=Math.floor((new Date(today+'T00:00:00Z')-new Date(result.date+'T00:00:00Z'))/86400000);if(v.maxAgeDays>=0&&age>v.maxAgeDays)return {ok:false,reason:`Fecha demasiado antigua (${age} días; máximo ${v.maxAgeDays})`};
-  const nums=[result.first,result.second,result.third];if(!/^\d{2}$/.test(String(result.first||'')))return {ok:false,reason:'Primer premio inválido: debe tener 2 dígitos'};if(v.requireThreeNumbers&&(!/^\d{2}$/.test(String(result.second||''))||!/^\d{2}$/.test(String(result.third||''))))return {ok:false,reason:'Se requieren primero, segundo y tercero con 2 dígitos'};
-  if(result.drawTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(result.drawTime))return {ok:false,reason:'Hora inválida'};if(v.requireTime&&!result.drawTime)return {ok:false,reason:'La fuente exige hora y no fue encontrada'};
-  if(result.date===today&&result.drawTime){const [h,m]=result.drawTime.split(':').map(Number),offset=systemUtcOffsetMinutes(db),shifted=new Date(Date.now()+offset*60000),serverMinutes=shifted.getUTCHours()*60+shifted.getUTCMinutes();if(h*60+m>serverMinutes+v.futureGraceMinutes)return {ok:false,reason:'Hora futura bloqueada'}}
-  const context=String(evidence||result.sourceEvidence||'').toLowerCase();const hit=v.blockedWords.find(w=>w&&context.includes(w));if(hit)return {ok:false,reason:`Contenido sospechoso bloqueado: “${hit}”`};if(!lotteryByAny(db,result.lotteryId))return {ok:false,reason:'Lotería no válida'};if(nums.filter(Boolean).length<3)warnings.push('Resultado incompleto');return {ok:true,warnings};
-}
-function publicPreviewCandidate(result){return {lotteryId:result.lotteryId,lottery:result.lottery,date:result.date,drawTime:result.drawTime||'',drawName:result.drawName||'',first:result.first,second:result.second,third:result.third,evidence:result.sourceEvidence||'',warnings:result.validationWarnings||[]}}
-function collectDgiiPreviewCandidates(db,json,source){const rows=(json.resultados||json||[]).filter(isQuinielaSorteo),results=[],rejected=[];for(let i=0;i<rows.length;i++){const x=rows[i],slug=String(x.sorteo_slug||'').toLowerCase(),name=String(x.sorteo_nombre||x.name||'').toLowerCase().trim(),company=String(x.compania||'').toLowerCase(),numbers=Array.isArray(x.numeros)?x.numeros:[],date=String(x.fecha||x.date||'').slice(0,10);let matchName=DGII_LOTTERY_MAP[slug]||DGII_LOTTERY_MAP[name];if(!matchName){const lot=(db.lotteries||[]).find(l=>name.includes(String(l.name||'').toLowerCase())||company.includes(String(l.name||'').toLowerCase()));if(lot)matchName=lot.name}const row={lottery:matchName||x.sorteo_nombre||slug.replace(/-/g,' '),date,time:x.hora||x.sorteo_hora||x.draw_time,first:numbers[0],second:numbers[1],third:numbers[2],drawName:x.sorteo_nombre||slug};const evidence=JSON.stringify(x).slice(0,800),candidate=normalizeResultRow(db,row,source,evidence);if(!candidate){rejected.push({row:i+1,reason:'Sorteo sin mapeo o incompleto',evidence});continue}const check=validateImportedResult(db,candidate,source,evidence);if(!check.ok)rejected.push({row:i+1,reason:check.reason,evidence,candidate});else results.push(candidate)}return {results,rejected,totalRows:rows.length}}
-async function fetchSourcePreviewData(db,sourceDraft){const source=normalizeResultSourceConfig(sourceDraft,sourceDraft);if(!source.name)return {ok:false,message:'Nombre requerido'};if(source.type!=='dgii-rd'&&!source.url)return {ok:false,message:'URL requerida'};const urlText=source.type==='dgii-rd'?'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest':source.url;let fetched;try{fetched=await fetchText(urlText,10000)}catch(e){return {ok:false,message:'No pude conectar: '+e.message}}if(!fetched.ok)return {ok:false,message:'La fuente respondió HTTP '+fetched.status,status:fetched.status};const clone=JSON.parse(JSON.stringify(db));clone.__vfPreview=true;let parsed;try{parsed=source.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),source):parseSourcePayload(clone,fetched.text,source)}catch(e){return {ok:false,message:'No se pudo procesar: '+e.message,status:fetched.status,contentType:fetched.contentType}}const contentHash=crypto.createHash('sha256').update(fetched.text).digest('hex');return {ok:true,source,contentHash,status:fetched.status,contentType:fetched.contentType,candidates:parsed.results.map(publicPreviewCandidate),rejected:parsed.rejected.slice(0,80),totalRows:parsed.totalRows,previewText:fetched.text.slice(0,1200)}}
-async function buildSourcePreviewLegacyV183(db,sourceDraft,auth){cleanupSourcePreviewCache();const preview=await fetchSourcePreviewData(db,sourceDraft);if(!preview.ok)return preview;const token=crypto.randomBytes(24).toString('hex');resultSourcePreviewCache.set(token,{createdMs:Date.now(),fingerprint:sourceConfigFingerprint(preview.source),contentHash:preview.contentHash,source:preview.source,userId:auth?.user?.id||0});db.resultPreviewAudit ||= [];db.resultPreviewAudit.unshift({id:uid(),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),sourceName:preview.source.name,sourceType:preview.source.type,candidates:preview.candidates.length,rejected:preview.rejected.length,previewedAt:now(),previewedBy:auth?.user?.username||'sistema'});db.resultPreviewAudit=db.resultPreviewAudit.slice(0,500);return {...preview,previewToken:token,expiresInSeconds:Math.floor(RESULT_SOURCE_PREVIEW_TTL_MS/1000)}}
-async function verifySourcePreview(db,sourceDraft,token,auth){cleanupSourcePreviewCache();const cached=resultSourcePreviewCache.get(String(token||''));if(!cached)return {ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Debe generar una vista previa nueva antes de aceptar'};if(cached.userId&&Number(cached.userId)!==Number(auth?.user?.id))return {ok:false,code:'SOURCE_PREVIEW_OWNER_MISMATCH',message:'La vista previa pertenece a otra sesión'};const source=normalizeResultSourceConfig(sourceDraft,sourceDraft);if(sourceConfigFingerprint(source)!==cached.fingerprint)return {ok:false,code:'SOURCE_CONFIG_CHANGED',message:'La configuración cambió. Genere una vista previa nueva'};const fresh=await fetchSourcePreviewData(db,source);if(!fresh.ok)return fresh;if(fresh.contentHash!==cached.contentHash)return {ok:false,code:'SOURCE_CONTENT_CHANGED',message:'La página cambió desde la vista previa. Revísela otra vez antes de aceptar'};resultSourcePreviewCache.delete(String(token));return fresh}
-async function importFromSource(db,source,authUser){
-  if(!source.active)return {source:source.name,imported:0,touched:0,skipped:true,message:'Fuente inactiva'};if(source.requirePreviewApproval!==false&&!source.mappingApprovedAt)return {source:source.name,imported:0,touched:0,ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Fuente pendiente de vista previa y aprobación Master'};
-  if(String(source.type||'').toLowerCase()==='dgii-rd')return await importFromDgiiRd(db,source,authUser);const fetched=await fetchText(source.url);if(!fetched.ok)return {source:source.name,imported:0,touched:0,ok:false,message:'HTTP '+fetched.status};let parsed;try{parsed=parseSourcePayload(db,fetched.text,source)}catch(e){return {source:source.name,imported:0,touched:0,ok:false,message:'No se pudo procesar: '+e.message}}let imported=0,corrected=0,conflicts=0,touched=0;const recognized=parsed.results.length;db.results ||= [];
-  for(const r of parsed.results){r.userId=authUser?.id||1;const up=upsertOfficialResult(db,r,authUser?.username||'source-import');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':(recognized?'OK':(parsed.rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=parsed.rejected.length;source.lastError='';source.lastContentHash=crypto.createHash('sha256').update(fetched.text).digest('hex');return {source:source.name,imported,corrected,conflicts,rejected:parsed.rejected.length,rejectedDetails:parsed.rejected.slice(0,20),recognized,touched,ok:true,message:conflicts?`${conflicts} resultado(s) diferente(s) enviados a revisión pendiente`:(recognized?`${imported} nuevo(s); ${parsed.rejected.length} bloqueado(s)`:`Sin resultados válidos; ${parsed.rejected.length} bloqueado(s)`) };
-}
-
-// Mapeo slug/nombre API dgiiapicloud → loterías del sistema
-const DGII_LOTTERY_MAP = {
-  'loteria-nacional': 'Nacional',
-  'gana-mas': 'Gana Más',
-  'lotería nacional noche': 'Nacional',
-  'loteria nacional noche': 'Nacional',
-  'gana más': 'Gana Más',
-  'gana mas': 'Gana Más',
-  'leidsa-quiniela': 'Leidsa',
-  'quiniela leidsa': 'Leidsa',
-  'real-quiniela': 'Real',
-  'quiniela real': 'Real',
-  'loteka-quiniela': 'Loteka',
-  'quiniela loteka': 'Loteka',
-  'primera-quiniela': 'La Primera',
-  'la primera día': 'La Primera',
-  'la primera dia': 'La Primera',
-};
-
-function isQuinielaSorteo(s){
-  const slug=String(s.sorteo_slug||'').toLowerCase();
-  const nombre=String(s.sorteo_nombre||s.name||'').toLowerCase();
-  if(slug.includes('quiniela')||nombre.includes('quiniela')) return true;
-  if(slug==='gana-mas'||slug==='loteria-nacional') return true;
-  if(nombre.includes('gana más')||nombre.includes('gana mas')) return true;
-  if(nombre.includes('nacional noche')||nombre.includes('lotería nacional')) return true;
-  return false;
-}
-
-async function importFromDgiiRd(db, source, authUser){
-  const apiUrl = 'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest';
-  let fetched;
-  try{ fetched = await fetchText(apiUrl, 10000); }
-  catch(e){ return {source:source.name, imported:0, touched:0, ok:false, message:'No se pudo conectar a dgiiapicloud: '+e.message}; }
-  if(!fetched.ok) return {source:source.name, imported:0, touched:0, ok:false, message:'API respondio HTTP '+fetched.status};
-
-  let apiData;
-  try{ apiData = JSON.parse(fetched.text); }
-  catch(e){ return {source:source.name, imported:0, touched:0, ok:false, message:'Respuesta no es JSON valido'}; }
-
-  const sorteos = (apiData.resultados || apiData || []).filter(isQuinielaSorteo);
-  if(!sorteos.length) return {source:source.name, imported:0, touched:0, ok:true, message:'Sin sorteos de quiniela en la API'};
-
-  let imported=0, corrected=0, conflicts=0, touched=0, skipped=0, recognized=0;
-  db.results ||= [];
-
-  for(const s of sorteos){
-    const slug = String(s.sorteo_slug||'').toLowerCase();
-    const nombre = String(s.sorteo_nombre||s.name||'').toLowerCase().trim();
-    const compania = String(s.compania||'').toLowerCase();
-    const numeros = Array.isArray(s.numeros) ? s.numeros : [];
-    const fecha = String(s.fecha||s.date||'').slice(0,10);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || numeros.length < 3) continue;
-
-    const first = String(numeros[0]).padStart(2,'0');
-    const second = String(numeros[1]).padStart(2,'0');
-    const third  = String(numeros[2]).padStart(2,'0');
-
-    let matchName = DGII_LOTTERY_MAP[slug] || DGII_LOTTERY_MAP[nombre];
-    if(!matchName){
-      const lot = (db.lotteries||[]).find(l=>
-        nombre.includes(l.name.toLowerCase()) ||
-        compania.includes(l.name.toLowerCase())
-      );
-      if(lot) matchName = lot.name;
-    }
-    if(!matchName){ skipped++; continue; }
-
-    let lottery = matchName ? (db.lotteries||[]).find(l=>l.name.toLowerCase()===matchName.toLowerCase() && l.active!==false) : null;
-    if(!lottery){
-      const importedName=matchName||s.sorteo_nombre||s.name||slug.replace(/-/g,' ');
-      lottery=ensureSourceLottery(db,importedName,source);
-    }
-    if(!lottery){ skipped++; continue; }
-
-    const result = {id:uid(), lotteryId:lottery.id, lottery:lottery.name, date:fecha, first, second, third, drawTime:normalizeDrawTime(s.hora||s.sorteo_hora||s.draw_time||''), drawName:s.sorteo_nombre||slug, source:source.name||'dgiiapicloud-rd', sourceId:source.id!==undefined&&source.id!==null?String(source.id):null, sourceIds:source.id!==undefined&&source.id!==null?[String(source.id)]:[], sourceName:source.name||'dgiiapicloud-rd', sourceNames:[source.name||'dgiiapicloud-rd'], sourceType:'dgii-rd', sourceImportedAt:now(), sourceEvidence:JSON.stringify(s).slice(0,800), createdAt:now(), userId:authUser?.id||1};
-    const validation=validateImportedResult(db,result,source,result.sourceEvidence);if(!validation.ok){skipped++;continue}recognized++;
-    const up=upsertOfficialResult(db,result,authUser?.username||'dgiiapicloud-rd');
-    if(up.action==='inserted') imported++;
-    if(up.action==='corrected') corrected++;
-    if(up.action==='conflict') conflicts++;
-    touched += Number(up.touched||0);
-  }
-
-  source.lastRunAt=now(); source.lastStatus=conflicts?'CONFLICTO':(recognized?'OK':'SIN_RESULTADOS'); source.lastImported=imported; source.lastCorrected=corrected; source.lastConflicts=conflicts; source.lastError='';
-  const msg = conflicts ? `${conflicts} conflicto(s) pendiente(s) de revisión` : (recognized ? `${imported} nuevo(s), ${corrected} corrección(es)` : `Sin resultados reconocibles (${sorteos.length} sorteos revisados${skipped?', '+skipped+' sin mapeo':''})`);
-  return {source:source.name, imported, corrected, conflicts, recognized, touched, ok:true, message: msg};
-}
-
-async function importFromSourcesWithFallback(db,sources,authUser){
-  const ordered=[...(sources||[])].filter(source=>source.active).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-  const details=[],usedSourceIds=[],usedSourceNames=[];
-  let imported=0,corrected=0,conflicts=0,recognized=0,touched=0;
-  for(const source of ordered){
-    const result=await synchronizeSingleResultSource(db,source,authUser);
-    details.push({...result,sourceId:source.id,sourceName:source.name});
-    imported+=Number(result?.imported||0);corrected+=Number(result?.corrected||0);
-    conflicts+=Number(result?.conflicts||0);recognized+=Number(result?.recognized||0);touched+=Number(result?.touched||0);
-    if(result?.ok!==false&&Number(result?.recognized||0)>0){usedSourceIds.push(source.id);usedSourceNames.push(source.name);}
-  }
-  const ok=recognized>0;
-  return {ok,usedSourceId:usedSourceIds[0]||null,usedSourceIds,usedSourceName:usedSourceNames.join(', ')||null,usedSourceNames,imported,corrected,conflicts,recognized,touched,details,message:ok?`${usedSourceNames.length} fuente(s) sincronizada(s)`:'Ninguna fuente activa entregó resultados reconocibles'};
-}
-
-ensureDb();
-{ const db=readDb(); const mig=migrateLegacyResultMappings(db); if(mig.remapped||mig.deduped||mig.recalculated){ audit(db,'RESULT_MIGRATION_V169',`Remapeados ${mig.remapped}, duplicados ${mig.deduped}, tickets ${mig.recalculated}`,'sistema'); writeDb(db); console.log(`[V169] Migración resultados: ${JSON.stringify(mig)}`); } }
-
-// ==================== LIZLOTTERY V5 · V185 ====================
-// Correcciones conservadoras: confirmación desde la misma vista, detección más estricta,
-// análisis integral y limpieza general con backup obligatorio.
 const SYSTEM_CLEAN_CONFIRM_PHRASE='LIMPIAR LIZLOTTERY';
 const SYSTEM_CLEAN_PREVIEW_TTL_MS=5*60*1000;
 const systemCleanPreviewCache=new Map();
 
-function normalizeResultSourceConfig(raw={},current={}){
-  const b={...current,...(raw&&typeof raw==='object'?raw:{})};const type=String(b.type||'json').trim().toLowerCase();
-  const clean={...b,name:String(b.name||'').trim().slice(0,100),url:String(b.url||'').trim().slice(0,2000),type:['json','csv','xml','web','dgii-rd'].includes(type)?type:'json',active:b.active===true,priority:Math.round(clampNumber(b.priority,1,999,1)),lotteryId:b.lotteryId?Number(b.lotteryId):null,defaultLottery:String(b.defaultLottery||'').trim().slice(0,100),autoCreateLotteries:b.autoCreateLotteries!==false,simpleMode:b.simpleMode===true,liveRefreshSeconds:Math.round(clampNumber(b.liveRefreshSeconds,10,300,20)),mapping:normalizeSourceMapping(b.mapping||b,type),validation:normalizeSourceValidation(b.validation||b),requirePreviewApproval:b.requirePreviewApproval!==false};
-  delete clean.previewToken;delete clean.approvedCandidates;delete clean.confirmedCandidates;delete clean.patch;
-  return clean;
-}
-function sourceSearchKey(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim()}
-function sourceResultBlocks(raw){
-  const html=String(raw||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ')
-    .replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:tr|li|article|section|header|footer|h[1-6]|p|td|th|div)>/gi,'\n');
-  const lines=html.split(/\r?\n/).map(stripMarkup).map(x=>x.trim()).filter(x=>x.length>=3&&x.length<=1600);
-  const joined=stripMarkup(html).slice(0,250000);return {lines:[...new Set(lines)].slice(0,5000),joined};
-}
-function cleanResultNumberContext(value){return String(value||'')
-  .replace(/\b20\d{2}[-\/]\d{1,2}[-\/]\d{1,2}\b/g,' ')
-  .replace(/\b\d{1,2}[-\/]\d{1,2}[-\/]20\d{2}\b/g,' ')
-  .replace(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?\b/gi,' ')
-  .replace(/\b(?:809|829|849)[\s.-]?\d{3}[\s.-]?\d{4}\b/g,' ')
-  .replace(/(?:RD\$|US\$|\$)\s*\d+(?:[.,]\d+)?/gi,' ')
-  .replace(/\b20\d{2}\b/g,' ');
-}
-function resultTripletFromContext(context){
-  const text=cleanResultNumberContext(context);const lower=sourceSearchKey(text);
-  if(/\b(?:publicidad|anuncio|patrocinado|promo|oferta|whatsapp|telefono|contacto|seguidores|visitas|precio)\b/.test(lower)&&!/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero)\b/.test(lower))return null;
-  let first=simpleNumberAfterLabel(text,['1(?:ro|er|º)?','primero','primera']);let second=simpleNumberAfterLabel(text,['2(?:do|º)?','segundo','segunda']);let third=simpleNumberAfterLabel(text,['3(?:ro|er|º)?','tercero','tercera']);
-  if(first&&second&&third)return {first,second,third,score:130,method:'etiquetas'};
-  const patterns=[
-    /(?:resultados?|premios?|ganadores?|quiniela|numeros?\s+ganadores?)[^0-9]{0,80}(\d{1,2})(?!\d)[^0-9]{1,24}(\d{1,2})(?!\d)[^0-9]{1,24}(\d{1,2})(?!\d)/i,
-    /(?:1(?:ro|er|º)|primero)[^0-9]{0,30}(\d{1,2})(?!\d)[\s\S]{0,80}?(?:2(?:do|º)|segundo)[^0-9]{0,30}(\d{1,2})(?!\d)[\s\S]{0,80}?(?:3(?:ro|er|º)|tercero)[^0-9]{0,30}(\d{1,2})(?!\d)/i,
-    /(?:sorteo|loteria|lottery)[^0-9]{0,120}(\d{1,2})(?!\d)[\s|,;:\-–—]{1,12}(\d{1,2})(?!\d)[\s|,;:\-–—]{1,12}(\d{1,2})(?!\d)/i
-  ];
-  for(let i=0;i<patterns.length;i++){const m=text.match(patterns[i]);if(m)return {first:m[1],second:m[2],third:m[3],score:110-i*10,method:'secuencia'}}
-  if(!/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero|2do|segundo|3ro|tercero)\b/.test(lower))return null;
-  const tokens=simpleTwoDigitTokens(text);if(tokens.length>=3&&tokens.length<=8)return {first:tokens[0],second:tokens[1],third:tokens[2],score:55,method:'contexto'};
-  return null;
-}
-function sourceBlockedOnlyLine(value){
-  const key=sourceSearchKey(value),hasBlocked=/\b(?:publicidad|anuncio|patrocinado|promo|oferta|whatsapp|telefono|contacto|seguidores|visitas|precio)\b/.test(key),hasResult=/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero|2do|segundo|3ro|tercero)\b/.test(key);return hasBlocked&&!hasResult;
-}
-function trimResultEvidence(value){
-  let text=String(value||'').replace(/\s+/g,' ').trim();if(!text)return '';
-  const lower=sourceSearchKey(text),markers=[' publicidad ',' anuncio ',' patrocinado ',' promo ',' oferta ',' whatsapp ',' telefono ',' contacto ',' seguidores ',' visitas ',' precio '];let cut=-1;
-  for(const marker of markers){const i=(' '+lower+' ').indexOf(marker);if(i>=0&&(cut<0||i<cut))cut=Math.max(0,i-1)}
-  if(cut>0&&/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero)\b/.test(sourceSearchKey(text.slice(0,cut))))text=text.slice(0,cut).trim();
-  return text.slice(0,800);
-}
-function sourceGroupedContexts(lines,configured,keys){
-  const out=[];for(let i=0;i<lines.length;i++){
-    const key=sourceSearchKey(lines[i]);const relevant=/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero|2do|segundo|3ro|tercero)\b/.test(key);if(!relevant)continue;
-    const nearStart=Math.max(0,i-3),parts=[];for(let j=nearStart;j<Math.min(lines.length,i+8);j++){if(j>i&&sourceBlockedOnlyLine(lines[j]))break;parts.push(lines[j])}
-    const grouped=trimResultEvidence(parts.join(' '));if(!grouped)continue;const groupedKey=sourceSearchKey(grouped);if(configured||keys.some(k=>groupedKey.includes(k)))out.push(grouped);
-  }return out;
-}
-function autoDetectSimpleSourceRows(db,text,source){
-  const blocks=sourceResultBlocks(text);if(!blocks.joined)return [];const configured=source?.lotteryId?lotteryByAny(db,source.lotteryId):null;
-  const lotteries=configured?[configured]:(db.lotteries||[]).filter(l=>l.active!==false).sort((a,b)=>String(b.name||'').length-String(a.name||'').length);const rows=[];
-  const joinedKey=sourceSearchKey(blocks.joined);
-  for(const lottery of lotteries){
-    const name=String(lottery?.name||'').trim();if(!name)continue;const keys=[sourceSearchKey(name),sourceSearchKey(lottery.code||'')].filter(Boolean);const contexts=sourceGroupedContexts(blocks.lines,configured,keys);
-    for(const key of keys){let from=0;while(key&&from<joinedKey.length){const idx=joinedKey.indexOf(key,from);if(idx<0)break;const rawIdx=Math.max(0,idx-100),candidate=trimResultEvidence(blocks.joined.slice(rawIdx,Math.min(blocks.joined.length,idx+1100)));if(candidate)contexts.push(candidate);from=idx+key.length}}
-    if(configured&&!contexts.length){for(const line of blocks.lines)if(/\b(?:resultado|premio|ganador|quiniela|sorteo|1ro|primero)\b/.test(sourceSearchKey(line)))contexts.push(trimResultEvidence(line))}
-    let best=null;for(const context of [...new Set(contexts)].slice(0,120)){const trip=resultTripletFromContext(context);if(!trip)continue;let score=trip.score;if(keys.some(k=>sourceSearchKey(context).includes(k)))score+=30;if(!best||score>best.score)best={...trip,score,context:trimResultEvidence(context)}}
-    if(!best)continue;const rawTime=(String(best.context).match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\s*(?:a\.?m\.?|p\.?m\.?)?/i)||[])[0]||'',time=normalizeDrawTime(rawTime);
-    rows.push({lottery:lottery.id,date:simpleSourceDate(best.context,source,db),time,first:best.first,second:best.second,third:best.third,drawName:name,_evidence:best.context,_confidence:best.score,_method:best.method});if(configured)break;
-  }
-  return rows;
-}
-function validateImportedResult(db,result,source,evidence='',options={}){
-  const v=normalizeSourceValidation(source.validation||{}),warnings=[];if(!/^\d{4}-\d{2}-\d{2}$/.test(String(result.date||'')))return {ok:false,reason:'Fecha ausente o inválida'};const today=systemDateKey(now(),db);if(!v.allowFutureDate&&String(result.date)>today)return {ok:false,reason:'Fecha futura bloqueada'};
-  const age=Math.floor((new Date(today+'T00:00:00Z')-new Date(result.date+'T00:00:00Z'))/86400000);if(v.maxAgeDays>=0&&age>v.maxAgeDays)return {ok:false,reason:`Fecha demasiado antigua (${age} días; máximo ${v.maxAgeDays})`};
-  const nums=[result.first,result.second,result.third];if(!/^\d{2}$/.test(String(result.first||'')))return {ok:false,reason:'Primer premio inválido: debe tener 2 dígitos'};if(v.requireThreeNumbers&&(!/^\d{2}$/.test(String(result.second||''))||!/^\d{2}$/.test(String(result.third||''))))return {ok:false,reason:'Se requieren primero, segundo y tercero con 2 dígitos'};
-  if(result.drawTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(result.drawTime))return {ok:false,reason:'Hora inválida'};if(v.requireTime&&!result.drawTime)return {ok:false,reason:'La fuente exige hora y no fue encontrada'};
-  if(result.date===today&&result.drawTime){const [h,m]=result.drawTime.split(':').map(Number),offset=systemUtcOffsetMinutes(db),shifted=new Date(Date.now()+offset*60000),serverMinutes=shifted.getUTCHours()*60+shifted.getUTCMinutes();if(h*60+m>serverMinutes+v.futureGraceMinutes)return {ok:false,reason:'Hora futura bloqueada'}}
-  if(!options.masterConfirmed){const context=String(evidence||result.sourceEvidence||'').toLowerCase();const hit=v.blockedWords.find(w=>w&&context.includes(w));if(hit)return {ok:false,reason:`Contenido sospechoso bloqueado: “${hit}”`}}
-  if(!lotteryByAny(db,result.lotteryId))return {ok:false,reason:'Lotería no válida'};if(nums.filter(Boolean).length<3)warnings.push('Resultado incompleto');return {ok:true,warnings};
-}
-function publicPreviewCandidate(result){return {lotteryId:result.lotteryId,lottery:result.lottery,date:result.date,drawTime:result.drawTime||'',drawName:result.drawName||'',first:result.first,second:result.second,third:result.third,evidence:result.sourceEvidence||'',warnings:result.validationWarnings||[],confidence:Number(result._confidence||0),method:result._method||''}}
-function cacheSourcePreview(db,preview,auth){
-  cleanupSourcePreviewCache();const token=crypto.randomBytes(24).toString('hex');const cached={createdMs:Date.now(),fingerprint:sourceConfigFingerprint(preview.source),contentHash:preview.contentHash,source:preview.source,userId:auth?.user?.id||0,candidates:JSON.parse(JSON.stringify(preview.candidates||[])),rejected:JSON.parse(JSON.stringify(preview.rejected||[])),totalRows:Number(preview.totalRows||0),previewText:String(preview.previewText||''),status:preview.status,contentType:preview.contentType};resultSourcePreviewCache.set(token,cached);
-  db.resultPreviewAudit ||= [];db.resultPreviewAudit.unshift({id:uid(),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),sourceName:preview.source.name,sourceType:preview.source.type,candidates:cached.candidates.length,rejected:cached.rejected.length,previewedAt:now(),previewedBy:auth?.user?.username||'sistema'});db.resultPreviewAudit=db.resultPreviewAudit.slice(0,500);
-  return {...preview,previewToken:token,expiresInSeconds:Math.floor(RESULT_SOURCE_PREVIEW_TTL_MS/1000)};
-}
-async function buildSourcePreview(db,sourceDraft,auth){const preview=await fetchSourcePreviewData(db,sourceDraft);if(!preview.ok)return preview;return cacheSourcePreview(db,preview,auth)}
-async function verifySourcePreview(db,sourceDraft,token,auth){
-  cleanupSourcePreviewCache();const cached=resultSourcePreviewCache.get(String(token||''));if(!cached)return {ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Debe abrir la vista en vivo nuevamente antes de aceptar'};if(cached.userId&&Number(cached.userId)!==Number(auth?.user?.id))return {ok:false,code:'SOURCE_PREVIEW_OWNER_MISMATCH',message:'La vista previa pertenece a otra sesión'};const source=normalizeResultSourceConfig(sourceDraft,sourceDraft);if(sourceConfigFingerprint(source)!==cached.fingerprint)return {ok:false,code:'SOURCE_CONFIG_CHANGED',message:'La configuración cambió. Abra la vista en vivo nuevamente'};resultSourcePreviewCache.delete(String(token));return {ok:true,source,contentHash:cached.contentHash,status:cached.status,contentType:cached.contentType,candidates:cached.candidates||[],rejected:cached.rejected||[],totalRows:cached.totalRows||0,previewText:cached.previewText||''};
-}
-function prepareMasterConfirmedCandidates(db,rawCandidates,source,approved,auth){
-  const base=Array.isArray(rawCandidates)&&rawCandidates.length?rawCandidates:(approved.candidates||[]);const results=[],rejected=[];
-  for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada').slice(0,800);const candidate=normalizeResultRow(db,{lotteryId:item.lotteryId,lottery:item.lottery,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:item.drawName},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Administración';candidate.sourceEvidence=('RESULTADO CONFIRMADO · '+evidence).slice(0,800);results.push(candidate)}
-  if(!results.length)return {ok:false,message:rejected[0]?.reason||'No hay premios válidos seleccionados',rejected};return {ok:true,results,rejected};
-}
-function importMasterConfirmedCandidates(db,source,prepared,actor){
-  let imported=0,corrected=0,conflicts=0,touched=0;for(const result of prepared.results){result.sourceId=String(source.id);result.sourceIds=[String(source.id)];result.source=source.name;result.sourceName=source.name;result.sourceNames=[source.name];result.sourceType=source.type;result.userId=actor?.id||1;const up=upsertOfficialResult(db,result,actor?.username||'Administración');if(up.action==='inserted')imported++;if(up.action==='corrected')corrected++;if(up.action==='conflict')conflicts++;touched+=Number(up.touched||0)}source.lastRunAt=now();source.lastStatus=conflicts?'CONFLICTO':'OK';source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=prepared.rejected.length;source.lastError='';return {ok:true,source:source.name,imported,corrected,conflicts,rejected:prepared.rejected.length,rejectedDetails:prepared.rejected,recognized:prepared.results.length,touched,message:conflicts?`${conflicts} resultado(s) enviados a revisión pendiente`:`${imported} resultado(s) confirmados`};
-}
 function systemLogicAnalysis(db){
   const findings=[];const add=(level,code,message,count=1)=>findings.push({level,code,message,count});const branches=new Set((db.branches||[]).map(x=>Number(x.id))),users=new Set((db.users||[]).map(x=>Number(x.id))),tickets=new Set((db.tickets||[]).map(x=>String(x.id)));
   const ticketCodes=new Map();for(const t of (db.tickets||[])){const code=String(t.code||'');ticketCodes.set(code,(ticketCodes.get(code)||0)+1);if(!branches.has(Number(t.branchId)))add('warning','TICKET_BRANCH_ORPHAN',`Ticket ${code||t.id} apunta a una banca inexistente`);if(!users.has(Number(t.userId)))add('warning','TICKET_USER_ORPHAN',`Ticket ${code||t.id} apunta a un usuario inexistente`);if(!Number.isFinite(Number(t.total))||Number(t.total)<0)add('error','TICKET_TOTAL_INVALID',`Ticket ${code||t.id} tiene total inválido`)}
@@ -13111,28 +12442,25 @@ function systemLogicAnalysis(db){
   const duplicateResults=[...exactResultKeys].filter(([k,v])=>v>1);if(duplicateResults.length)add('warning','DUPLICATE_RESULTS',`${duplicateResults.length} resultado(s) exactamente duplicados`,duplicateResults.length);if(invalidResults)add('error','INVALID_RESULTS',`${invalidResults} resultado(s) con formato inválido`,invalidResults);if(missingRegisteredAt)add('warning','RESULT_REGISTERED_DATE_MISSING',`${missingRegisteredAt} resultado(s) sin fecha independiente de registro`,missingRegisteredAt);if(missingLedger)add('warning','RESULT_LEDGER_MISSING',`${missingLedger} resultado(s) fuera del historial permanente`,missingLedger);
   const unresolvedSameDraw=[...drawKeys].filter(([key,count])=>count>1&&!duplicateResults.some(([exact])=>String(exact).startsWith(String(key)+'|')));if(unresolvedSameDraw.length)add('warning','MULTIPLE_VALUES_SAME_DRAW',`${unresolvedSameDraw.length} sorteo(s) tienen más de un valor oficial; deben revisarse`,unresolvedSameDraw.length);
   const expired=(db.sessions||[]).filter(s=>!sessionIsAlive(s)).length;if(expired)add('warning','EXPIRED_SESSIONS',`${expired} sesión(es) vencidas almacenadas`,expired);
-  const invalidSources=(db.resultSources||[]).filter(s=>s.active&&s.type!=='dgii-rd'&&!String(s.url||'').trim()).length;if(invalidSources)add('error','ACTIVE_SOURCE_WITHOUT_URL',`${invalidSources} fuente(s) activa(s) sin URL`,invalidSources);
   const auditIntegrity=verifyAuditIntegrity(db);if(!auditIntegrity.ok)add('error','AUDIT_INTEGRITY_FAILED',`Cadena de auditoría inconsistente: ${auditIntegrity.code}`,auditIntegrity.checked);
   ensureAdminDesignSettings(db);if(!adminDesignById(db,db.settings.masterAdminDesignId))add('error','MASTER_DESIGN_MISSING','El diseño asignado al Master no existe');
   const masterCount=(db.users||[]).filter(u=>isSuperAdminRole(db,u.roleId)&&u.active!==false&&!u.blocked).length;if(masterCount!==1)add(masterCount?'warning':'error','MASTER_COUNT',`Administradores Master activos: ${masterCount}`,masterCount);
-  const critical=findings.filter(x=>x.level==='error').length,warnings=findings.filter(x=>x.level==='warning').length;return {status:critical?'critical':warnings?'warning':'healthy',score:Math.max(0,100-critical*12-warnings*4),critical,warnings,findings,counts:{users:(db.users||[]).length,branches:(db.branches||[]).length,devices:(db.devices||[]).length,tickets:(db.tickets||[]).length,results:(db.results||[]).length,resultLedger:(db.resultLedger||[]).length,payments:(db.payments||[]).length,sources:(db.resultSources||[]).length,sessions:(db.sessions||[]).length},sync:{dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db),lastResultSyncAt:db.settings?.lastResultSyncAt||null},generatedAt:now()};
+  const critical=findings.filter(x=>x.level==='error').length,warnings=findings.filter(x=>x.level==='warning').length;return {status:critical?'critical':warnings?'warning':'healthy',score:Math.max(0,100-critical*12-warnings*4),critical,warnings,findings,counts:{users:(db.users||[]).length,branches:(db.branches||[]).length,devices:(db.devices||[]).length,tickets:(db.tickets||[]).length,results:(db.results||[]).length,resultLedger:(db.resultLedger||[]).length,payments:(db.payments||[]).length,sessions:(db.sessions||[]).length},sync:{dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),resultRevision:resultRevisionOf(db)},generatedAt:now()};
 }
 function repairSafeSystemLogic(db,auth){
-  const before=systemLogicAnalysis(db);let expiredSessions=0,duplicateResultsRemoved=0,sourcesDeactivated=0,ledgerMigrated=0,resultsNormalized=0;const oldSessions=(db.sessions||[]).length;db.sessions=(db.sessions||[]).filter(s=>sessionIsAlive(s));expiredSessions=oldSessions-db.sessions.length;
-  ensureSubAdminRole(db);ensureSubAdminWorkspaceIsolation(db);ensureAdminDesignSettings(db);ensureResultSourceSettings(db);ensureUserPasswordHashes(db);if(!(db.branches||[]).length)db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];
-  for(const source of (db.resultSources||[])){if(source.active&&source.type!=='dgii-rd'&&!String(source.url||'').trim()){source.active=false;source.lastStatus='CONFIGURACION_INVALIDA';source.lastError='Desactivada por análisis V189: URL ausente';sourcesDeactivated++}}
+  const before=systemLogicAnalysis(db);let expiredSessions=0,duplicateResultsRemoved=0,ledgerMigrated=0,resultsNormalized=0;const oldSessions=(db.sessions||[]).length;db.sessions=(db.sessions||[]).filter(s=>sessionIsAlive(s));expiredSessions=oldSessions-db.sessions.length;
+  ensureSubAdminRole(db);ensureSubAdminWorkspaceIsolation(db);ensureAdminDesignSettings(db);ensureUserPasswordHashes(db);if(!(db.branches||[]).length)db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];
   // La reparación solo fusiona copias exactamente iguales del mismo sorteo. Nunca mezcla horarios diferentes.
-  const seen=new Map(),kept=[];for(const r of (db.results||[])){const key=[resultIdentityKey(r),...resultNumbers(r),String(r.fourth||'')].join('|');if(!seen.has(key)){seen.set(key,r);kept.push(r);continue}const base=seen.get(key);base.sourceIds=uniqueStringList([...(base.sourceIds||[]),...(r.sourceIds||[]),r.sourceId]);base.sourceNames=uniqueStringList([...(base.sourceNames||[]),...(r.sourceNames||[]),r.sourceName]);pushResultHistory(db,r,'DUPLICATE_MERGED_V189',auth?.user?.username||'Administración');appendResultLedger(db,r,'MERGED_DUPLICATE',auth?.user?.username||'Administración',{keptResultId:base.id});duplicateResultsRemoved++}db.results=kept;
+  const seen=new Map(),kept=[];for(const r of (db.results||[])){const key=[resultIdentityKey(r),...resultNumbers(r),String(r.fourth||'')].join('|');if(!seen.has(key)){seen.set(key,r);kept.push(r);continue}const base=seen.get(key);pushResultHistory(db,r,'DUPLICATE_MERGED_V189',auth?.user?.username||'Administración');appendResultLedger(db,r,'MERGED_DUPLICATE',auth?.user?.username||'Administración',{keptResultId:base.id});duplicateResultsRemoved++}db.results=kept;
   db.settings ||= {};db.settings.resultLedgerVersion=0;const ledger=ensureResultLedgerV189(db);ledgerMigrated=ledger.migrated;resultsNormalized=ledger.normalized;if(duplicateResultsRemoved||ledgerMigrated||resultsNormalized)bumpResultRevision(db);
-  const after=systemLogicAnalysis(db);return {before,after,repaired:{expiredSessions,duplicateResultsRemoved,sourcesDeactivated,ledgerMigrated,resultsNormalized}};
+  const after=systemLogicAnalysis(db);return {before,after,repaired:{expiredSessions,duplicateResultsRemoved,ledgerMigrated,resultsNormalized}};
 }
-function normalizeSystemCleanSelection(value){const allowed=['sales','results','sources','customers','access','organization','audit','technical'];const input=Array.isArray(value)?value:[];return [...new Set(input.map(String).filter(x=>allowed.includes(x)))]}
-function systemCleanCounts(db,selection){const c={};if(selection.includes('sales'))Object.assign(c,{tickets:(db.tickets||[]).length,payments:(db.payments||[]).length,cashMovements:(db.cashMovements||[]).length,cashSessions:(db.cashSessions||[]).length,dailyClosures:(db.dailyClosures||[]).length,printQueue:(db.printQueue||[]).length});if(selection.includes('results'))Object.assign(c,{results:(db.results||[]).length,resultLedger:(db.resultLedger||[]).length,resultHistory:(db.resultHistory||[]).length,resultConflicts:(db.resultConflicts||[]).length,resultPreviewAudit:(db.resultPreviewAudit||[]).length});if(selection.includes('sources'))Object.assign(c,{resultSources:(db.resultSources||[]).length,resultSourceLogs:(db.resultSourceLogs||[]).length});if(selection.includes('customers'))c.customers=(db.customers||[]).length;if(selection.includes('access'))Object.assign(c,{devices:(db.devices||[]).length,sessions:Math.max(0,(db.sessions||[]).length-1)});if(selection.includes('organization'))Object.assign(c,{nonMasterUsers:(db.users||[]).filter(u=>!isSuperAdminRole(db,u.roleId)).length,branches:(db.branches||[]).length,specialLimits:(db.specialLimits||[]).length});if(selection.includes('audit'))Object.assign(c,{audit:(db.audit||[]).length,auditArchive:(db.auditArchive||[]).length,deletedTicketsArchive:(db.deletedTicketsArchive||[]).length,recoveryLog:(db.recoveryLog||[]).length});if(selection.includes('technical'))Object.assign(c,{hardwareAcceptanceRuns:(db.hardwareAcceptanceRuns||[]).length,goLiveApprovals:(db.goLiveApprovals||[]).length,deploymentRollbackRequests:(db.deploymentRollbackRequests||[]).length});return c}
+function normalizeSystemCleanSelection(value){const allowed=['sales','results','customers','access','organization','audit','technical'];const input=Array.isArray(value)?value:[];return [...new Set(input.map(String).filter(x=>allowed.includes(x)))]}
+function systemCleanCounts(db,selection){const c={};if(selection.includes('sales'))Object.assign(c,{tickets:(db.tickets||[]).length,payments:(db.payments||[]).length,cashMovements:(db.cashMovements||[]).length,cashSessions:(db.cashSessions||[]).length,dailyClosures:(db.dailyClosures||[]).length,printQueue:(db.printQueue||[]).length});if(selection.includes('results'))Object.assign(c,{results:(db.results||[]).length,resultLedger:(db.resultLedger||[]).length,resultHistory:(db.resultHistory||[]).length,resultConflicts:(db.resultConflicts||[]).length,resultPreviewAudit:(db.resultPreviewAudit||[]).length});if(selection.includes('customers'))c.customers=(db.customers||[]).length;if(selection.includes('access'))Object.assign(c,{devices:(db.devices||[]).length,sessions:Math.max(0,(db.sessions||[]).length-1)});if(selection.includes('organization'))Object.assign(c,{nonMasterUsers:(db.users||[]).filter(u=>!isSuperAdminRole(db,u.roleId)).length,branches:(db.branches||[]).length,specialLimits:(db.specialLimits||[]).length});if(selection.includes('audit'))Object.assign(c,{audit:(db.audit||[]).length,auditArchive:(db.auditArchive||[]).length,deletedTicketsArchive:(db.deletedTicketsArchive||[]).length,recoveryLog:(db.recoveryLog||[]).length});if(selection.includes('technical'))Object.assign(c,{hardwareAcceptanceRuns:(db.hardwareAcceptanceRuns||[]).length,goLiveApprovals:(db.goLiveApprovals||[]).length,deploymentRollbackRequests:(db.deploymentRollbackRequests||[]).length});return c}
 function applySystemClean(db,selection,auth){
   const removed=systemCleanCounts(db,selection),currentMaster=auth.user,currentSession=auth.session;const loggedOutUserIds=[...new Set((db.sessions||[]).filter(s=>Number(s.userId)!==Number(currentMaster.id)).map(s=>Number(s.userId)).filter(Boolean))];
   if(selection.includes('sales')){db.tickets=[];db.payments=[];db.cashMovements=[];db.cashSessions=[];db.dailyClosures=[];db.printQueue=[]}
   if(selection.includes('results')){db.results=[];db.resultLedger=[];db.resultHistory=[];db.resultConflicts=[];db.resultPreviewAudit=[];db.settings ||= {};db.settings.resultLedgerVersion=189;bumpResultRevision(db)}
-  if(selection.includes('sources')){db.resultSources=[];db.resultSourceLogs=[];}
   if(selection.includes('customers'))db.customers=[];
   if(selection.includes('organization')){db.users=[currentMaster];db.branches=[{id:1,name:'Banca Principal',code:'BP01',active:true,licenseActive:true,licenseExpiresAt:null,licenseKey:'',address:'',phone:'',commissionPercent:0,canPayOtherBranches:false,createdAt:now()}];db.specialLimits=[];currentMaster.branchId=1;currentMaster.branchIds=[1];currentMaster.managedByUserId=null;db.printers=[{id:1,name:'Impresora principal',type:'browser',width:'58mm',branchId:1,deviceId:null,default:true,active:true,connection:{},createdAt:now()}]}
   if(selection.includes('access')||selection.includes('organization')){db.devices=[];db.sessions=currentSession?[currentSession]:[];currentMaster.lastDeviceCode='';currentMaster.lastDeviceId=null}
@@ -13142,854 +12470,14 @@ function applySystemClean(db,selection,auth){
 }
 // ==================== FIN V185 HELPERS ====================
 
-/* LIZLOTTERY_HF45_WINNING_NUMBERS_PARSER_BEGIN */
-const HF45_WINNING_NUMBERS_MARKER = 'HF45-WINNING-NUMBERS-AUTO-PARSER';
-const hf45LegacyParseSourcePayload = parseSourcePayload;
-const hf45LegacyCollectDgiiPreviewCandidates = collectDgiiPreviewCandidates;
-let hf45WinningParserStats = {
-  marker: HF45_WINNING_NUMBERS_MARKER,
-  attempts: 0,
-  schemaDetections: 0,
-  totalRows: 0,
-  totalAccepted: 0,
-  totalExcludedGames: 0,
-  totalRejected: 0,
-  lastAt: null,
-  lastSource: '',
-  lastRows: 0,
-  lastAccepted: 0,
-  lastExcludedGames: 0,
-  lastRejected: 0,
-  lastContentType: ''
-};
 
-function hf45Fold(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
-function hf45Prize(value) {
-  if (value === null || value === undefined || value === '') return '';
-  const raw = String(value).trim();
-  if (!/^\d{1,2}$/.test(raw)) return '';
-  const number = Number(raw);
-  if (!Number.isInteger(number) || number < 0 || number > 99) return '';
-  return String(number).padStart(2, '0');
-}
 
-function hf45RowsFromJson(json) {
-  if (Array.isArray(json)) return json;
-  if (!json || typeof json !== 'object') return [];
-  for (const key of ['resultados', 'results', 'data', 'items', 'sorteos', 'draws']) {
-    if (Array.isArray(json[key])) return json[key];
-    if (json[key] && typeof json[key] === 'object') {
-      for (const nested of ['resultados', 'results', 'items', 'sorteos', 'draws']) {
-        if (Array.isArray(json[key][nested])) return json[key][nested];
-      }
-    }
-  }
-  return [];
-}
 
-function hf45NumbersFromRow(row) {
-  const arrays = [
-    row?.numeros, row?.numbers, row?.premios, row?.winning_numbers,
-    row?.winningNumbers, row?.ganadores, row?.winners
-  ];
-  let values = arrays.find(Array.isArray) || [];
-  if (!values.length) {
-    const first = row?.first ?? row?.primero ?? row?.primer_premio ?? row?.primerPremio ?? row?.first_prize;
-    const second = row?.second ?? row?.segundo ?? row?.segundo_premio ?? row?.segundoPremio ?? row?.second_prize;
-    const third = row?.third ?? row?.tercero ?? row?.tercer_premio ?? row?.tercerPremio ?? row?.third_prize;
-    values = [first, second, third];
-  }
-  if ((!values || values.filter(v => v !== null && v !== undefined && v !== '').length < 3)) {
-    const compact = String(row?.resultado ?? row?.result ?? row?.winning_result ?? '').trim();
-    if (compact) values = compact.match(/\b\d{1,2}\b/g) || [];
-  }
-  return {
-    first: hf45Prize(values[0]),
-    second: hf45Prize(values[1]),
-    third: hf45Prize(values[2]),
-    count: Array.isArray(values) ? values.length : 0
-  };
-}
 
-function hf45DateFromRow(row, db, source) {
-  const raw = String(
-    row?.fecha ?? row?.date ?? row?.draw_date ?? row?.drawDate ??
-    row?.fecha_sorteo ?? row?.fechaSorteo ?? ''
-  ).trim();
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const latin = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
-  if (latin) return `${latin[3]}-${String(latin[2]).padStart(2, '0')}-${String(latin[1]).padStart(2, '0')}`;
-  return source?.validation?.allowServerDateFallback ? systemDateKey(now(), db) : '';
-}
 
-function hf45TimeFromRow(row) {
-  const raw = row?.hora ?? row?.time ?? row?.draw_time ?? row?.drawTime ?? row?.sorteo_hora ?? row?.sorteoHora ?? '';
-  return normalizeDrawTime(raw);
-}
 
-function hf45RowIdentity(row) {
-  const slug = hf45Fold(row?.sorteo_slug ?? row?.slug ?? row?.draw_slug ?? row?.drawSlug ?? '');
-  const name = String(row?.sorteo_nombre ?? row?.name ?? row?.lottery ?? row?.loteria ?? row?.draw_name ?? row?.drawName ?? '').trim();
-  const company = String(row?.compania ?? row?.company ?? row?.operator ?? '').trim();
-  return { slug, name, company, folded: hf45Fold([slug, name, company].join(' ')) };
-}
 
-function hf45ExcludedGame(identity) {
-  const text = identity.folded;
-  return /(?:^| )(?:pega(?: 3| 4)?|loto|lotto|kino|mega chances?|mega lotto|powerball|super pale|pale|tripleta|pick 3|pick 4|pick 5)(?: |$)/.test(text);
-}
-
-function hf45KnownThreePrizeDraw(identity) {
-  const text = identity.folded;
-  return /(?:quiniela|gana mas|loteria nacional|nacional noche|anguila|new york|(?:^| )ny(?: |$)|florida|king lottery|la primera)/.test(text);
-}
-
-const HF45_DRAW_ALIASES = {
-  'anguila mananera': ['anguila mananera', 'anguila manana', 'anguila 9 am', 'anguila 10 am'],
-  'anguila tarde': ['anguila tarde', 'anguila 1 pm'],
-  'anguila noche': ['anguila noche', 'anguila 6 pm'],
-  'new york tarde': ['new york tarde', 'ny tarde', 'new york day'],
-  'new york noche': ['new york noche', 'ny noche', 'new york night'],
-  'ny tarde': ['new york tarde', 'ny tarde', 'new york day'],
-  'ny noche': ['new york noche', 'ny noche', 'new york night'],
-  'florida day': ['florida day', 'florida dia', 'florida tarde'],
-  'florida night': ['florida night', 'florida noche'],
-  'king lottery tarde': ['king lottery tarde', 'king tarde'],
-  'king lottery noche': ['king lottery noche', 'king noche'],
-  'loteria nacional noche': ['nacional', 'loteria nacional', 'nacional noche'],
-  'quiniela leidsa': ['leidsa', 'quiniela leidsa'],
-  'quiniela loteka': ['loteka', 'quiniela loteka'],
-  'gana mas': ['gana mas'],
-  'quiniela real': ['real', 'loteria real', 'quiniela real'],
-  'la primera dia': ['la primera', 'la primera dia', 'primera dia'],
-  'la primera noche': ['la primera noche', 'primera noche']
-};
-
-function hf45AliasesFor(identity) {
-  const keys = [identity.slug, hf45Fold(identity.name), hf45Fold(`${identity.company} ${identity.name}`)];
-  const aliases = new Set(keys.filter(Boolean));
-  for (const key of keys) {
-    for (const [known, values] of Object.entries(HF45_DRAW_ALIASES)) {
-      if (key === known || key.includes(known) || known.includes(key)) {
-        values.forEach(value => aliases.add(hf45Fold(value)));
-      }
-    }
-  }
-  return [...aliases].filter(Boolean);
-}
-
-function hf45TokenScore(a, b) {
-  const aa = new Set(hf45Fold(a).split(' ').filter(token => token.length > 1));
-  const bb = new Set(hf45Fold(b).split(' ').filter(token => token.length > 1));
-  if (!aa.size || !bb.size) return 0;
-  let common = 0;
-  aa.forEach(token => { if (bb.has(token)) common++; });
-  return common / Math.max(aa.size, bb.size);
-}
-
-function hf45Brand(value) {
-  const text = hf45Fold(value);
-  if (/anguila/.test(text)) return 'anguila';
-  if (/new york|(?:^| )ny(?: |$)/.test(text)) return 'new-york';
-  if (/florida/.test(text)) return 'florida';
-  if (/king lottery|(?:^| )king(?: |$)/.test(text)) return 'king';
-  if (/gana mas/.test(text)) return 'gana-mas';
-  if (/leidsa/.test(text)) return 'leidsa';
-  if (/loteka/.test(text)) return 'loteka';
-  if (/loteria real|quiniela real|(?:^| )real(?: |$)/.test(text)) return 'real';
-  if (/la primera|primera quiniela|quiniela primera/.test(text)) return 'primera';
-  if (/loteria nacional|nacional noche|(?:^| )nacional(?: |$)/.test(text)) return 'nacional';
-  return '';
-}
-
-function hf45Period(value, drawTime) {
-  const text = hf45Fold(value);
-  if (/mananera|manana|morning/.test(text)) return 'morning';
-  if (/tarde|(?:^| )day(?: |$)|(?:^| )dia(?: |$)/.test(text)) return 'afternoon';
-  if (/noche|night/.test(text)) return 'night';
-  let hour = null;
-  const clock = text.match(/(?:^| )(\d{1,2})(?::(\d{2}))? *(am|pm)(?: |$)/);
-  if (clock) {
-    hour = Number(clock[1]) % 12;
-    if (clock[3] === 'pm') hour += 12;
-  } else if (/^\d{2}:\d{2}$/.test(String(drawTime || ''))) {
-    hour = Number(String(drawTime).slice(0, 2));
-  }
-  if (hour === null || !Number.isFinite(hour)) return '';
-  if (hour < 12) return 'morning';
-  if (hour < 18) return 'afternoon';
-  return 'night';
-}
-
-function hf45FindExistingLottery(db, identity, source, drawTime) {
-  const lotteries = (db.lotteries || []).filter(lottery => lottery && lottery.active !== false);
-  const aliases = hf45AliasesFor(identity);
-
-  for (const alias of aliases) {
-    const exact = lotteries.find(lottery => hf45Fold(lottery.name) === alias);
-    if (exact) return { lottery: exact, matchType: 'hf45-alias-exact', confidence: 100 };
-  }
-
-  const identityBrand = hf45Brand([identity.slug, identity.name, identity.company].join(' '));
-  const identityPeriod = hf45Period(identity.name || identity.slug, drawTime);
-  let best = null;
-  for (const lottery of lotteries) {
-    const name = hf45Fold(lottery.name);
-    let score = 0;
-    for (const alias of aliases) {
-      if (alias.length >= 4 && name.length >= 4 && (name.includes(alias) || alias.includes(name))) score = Math.max(score, 90);
-      score = Math.max(score, Math.round(hf45TokenScore(name, alias) * 80));
-    }
-    const lotteryBrand = hf45Brand(name);
-    const lotteryPeriod = hf45Period(name, '');
-    if (identityBrand && lotteryBrand === identityBrand) {
-      score = Math.max(score, 60);
-      if (identityPeriod && lotteryPeriod === identityPeriod) score = Math.max(score, 88);
-      else if (identityPeriod && !lotteryPeriod) score = Math.max(score, 66);
-    }
-    if (!best || score > best.score) best = { lottery, score };
-  }
-  if (best && best.score >= 48) return { lottery: best.lottery, matchType: 'hf45-alias-fuzzy', confidence: best.score };
-
-  if (typeof vf187ResolveLotteryInfo === 'function') {
-    for (const alias of [identity.name, ...aliases]) {
-      const resolution = vf187ResolveLotteryInfo(db, alias, source, drawTime);
-      if (resolution?.lottery) return resolution;
-    }
-  }
-
-  if (source?.autoCreateLotteries !== false && typeof ensureSourceLottery === 'function') {
-    const display = identity.name || identity.slug.replace(/\s+/g, ' ').trim();
-    if (display) {
-      const created = ensureSourceLottery(db, display, source);
-      if (created) return { lottery: created, matchType: 'hf45-auto-created', confidence: 60, pendingCreate: true };
-    }
-  }
-  return { lottery: null, matchType: 'hf45-unmapped', confidence: 0 };
-}
-
-function hf45LooksLikeWinningSchema(rows) {
-  return rows.some(row => {
-    if (!row || typeof row !== 'object') return false;
-    const identity = hf45RowIdentity(row);
-    const numbers = hf45NumbersFromRow(row);
-    return !!(identity.name || identity.slug) && !!numbers.first && !!numbers.second && !!numbers.third;
-  });
-}
-
-function hf45ParseWinningNumbersJson(db, json, source, contentType) {
-  const clean = normalizeResultSourceConfig(source, source);
-  const rows = hf45RowsFromJson(json);
-  const results = [];
-  const rejected = [];
-  let excludedGames = 0;
-
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index];
-    if (!row || typeof row !== 'object') continue;
-    const identity = hf45RowIdentity(row);
-    const numbers = hf45NumbersFromRow(row);
-    const evidence = JSON.stringify(row).slice(0, 800);
-
-    if (hf45ExcludedGame(identity)) {
-      excludedGames++;
-      rejected.push({ row: index + 1, reason: `Juego distinto de quiniela excluido: ${identity.name || identity.slug}`, evidence });
-      continue;
-    }
-    if (!hf45KnownThreePrizeDraw(identity)) {
-      rejected.push({ row: index + 1, reason: `Sorteo no reconocido como tres premios: ${identity.name || identity.slug}`, evidence });
-      continue;
-    }
-    if (!numbers.first || !numbers.second || !numbers.third) {
-      rejected.push({ row: index + 1, reason: `${identity.name || identity.slug}: no contiene primero, segundo y tercero`, evidence });
-      continue;
-    }
-
-    const date = hf45DateFromRow(row, db, clean);
-    const drawTime = hf45TimeFromRow(row);
-    const resolution = hf45FindExistingLottery(db, identity, clean, drawTime);
-    const lottery = resolution?.lottery;
-    if (!lottery) {
-      rejected.push({ row: index + 1, reason: `Lotería sin correspondencia automática: ${identity.name || identity.slug}`, evidence });
-      continue;
-    }
-
-    const candidate = normalizeResultRow(db, {
-      lotteryId: lottery.id,
-      lottery: lottery.name,
-      date,
-      time: drawTime,
-      first: numbers.first,
-      second: numbers.second,
-      third: numbers.third,
-      drawName: identity.name || lottery.name
-    }, clean, evidence);
-
-    if (!candidate) {
-      rejected.push({ row: index + 1, reason: `No se pudo normalizar ${identity.name || lottery.name}`, evidence });
-      continue;
-    }
-
-    candidate._lotteryMatchType = resolution.matchType || 'hf45-auto';
-    candidate._lotteryConfidence = Number(resolution.confidence || 0);
-    candidate._detectedLotteryName = lottery.name;
-    candidate.detectionMethod = 'hf45-json-winning-numbers';
-    candidate.scraperProfile = 'hf45-auto-json';
-
-    const check = validateImportedResult(db, candidate, clean, evidence);
-    if (!check.ok) {
-      rejected.push({ row: index + 1, reason: check.reason, evidence, candidate: publicPreviewCandidate(candidate) });
-      continue;
-    }
-    candidate.validationWarnings = check.warnings || [];
-    results.push(candidate);
-  }
-
-  const unique = [];
-  const seen = new Set();
-  for (const result of results) {
-    const key = [result.lotteryId, result.date, result.drawTime || '', result.first, result.second, result.third].join('|');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(result);
-  }
-
-  hf45WinningParserStats.attempts++;
-  hf45WinningParserStats.schemaDetections++;
-  hf45WinningParserStats.totalRows += rows.length;
-  hf45WinningParserStats.totalAccepted += unique.length;
-  hf45WinningParserStats.totalExcludedGames += excludedGames;
-  hf45WinningParserStats.totalRejected += rejected.length;
-  hf45WinningParserStats.lastAt = now();
-  hf45WinningParserStats.lastSource = String(clean.name || clean.url || 'fuente-json').slice(0, 160);
-  hf45WinningParserStats.lastRows = rows.length;
-  hf45WinningParserStats.lastAccepted = unique.length;
-  hf45WinningParserStats.lastExcludedGames = excludedGames;
-  hf45WinningParserStats.lastRejected = rejected.length;
-  hf45WinningParserStats.lastContentType = String(contentType || 'application/json').slice(0, 100);
-
-  return {
-    results: unique,
-    rejected,
-    totalRows: rows.length,
-    excludedGames,
-    scraperProfile: 'hf45-auto-json',
-    schemaDetected: true
-  };
-}
-
-parseSourcePayload = function(db, text, source) {
-  const raw = String(text || '').trim();
-  if (raw && (raw.startsWith('{') || raw.startsWith('['))) {
-    try {
-      const json = JSON.parse(raw);
-      const rows = hf45RowsFromJson(json);
-      if (rows.length && hf45LooksLikeWinningSchema(rows)) {
-        return hf45ParseWinningNumbersJson(db, json, source, 'application/json');
-      }
-    } catch (_) {
-      // Si no es JSON válido, continúa con el parser anterior.
-    }
-  }
-  hf45WinningParserStats.attempts++;
-  return hf45LegacyParseSourcePayload(db, text, source);
-};
-
-collectDgiiPreviewCandidates = function(db, json, source) {
-  const rows = hf45RowsFromJson(json);
-  if (rows.length && hf45LooksLikeWinningSchema(rows)) {
-    return hf45ParseWinningNumbersJson(db, json, source, 'application/json');
-  }
-  return hf45LegacyCollectDgiiPreviewCandidates(db, json, source);
-};
-/* LIZLOTTERY_HF45_WINNING_NUMBERS_PARSER_END */
-
-/* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_BEGIN */
-let hf44AssociatedRefreshPromise = null;
-let hf44AssociatedLastAt = 0;
-let hf44AssociatedLastSummary = null;
-const HF44_ASSOCIATED_REFRESH_COOLDOWN_MS = 12000;
-const HF44_ASSOCIATED_AUTO_INTERVAL_MS = 60000;
-
-function hf44AssociatedSources(db) {
-  return (db.resultSources || [])
-    .filter(source => source && source.active !== false && (
-      String(source.type || '').toLowerCase() === 'dgii-rd' ||
-      String(source.url || '').trim()
-    ))
-    .sort((a, b) => Number(a.priority || 1) - Number(b.priority || 1));
-}
-
-async function hf44RefreshAssociatedResults(force) {
-  if(globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE)return {ok:true,disabledBy:'HF47'};
-  const nowMs = Date.now();
-  if (hf44AssociatedRefreshPromise) return hf44AssociatedRefreshPromise;
-  if (!force && hf44AssociatedLastSummary && nowMs - hf44AssociatedLastAt < HF44_ASSOCIATED_REFRESH_COOLDOWN_MS) {
-    return { ...hf44AssociatedLastSummary, cached: true };
-  }
-
-  const job = (async () => {
-    const snapshot = readDb();
-    ensureResultSourceSettings(snapshot);
-    const sources = hf44AssociatedSources(snapshot);
-    if (!sources.length) {
-      return {
-        ok: false,
-        code: 'NO_ASSOCIATED_RESULT_SOURCES',
-        message: 'No hay URLs de resultados activas asociadas al sistema.',
-        sourceCount: 0,
-        sourceSuccessCount: 0,
-        recognized: 0,
-        imported: 0,
-        corrected: 0,
-        conflicts: 0,
-        rejected: 0,
-        errors: []
-      };
-    }
-
-    const fetched = await Promise.all(
-      sources.map(source => vf189FetchSourcePayload(JSON.parse(JSON.stringify(source))))
-    );
-
-    return enqueueSerializedMutation(async () => {
-      const db = readDb();
-      ensureResultSourceSettings(db);
-      ensureResultLedgerV189(db);
-
-      const details = [];
-      const errors = [];
-      let sourceSuccessCount = 0;
-      let recognized = 0;
-      let imported = 0;
-      let corrected = 0;
-      let conflicts = 0;
-      let rejected = 0;
-      let touched = 0;
-
-      for (const payload of fetched) {
-        const source = (db.resultSources || []).find(item => String(item.id) === String(payload.sourceId));
-        if (!source || source.active === false) continue;
-        const result = vf189ApplyFetchedSource(db, source, payload, { id: 0, username: 'apk-associated-sync' });
-        details.push({
-          sourceId: source.id,
-          sourceName: source.name,
-          ok: result.ok !== false,
-          recognized: Number(result.recognized || 0),
-          imported: Number(result.imported || 0),
-          corrected: Number(result.corrected || 0),
-          conflicts: Number(result.conflicts || 0),
-          rejected: Number(result.rejected || 0),
-          message: String(result.message || '')
-        });
-        if (result.ok !== false) sourceSuccessCount++;
-        else errors.push(`${source.name}: ${String(result.message || source.lastError || 'Error de fuente')}`);
-        recognized += Number(result.recognized || 0);
-        imported += Number(result.imported || 0);
-        corrected += Number(result.corrected || 0);
-        conflicts += Number(result.conflicts || 0);
-        rejected += Number(result.rejected || 0);
-        touched += Number(result.touched || 0);
-      }
-
-      const completedAt = now();
-      db.settings ||= {};
-      db.settings.resultAutoSyncEnabled = true;
-      db.settings.lastResultSyncAttemptAt = completedAt;
-      if (sourceSuccessCount > 0) db.settings.lastResultSyncAt = completedAt;
-      db.settings.lastResultSourceUsed = sources.map(source => source.name).join(', ');
-      db.settings.lastResultSyncError = errors.join(' | ').slice(0, 1000);
-      db.settings.resultSyncState = sourceSuccessCount > 0 ? 'ok' : 'error';
-      db.settings.lastResultSyncSummary = {
-        at: completedAt,
-        sourceCount: sources.length,
-        sourceSuccessCount,
-        recognized,
-        imported,
-        corrected,
-        conflicts,
-        rejected,
-        touched
-      };
-
-      audit(
-        db,
-        'HF44_ASSOCIATED_RESULTS_SYNC',
-        `Fuentes ${sourceSuccessCount}/${sources.length} · reconocidos ${recognized} · nuevos ${imported} · bloqueados ${rejected}`,
-        'sistema'
-      );
-      writeDb(db);
-
-      if (recognized > 0 || imported > 0 || corrected > 0 || conflicts > 0) {
-        if (typeof wsNotifyPos === 'function') {
-          wsNotifyPos('results:update', { recognized, imported, corrected, conflicts, rejected, touched });
-        }
-        if (typeof wsNotifyAdmins === 'function') {
-          wsNotifyAdmins('sync:refresh', { source: 'hf44-associated-results', recognized, imported, corrected, conflicts, rejected, touched });
-        }
-        if (typeof wsEmitSyncRefresh === 'function') wsEmitSyncRefresh();
-        else if (typeof wsBroadcast === 'function') wsBroadcast('sync:refresh', { source: 'hf44-associated-results' });
-      }
-
-      return {
-        ok: sourceSuccessCount > 0,
-        sourceCount: sources.length,
-        sourceSuccessCount,
-        recognized,
-        imported,
-        corrected,
-        conflicts,
-        rejected,
-        touched,
-        errors,
-        details,
-        completedAt
-      };
-    }, { method: 'GET', path: '/api/results/live-associated' });
-  })();
-
-  hf44AssociatedRefreshPromise = job;
-  try {
-    const summary = await job;
-    hf44AssociatedLastAt = Date.now();
-    hf44AssociatedLastSummary = summary;
-    return summary;
-  } finally {
-    if (hf44AssociatedRefreshPromise === job) hf44AssociatedRefreshPromise = null;
-  }
-}
-
-setTimeout(() => {
-  hf44RefreshAssociatedResults(true).catch(error => console.error('[HF44][RESULTADOS URL] Inicio:', error.message));
-}, 12000);
-setInterval(() => {
-  hf44RefreshAssociatedResults(false).catch(error => console.error('[HF44][RESULTADOS URL] Intervalo:', error.message));
-}, HF44_ASSOCIATED_AUTO_INTERVAL_MS);
-/* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_END */
-
-
-/* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_BEGIN */
-const { createEnLoteriaScraper: hf46CreateEnLoteriaScraper } = require('./enloteria-scraper');
-let hf46EnLoteriaScraper = null;
-
-function hf46NormalizeLotteryName(value){
-  return String(value||'')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    .toLowerCase()
-    .replace(/anguilla/g,'anguila')
-    .replace(/loteria/g,' ')
-    .replace(/\bdel\b|\bde\b|\bla\b/g,' ')
-    .replace(/\b0?(\d{1,2})\s*:\s*00\s*(am|pm)\b/g,'$1$2')
-    .replace(/\b0?(\d{1,2})\s*(am|pm)\b/g,'$1$2')
-    .replace(/[^a-z0-9]+/g,' ')
-    .replace(/\s+/g,' ')
-    .trim();
-}
-
-function hf46LotteryTokens(value){
-  return hf46NormalizeLotteryName(value).split(' ').filter(token=>token.length>1||/^\d/.test(token));
-}
-
-function hf46ResolveEnLoteriaSorteo(externalName){
-  const db=readDb();
-  const lotteries=(db.lotteries||[]).filter(item=>item&&item.active!==false&&Number(item.id)>0);
-  const target=hf46NormalizeLotteryName(externalName);
-  if(!target) return null;
-  const exact=lotteries.filter(item=>hf46NormalizeLotteryName(item.name)===target);
-  if(exact.length===1) return {id:Number(exact[0].id),name:String(exact[0].name||externalName)};
-
-  const targetTokens=hf46LotteryTokens(target);
-  const scored=lotteries.map(item=>{
-    const normalized=hf46NormalizeLotteryName(item.name);
-    const tokens=hf46LotteryTokens(normalized);
-    const intersection=targetTokens.filter(token=>tokens.includes(token));
-    const containsAllTarget=targetTokens.length>0&&targetTokens.every(token=>tokens.includes(token));
-    const containsAllLocal=tokens.length>0&&tokens.every(token=>targetTokens.includes(token));
-    const timeTokens=targetTokens.filter(token=>/^(?:\d{1,2}(?:am|pm)|dia|tarde|noche)$/.test(token));
-    const timeCompatible=timeTokens.every(token=>tokens.includes(token));
-    const score=(containsAllTarget?100:0)+(containsAllLocal?80:0)+(intersection.length*10)+(timeCompatible?20:-100);
-    return {item,score,normalized};
-  }).filter(entry=>entry.score>=100).sort((a,b)=>b.score-a.score);
-  if(!scored.length) return null;
-  if(scored.length>1&&scored[0].score===scored[1].score) return null;
-  return {id:Number(scored[0].item.id),name:String(scored[0].item.name||externalName)};
-}
-
-async function hf46ApplyEnLoteriaRows(rows,context={}){
-  return enqueueSerializedMutation(async()=>{
-    const db=readDb();
-    db.results ||= [];
-    db.resultConflicts ||= [];
-    const trustForPrizes=envBool('VF_ENLOTERIA_TRUST_FOR_PRIZES',false);
-    const summary={inserted:0,duplicates:0,conflicts:0,received:Array.isArray(rows)?rows.length:0,trustForPrizes};
-    const importedAt=now();
-    let serial=0;
-    for(const row of (rows||[])){
-      const lotteryId=Number(row.sorteoId||0);
-      const date=String(row.fecha||'');
-      if(!lotteryId||!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-      const existing=(db.results||[]).find(result=>Number(result.lotteryId)===lotteryId&&String(result.date||'')===date);
-      const same=existing&&String(existing.first||'')===String(row.primera||'')&&String(existing.second||'')===String(row.segunda||'')&&String(existing.third||'')===String(row.tercera||'');
-      if(same){summary.duplicates++;continue;}
-      if(existing){
-        summary.conflicts++;
-        db.resultConflicts.push({
-          id:`hf46-${Date.now()}-${serial++}`,
-          lotteryId,
-          lottery:String(row.sorteoNombre||''),
-          date,
-          existing:{first:String(existing.first||''),second:String(existing.second||''),third:String(existing.third||'')},
-          incoming:{first:String(row.primera||''),second:String(row.segunda||''),third:String(row.tercera||'')},
-          source:'enloteria-scraper',
-          sourceUrl:String(row.sourceUrl||'https://enloteria.com/'),
-          createdAt:importedAt,
-          requiresMasterReview:true
-        });
-        continue;
-      }
-      db.results.push({
-        id:Number(`${Date.now()}${String(serial++).padStart(2,'0')}`),
-        lotteryId,
-        lottery:String(row.sorteoNombre||''),
-        date,
-        first:String(row.primera||''),
-        second:String(row.segunda||''),
-        third:String(row.tercera||''),
-        source:'enloteria-scraper',
-        sourceName:'EnLoteria',
-        sourceUrl:String(row.sourceUrl||'https://enloteria.com/'),
-        sourceIds:['enloteria-scraper'],
-        rawHash:String(row.rawHash||''),
-        trustedForPrizes:trustForPrizes,
-        requiresMasterReview:!trustForPrizes,
-        importedAt,
-        updatedAt:importedAt
-      });
-      summary.inserted++;
-    }
-    if(summary.inserted||summary.conflicts){
-      writeDb(db);
-      try{if(typeof wsNotifyPos==='function')wsNotifyPos('results-updated',{source:'enloteria-scraper',summary,runId:context.runId||''});}catch{}
-      try{if(typeof wsNotifyAdmins==='function')wsNotifyAdmins('results-updated',{source:'enloteria-scraper',summary,runId:context.runId||''});}catch{}
-      try{if(typeof wsBroadcast==='function')wsBroadcast({type:'results-updated',source:'enloteria-scraper',summary,at:now()});}catch{}
-    }
-    return summary;
-  },{method:'SYSTEM',path:'/hf46/enloteria-scraper'});
-}
-
-function hf46StartEnLoteriaScraper(){
-  if(globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE)return {disabledBy:'HF47'};
-  if(hf46EnLoteriaScraper) return hf46EnLoteriaScraper.status();
-  hf46EnLoteriaScraper=hf46CreateEnLoteriaScraper({
-    resolveSorteo:hf46ResolveEnLoteriaSorteo,
-    applyToSystem:hf46ApplyEnLoteriaRows,
-    logger:console
-  });
-  return hf46EnLoteriaScraper.start();
-}
-
-setTimeout(()=>{
-  try{hf46StartEnLoteriaScraper();}
-  catch(error){console.error('[ENLOTERIA][START][ERROR]',String(error?.message||error));}
-},20000).unref?.();
-/* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_END */
-
-/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_BEGIN */
-globalThis.__HF47_RESULT_SOURCES_V2_ACTIVE=true;
-const { createResultSourcesV2: hf47CreateResultSourcesV2 } = require('./result-sources-v2');
-let hf47ResultSourcesV2 = null;
-
-function hf47SafeRole(value){
-  return String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
-}
-
-function hf47IsMasterUser(user){
-  if(!user||typeof user!=='object') return false;
-  if(user.isMaster===true||user.master===true||user.superAdmin===true||user.isSuperAdmin===true) return true;
-  const role=hf47SafeRole(user.role||user.type||user.level||user.profile||user.kind);
-  if(['master','adminmaster','superadmin','owner','propietario'].includes(role))return true;
-  if(['admin','administrator','administrador'].includes(role)&&!user.parentId&&!user.parentAdminId&&!user.masterId&&!user.ownerId&&user.isSubadmin!==true)return true;
-  return false;
-}
-
-function hf47RequestTokens(req){
-  const values=[];
-  const auth=String(req?.headers?.authorization||'').trim();
-  if(/^Bearer\s+/i.test(auth)) values.push(auth.replace(/^Bearer\s+/i,''));
-  const cookies=String(req?.headers?.cookie||'').split(';');
-  for(const cookie of cookies){
-    const index=cookie.indexOf('=');
-    if(index>0){
-      const value=decodeURIComponent(cookie.slice(index+1).trim());
-      if(value) values.push(value);
-    }
-  }
-  return [...new Set(values.filter(Boolean))];
-}
-
-function hf47SessionMaster(req){
-  const db=readDb();
-  const tokens=hf47RequestTokens(req);
-  if(!tokens.length) return null;
-  const tokenHashes=new Set(tokens.map(token=>require('crypto').createHash('sha256').update(token).digest('hex')));
-  const collections=[db.sessions,db.adminSessions,db.authSessions,db.tokens].filter(Array.isArray);
-  let session=null;
-  for(const items of collections){
-    session=items.find(item=>{
-      if(!item||typeof item!=='object') return false;
-      const fields=[item.token,item.accessToken,item.sessionId,item.key,item.id,item.value].filter(Boolean).map(String);
-      const hashes=[item.tokenHash,item.hash,item.sha256].filter(Boolean).map(value=>String(value).toLowerCase());
-      return fields.some(value=>tokens.includes(value))||hashes.some(value=>tokenHashes.has(value));
-    });
-    if(session) break;
-  }
-  if(!session) return null;
-  if(hf47IsMasterUser(session)) return session;
-  const userCollections=[db.users,db.admins,db.accounts,db.subadmins].filter(Array.isArray);
-  const pointer=String(session.userId??session.adminId??session.accountId??session.uid??session.username??'');
-  for(const items of userCollections){
-    const user=items.find(item=>String(item?.id??item?.userId??item?.username??'')===pointer);
-    if(hf47IsMasterUser(user)) return user;
-  }
-  return null;
-}
-
-async function hf47RequireMaster(req,res){
-  /* LIZLOTTERY_HF47_V2_AUTH_OFICIAL_BEGIN */
-  try{
-    if(typeof getAuth==='function'){
-      const hf47OfficialAuth=getAuth(req,readDb());
-      if(hf47OfficialAuth&&typeof isSuperAdmin==='function'&&isSuperAdmin(hf47OfficialAuth))return hf47OfficialAuth.user||hf47OfficialAuth;
-    }
-  }catch(error){console.warn('[HF47 V2][AUTH OFICIAL]',String(error?.message||error));}
-  /* LIZLOTTERY_HF47_V2_AUTH_OFICIAL_END */
-  let user=null;
-  try{if(typeof getAuthUser==='function')user=await getAuthUser(req);}catch{}
-  try{if(!user&&typeof authUser==='function')user=await authUser(req);}catch{}
-  try{if(!user&&typeof currentUser==='function')user=await currentUser(req);}catch{}
-  if(!hf47IsMasterUser(user)) user=hf47SessionMaster(req);
-  if(!hf47IsMasterUser(user)){
-    send(res,401,{ok:false,code:'MASTER_AUTH_REQUIRED',message:'Inicia sesión como Administrador Master para configurar las fuentes.'});
-    return null;
-  }
-  return user;
-}
-
-function hf47ReadJsonBody(req,limit=1024*1024){
-  return new Promise((resolve,reject)=>{
-    let body='';
-    req.on('data',chunk=>{
-      body+=chunk;
-      if(Buffer.byteLength(body)>limit){reject(new Error('CUERPO_DEMASIADO_GRANDE'));req.destroy();}
-    });
-    req.on('end',()=>{
-      if(!body.trim())return resolve({});
-      try{resolve(JSON.parse(body));}catch{reject(new Error('JSON_INVALIDO'));}
-    });
-    req.on('error',reject);
-  });
-}
-
-async function hf47ApplyAcceptedResult(candidate){
-  return enqueueSerializedMutation(async()=>{
-    const db=readDb();
-    db.results ||= [];
-    db.resultConflicts ||= [];
-    const lotteryId=Number(candidate.lotteryId||0);
-    const date=String(candidate.date||'');
-    const first=String(candidate.first||'');
-    const second=String(candidate.second||'');
-    const third=String(candidate.third||'');
-    const matching=(db.results||[]).filter(row=>Number(row.lotteryId)===lotteryId&&String(row.date||'')===date);
-    const same=matching.filter(row=>String(row.first||'')===first&&String(row.second||'')===second&&String(row.third||'')===third);
-    if(same.length){
-      const keeper=same[0];
-      keeper.source='result-sources-v2';
-      keeper.sourceName='Validación multifuente';
-      keeper.sourceIds=(candidate.evidence||[]).flatMap(group=>group.sources||[]).filter(Boolean);
-      keeper.trustedForPrizes=true;
-      keeper.requiresMasterReview=false;
-      keeper.consensusConfidence=Number(candidate.confidence||0);
-      keeper.consensusConfirmations=Number(candidate.confirmationCount||0);
-      keeper.updatedAt=now();
-      const removeSet=new Set(same.slice(1));
-      db.results=db.results.filter(row=>!removeSet.has(row));
-      writeDb(db);
-      return {inserted:0,duplicates:matching.length,deduplicated:Math.max(0,same.length-1),conflicts:0};
-    }
-    if(matching.length&&candidate.manual===true){
-      db.results=db.results.filter(row=>!(Number(row.lotteryId)===lotteryId&&String(row.date||'')===date));
-      db.results.push({
-        id:Number(`${Date.now()}${String(lotteryId).slice(-3).padStart(3,'0')}`),lotteryId,lottery:String(candidate.lotteryName||''),date,first,second,third,
-        source:'result-sources-v2-master',sourceName:'Resolución del Master',sourceIds:['master'],trustedForPrizes:true,requiresMasterReview:false,
-        consensusConfidence:1,consensusConfirmations:1,importedAt:now(),updatedAt:now()
-      });
-      writeDb(db);
-      return {inserted:1,replaced:matching.length,duplicates:0,deduplicated:Math.max(0,matching.length-1),conflicts:0};
-    }
-    if(matching.length){
-      const conflictId=`hf47-${Date.now()}-${lotteryId}`;
-      const already=(db.resultConflicts||[]).some(item=>String(item.id)===conflictId||(
-        Number(item.lotteryId)===lotteryId&&String(item.date||'')===date&&
-        String(item.incoming?.first||'')===first&&String(item.incoming?.second||'')===second&&String(item.incoming?.third||'')===third
-      ));
-      if(!already){
-        db.resultConflicts.push({
-          id:conflictId,lotteryId,lottery:String(candidate.lotteryName||''),date,
-          existing:matching.map(row=>({first:String(row.first||''),second:String(row.second||''),third:String(row.third||''),source:String(row.source||'')})),
-          incoming:{first,second,third},source:'result-sources-v2',evidence:candidate.evidence||[],
-          confidence:Number(candidate.confidence||0),createdAt:now(),requiresMasterReview:true
-        });
-        writeDb(db);
-      }
-      return {inserted:0,duplicates:0,deduplicated:0,conflicts:1};
-    }
-    db.results.push({
-      id:Number(`${Date.now()}${String(lotteryId).slice(-3).padStart(3,'0')}`),
-      lotteryId,lottery:String(candidate.lotteryName||''),date,first,second,third,
-      source:'result-sources-v2',sourceName:'Validación multifuente',sourceIds:(candidate.evidence||[]).flatMap(group=>group.sources||[]).filter(Boolean),
-      trustedForPrizes:true,requiresMasterReview:false,consensusConfidence:Number(candidate.confidence||0),
-      consensusConfirmations:Number(candidate.confirmationCount||0),importedAt:now(),updatedAt:now()
-    });
-    writeDb(db);
-    try{if(typeof wsNotifyPos==='function')wsNotifyPos('results-updated',{source:'result-sources-v2',lotteryId,date});}catch{}
-    try{if(typeof wsNotifyAdmins==='function')wsNotifyAdmins('results-updated',{source:'result-sources-v2',lotteryId,date});}catch{}
-    return {inserted:1,duplicates:0,deduplicated:0,conflicts:0};
-  },{method:'SYSTEM',path:'/hf47/result-sources-v2'});
-}
-
-function hf47StartResultSourcesV2(){
-  if(hf47ResultSourcesV2) return hf47ResultSourcesV2.status();
-  hf47ResultSourcesV2=hf47CreateResultSourcesV2({
-    listLotteries:async()=>{
-      const db=readDb();
-      return (db.lotteries||[]).map(item=>({id:Number(item.id),name:String(item.name||''),active:item.active!==false}));
-    },
-    legacySources:async()=>{
-      const db=readDb();
-      return (db.resultSources||[]).map(item=>({...item}));
-    },
-    applyAccepted:hf47ApplyAcceptedResult,
-    logger:console
-  });
-  return hf47ResultSourcesV2.start();
-}
-
-setTimeout(()=>{
-  try{hf47StartResultSourcesV2();}
-  catch(error){console.error('[HF47][START][ERROR]',String(error?.message||error));}
-},25000).unref?.();
-/* LIZLOTTERY_HF47_RESULT_SOURCES_V2_END */
 
 const coreRequestHandler=async(req,res)=>{
   securityHeaders(req,res);
@@ -14025,192 +12513,11 @@ const coreRequestHandler=async(req,res)=>{
   if(url.pathname.startsWith('/pos/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   if(url.pathname.startsWith('/shared/')) return serveFile(req,res,path.join(ROOT,url.pathname));
   // Salud pública mínima: conectividad y reloj. Los diagnósticos internos requieren sesión Master.
-  if(url.pathname==='/api/results/sync-dates' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'results:create');
-    if(!auth)return;
-
-    const body=await readBody(req);
-    const dates=vf196NormalizeDates(
-      Array.isArray(body?.dates)?body.dates:body?.date,
-      db,
-      31
-    );
-
-    if(!dates.length){
-      return send(res,400,{
-        ok:false,
-        code:'RESULT_SYNC_DATE_REQUIRED',
-        message:'Seleccione al menos una fecha válida'
-      });
-    }
-
-    const sync=await vf196SyncResultDates(dates,auth.user);
-
-    return send(
-      res,
-      sync.ok===false?502:200,
-      {
-        ok:sync.ok!==false,
-        sync
-      }
-    );
-  }
-
-  if(url.pathname==='/api/hf75-status'){
-    const today=systemDateKey(now(),db);
-
-    const hubSource=(db.resultSources||[]).find(source=>
-      String(source?.systemKey||'').trim().toLowerCase()==='liz-result-hub'
-    );
-
-    const autoEnloteriaPresent=(db.resultSources||[]).some(source=>
-      source?.systemManaged===true&&
-      String(source?.systemKey||'').trim().toLowerCase()==='enloteria'
-    );
-
-    const deletedKeys=new Set(
-      (Array.isArray(db.settings?.deletedSystemResultSourceKeys)
-        ? db.settings.deletedSystemResultSourceKeys
-        : []
-      ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
-    );
-
-    let hubCheck={
-      ok:false,
-      status:0,
-      jsonValid:false,
-      rows:0,
-      recognized:0,
-      rejected:0,
-      date:today,
-      message:hubSource?'':'Fuente LIZ Result Hub no encontrada'
-    };
-
-    if(hubSource){
-      try{
-        const fetched=await vf189FetchSourcePayload(
-          JSON.parse(JSON.stringify(hubSource)),
-          today
-        );
-
-        let jsonValid=false,rows=0,recognized=0,rejected=0;
-
-        if(fetched.ok){
-          try{
-            const json=JSON.parse(String(fetched.text||''));
-            jsonValid=true;
-            const rawRows=Array.isArray(json)
-              ? json
-              : (Array.isArray(json?.results)
-                  ? json.results
-                  : (Array.isArray(json?.resultados)
-                      ? json.resultados
-                      : (Array.isArray(json?.data)?json.data:[])));
-            rows=rawRows.length;
-
-            const clone=JSON.parse(JSON.stringify(db));
-            clone.__vfPreview=true;
-            const parsed=parseSourcePayload(
-              clone,
-              fetched.text,
-              {
-                ...hubSource,
-                url:fetched.requestedUrl||hubSource.url
-              }
-            );
-
-            recognized=(parsed.results||[])
-              .filter(item=>String(item?.date||'')===today)
-              .length;
-            rejected=(parsed.rejected||[]).length;
-          }catch{}
-        }
-
-        hubCheck={
-          ok:fetched.ok===true&&jsonValid,
-          status:Number(fetched.status||0),
-          jsonValid,
-          rows,
-          recognized,
-          rejected,
-          date:today,
-          message:fetched.ok?'':String(fetched.message||'Error de Result Hub')
-        };
-      }catch(error){
-        hubCheck={
-          ok:false,
-          status:0,
-          jsonValid:false,
-          rows:0,
-          recognized:0,
-          rejected:0,
-          date:today,
-          message:String(error?.message||error)
-        };
-      }
-    }
-
-    return send(res,200,{
-      ok:true,
-      repair:'HF75',
-      resultHub:{
-        configured:!!hubSource,
-        active:hubSource?.active===true,
-        priority:Number(hubSource?.priority||0),
-        template:String(hubSource?.url||''),
-        lastRunAt:hubSource?.lastRunAt||null,
-        lastStatus:String(hubSource?.lastStatus||''),
-        lastImported:Number(hubSource?.lastImported||0),
-        lastRejected:Number(hubSource?.lastRejected||0),
-        check:hubCheck
-      },
-      enloteriaDefaultEnabled:false,
-      autoEnloteriaPresent,
-      enloteriaTombstoned:deletedKeys.has('enloteria'),
-      systemDeleteTombstones:true,
-      dateSyncEnabled:true,
-      hf74ApiPreserved:true,
-      hf73DnsPreserved:true,
-      serverTime:now()
-    });
-  }
-
-  if(url.pathname==='/api/hf74-status'){
-    return send(res,200,{
-      ok:true,
-      repair:'HF74',
-      apiSources:true,
-      apiType:'api-json',
-      method:'GET',
-      jsonMapping:true,
-      preview:true,
-      manualTest:true,
-      autoSync:true,
-      compare:true,
-      authMode:'none',
-      serverTime:now()
-    });
-  }
-  if(url.pathname==='/api/hf73-status'){
-    const rs=resultSyncStatus(db);
-    return send(res,200,{
-      ok:true,
-      repair:'HF73',
-      serverReady:rs.serverReady===true,
-      state:String(rs.state||''),
-      activeSourceCount:Number(rs.activeSourceCount||0),
-      lastAttemptAt:rs.lastAttemptAt||null,
-      lastSyncAt:rs.lastSyncAt||null,
-      lastSummary:rs.lastSummary||null,
-      hasError:!!rs.lastError,
-      serverTime:now()
-    });
-  }
   if(url.pathname==='/api/health'){
     res.setHeader('Cache-Control','no-store, max-age=0');
     res.setHeader('Pragma','no-cache');
     const serverTime=now();
-    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4',deviceThemeManager:'HF14',deviceThemeNative:'HF14',hoverPulseFix:'HF14',deviceThemeRuntimeSync:'HF15',resultsRuntimeSync:'HF15',androidThemeLayoutSafety:'HF15'});
+    return send(res,200,{ok:true,status:'ok',service:'lizlottery',time:serverTime,serverTime,serverTimeEpochMs:Date.now(),clockSource:'SERVER',systemTimeZone:utcOffsetLabel(systemUtcOffsetMinutes(db)),systemUtcOffsetMinutes:systemUtcOffsetMinutes(db),version:BUILD_VERSION,serverReady:runtimeSchedulersStarted,resultSourcesModule:'removed-hf77a',ticketPaymentVerification:'HF7',partialPrizePayment:'HF7',sessionContinuity:'HF9',sessionPrintContinuity:'HF9',ticketEditReplace:'HF8',ticketCancelNotice:'HF8',ticketLotteryRemoval:'HF9',posLimitsPolicy:'HF10',specialLimitUsage:'HF10',lowResourceOptimization:'HF11',liveRuntimeSync:'HF11',lightweightRevision:'HF11',adminDesignSystem:'HF13',adminVisualBase:'HF13',adminDesignArchive:'HF13',adminNewThemes:'PHASE2',adminDesignManager:'PHASE3',adminVisualCoverage:'PHASE4',deviceThemeManager:'HF14',deviceThemeNative:'HF14',hoverPulseFix:'HF14',deviceThemeRuntimeSync:'HF15',resultsRuntimeSync:'HF15',androidThemeLayoutSafety:'HF15'});
   }
   if(url.pathname==='/api/pos/theme' && req.method==='GET') return send(res,200,{ok:true,version:BUILD_VERSION,buildId:BUILD_ID,revision:settingsRevisionOf(db),data:posDesignWsPayload(db.settings)});
   if(url.pathname==='/api/runtime' && req.method==='GET'){
@@ -14851,8 +13158,8 @@ const coreRequestHandler=async(req,res)=>{
     const visiblePermissions=isSuperAdmin(auth)?db.permissions:effectivePerms(auth);
     const visibleServices=isSuperAdmin(auth)?ADMIN_SERVICE_DEFS:ADMIN_SERVICE_DEFS.filter(d=>!d.masterOnly);
     const syncStatus=resultSyncStatus(db);
-    if(isSubAdmin(auth)){syncStatus.wsClients=wsStatsForAuth(db,auth).total;syncStatus.activeSourceCount=undefined;syncStatus.lastSourceUsed='';}
-    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, resultSources:isSuperAdmin(auth)?(db.resultSources||[]):[], resultSourceLogs:isSuperAdmin(auth)?(db.resultSourceLogs||[]).slice(0,100):[], adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, pending:tickets.filter(t=>['PENDIENTE','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,localDeviceOnly:!!scope?.localDeviceOnly,localDevice:scope?.localDevice||null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
+    if(isSubAdmin(auth)){syncStatus.wsClients=wsStatsForAuth(db,auth).total;}
+    return send(res,200,{ok:true, dataRevision:dataRevisionOf(db), settingsRevision:settingsRevisionOf(db), resultRevision:resultRevisionOf(db), resultSync:syncStatus, syncToken:`${dataRevisionOf(db)}:${settingsRevisionOf(db)}:${resultRevisionOf(db)}`, serverTime:now(), settings, specialLimits, adminDesign:effectiveAdminDesign(db,user), adminDesigns:isSuperAdmin(auth)?(db.settings.adminDesignTemplates||[]):[], resultConflicts:isSuperAdmin(auth)?(db.resultConflicts||[]).filter(x=>x.status==='PENDIENTE'):[], user:user?safeUser(user):null, role, permissions:visiblePermissions, roles:visibleRoles, adminServices:visibleServices, users, sessions:sessions.map(sessionPublicInfo), branches, devices, lotteries, tickets, results, payments, cashMovements, cashSessions, customers, dailyClosures, printers, printQueue, audit, stats:{tickets:tickets.length,sold:tickets.reduce((a,t)=>a+ticketSold(t),0), prizes:tickets.reduce((a,t)=>a+ticketPrize(t),0), paid:payments.reduce((a,p)=>a+Number(p.amount||0),0), canceled:tickets.filter(t=>t.status==='ANULADO').length, winners:tickets.filter(t=>['GANADOR','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, pending:tickets.filter(t=>['PENDIENTE','GANADOR_PARCIAL','PAGO_PARCIAL'].includes(String(t.status||'').toUpperCase())).length, users:users.filter(u=>Number(u.id)!==Number(user.id)).length, activeUsers:users.filter(u=>Number(u.id)!==Number(user.id)&&u.active&&!u.blocked).length, branches:branches.length, devices:devices.length, lotteries:lotteries.length, results:results.length}, auditArchiveCount:isSuperAdmin(auth)?(db.auditArchive||[]).length:0, deletedTicketsArchiveCount:isSuperAdmin(auth)?(db.deletedTicketsArchive||[]).length:0, recoveryLogCount:isSuperAdmin(auth)?(db.recoveryLog||[]).length:0, limits:subAdminLimitState(db,auth), scope:{isSubAdmin:isSubAdmin(auth),branchIds:scopedBranchIds(auth),ownerUserId:isSubAdmin(auth)?auth.user.id:null,localDeviceOnly:!!scope?.localDeviceOnly,localDevice:scope?.localDevice||null,independentWorkspace:isSubAdmin(auth),cleanWorkspace:isSubAdmin(auth),interfaceTheme:isSubAdmin(auth)?normalizeSubAdminTheme(auth.user.adminTheme):'master',interfaceDesignId:effectiveAdminDesign(db,user)?.id||''}});
   }
   if(url.pathname==='/api/master/subadmins' && req.method==='GET'){
     const auth=getAuth(req,db);
@@ -15601,14 +13908,13 @@ const coreRequestHandler=async(req,res)=>{
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Administrador Master puede eliminar loterías'});
     const item=db.lotteries.find(x=>Number(x.id)===Number(lotteryPatch[1]));if(!item)return send(res,404,{ok:false,message:'Lotería no encontrada'});if((db.lotteries||[]).length<=1)return send(res,409,{ok:false,message:'No se puede eliminar la última lotería del sistema'});
     const b=await readBody(req);if(!verifyPassword(String(b.password||''),auth.user.password))return send(res,401,{ok:false,code:'BAD_MASTER_PASSWORD',message:'Contraseña Master incorrecta'});if(String(b.confirmation||'').trim()!==String(item.name||'').trim())return send(res,400,{ok:false,code:'LOTTERY_CONFIRMATION_MISMATCH',message:`Escriba exactamente el nombre: ${item.name}`});
-    const backup=createBackupSnapshot(db,{prefix:'pre-lottery-delete-v188'}),id=Number(item.id);let userAssignments=0,pairs=0,limits=0,sources=0,aliases=0;
+    const backup=createBackupSnapshot(db,{prefix:'pre-lottery-delete-v188'}),id=Number(item.id);let userAssignments=0,pairs=0,limits=0,aliases=0;
     for(const u of (db.users||[])){const before=(u.allowedLotteryIds||[]).length;u.allowedLotteryIds=(u.allowedLotteryIds||[]).map(Number).filter(x=>x!==id);userAssignments+=before-u.allowedLotteryIds.length;const cleanPairs=list=>(list||[]).filter(p=>Number(p.a??p[0])!==id&&Number(p.b??p[1])!==id);const a=(u.superPalePairs||[]).length,bp=(u.superPaleBlockedPairs||[]).length;u.superPalePairs=cleanPairs(u.superPalePairs);u.superPaleBlockedPairs=cleanPairs(u.superPaleBlockedPairs);pairs+=(a-u.superPalePairs.length)+(bp-u.superPaleBlockedPairs.length)}
     const cleanGlobal=list=>(list||[]).filter(p=>Number(p.a??p[0])!==id&&Number(p.b??p[1])!==id);pairs+=(db.settings.superPalePairs||[]).length-cleanGlobal(db.settings.superPalePairs).length;pairs+=(db.settings.superPaleBlockedPairs||[]).length-cleanGlobal(db.settings.superPaleBlockedPairs).length;db.settings.superPalePairs=cleanGlobal(db.settings.superPalePairs);db.settings.superPaleBlockedPairs=cleanGlobal(db.settings.superPaleBlockedPairs);
     const oldLimits=(db.specialLimits||[]).length;db.specialLimits=(db.specialLimits||[]).filter(r=>String(r.lotteryId||'all')==='all'||Number(r.lotteryId)!==id);limits=oldLimits-db.specialLimits.length;
-    for(const src of (db.resultSources||[])){if(Number(src.lotteryId)===id){src.lotteryId=null;sources++}if(Number(src.defaultLottery)===id){src.defaultLottery=null;sources++}}
     const oldAliases=(db.resultLotteryAliases||[]).length;db.resultLotteryAliases=(db.resultLotteryAliases||[]).filter(a=>Number(a.lotteryId)!==id);aliases=oldAliases-db.resultLotteryAliases.length;
-    db.lotteries=db.lotteries.filter(x=>Number(x.id)!==id);audit(db,'LOTTERY_DELETE',`${item.name} · historial conservado`,auth.user.username,{lotteryId:id,backup:backup.name,userAssignments,pairs,limits,sources,aliases});writeDb(db);wsEmitSyncRefresh();
-    return send(res,200,{ok:true,message:'Lotería eliminada. Los tickets y resultados históricos se conservaron.',backup:{name:backup.name,sha256:backup.sha256},data:{id,name:item.name,userAssignments,pairs,limits,sources,aliases,historicalTickets:(db.tickets||[]).filter(t=>(t.plays||[]).some(p=>Number(p.lotteryId)===id||Number(p.linkedLotteryId||p.lotteryId2||0)===id)).length,historicalResults:(db.results||[]).filter(r=>Number(r.lotteryId)===id).length}});
+    db.lotteries=db.lotteries.filter(x=>Number(x.id)!==id);audit(db,'LOTTERY_DELETE',`${item.name} · historial conservado`,auth.user.username,{lotteryId:id,backup:backup.name,userAssignments,pairs,limits,aliases});writeDb(db);wsEmitSyncRefresh();
+    return send(res,200,{ok:true,message:'Lotería eliminada. Los tickets y resultados históricos se conservaron.',backup:{name:backup.name,sha256:backup.sha256},data:{id,name:item.name,userAssignments,pairs,limits,aliases,historicalTickets:(db.tickets||[]).filter(t=>(t.plays||[]).some(p=>Number(p.lotteryId)===id||Number(p.linkedLotteryId||p.lotteryId2||0)===id)).length,historicalResults:(db.results||[]).filter(r=>Number(r.lotteryId)===id).length}});
   }
   if(url.pathname==='/api/schedules/apply-all' && req.method==='PATCH'){
     const auth=requirePerm(req,res,db,'schedules:update'); if(!auth) return; const b=await readBody(req);
@@ -15896,98 +14202,7 @@ const coreRequestHandler=async(req,res)=>{
     return send(res,200,{ok:true,data:{code:t.code,thermal,reprintOnly:true}});
   }
 
-  /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_BEGIN */
-  if (url.pathname === '/api/results/winner-parser-health' && req.method === 'GET') {
-    const freshDb = readDb();
-    return send(res, 200, {
-      ok: true,
-      marker: 'HF45-WINNING-NUMBERS-AUTO-PARSER',
-      parser: { ...hf45WinningParserStats },
-      activeSourceCount: typeof hf44AssociatedSources === 'function' ? hf44AssociatedSources(freshDb).length : 0,
-      lastAssociatedSummary: hf44AssociatedLastSummary || freshDb.settings?.lastResultSyncSummary || null,
-      serverTime: now()
-    });
-  }
-  /* LIZLOTTERY_HF45_WINNING_NUMBERS_ROUTE_END */
-  /* LIZLOTTERY_HF47_RESULT_SOURCES_V2_ROUTE_BEGIN */
-  if(url.pathname==='/admin/result-sources-v2.html'&&req.method==='GET'){
-    try{
-      const page=require('fs').readFileSync(require('path').join(__dirname,'..','admin','result-sources-v2.html'));
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
-      res.end(page);return;
-    }catch(error){return send(res,404,{ok:false,message:'Módulo de fuentes no encontrado'});}
-  }
-  if(url.pathname==='/api/results/sources-v2-health'&&req.method==='GET'){
-    return send(res,200,{ok:true,marker:'LIZLOTTERY_HF47_RESULT_SOURCES_V2',module:hf47ResultSourcesV2?hf47ResultSourcesV2.status():{started:false},serverTime:now()});
-  }
-  if(url.pathname==='/api/master/result-sources-v2'&&req.method==='GET'){
-    const actor=await hf47RequireMaster(req,res);if(!actor)return;
-    try{if(!hf47ResultSourcesV2)hf47StartResultSourcesV2();return send(res,200,{ok:true,...await hf47ResultSourcesV2.getState()});}
-    catch(error){return send(res,500,{ok:false,message:String(error?.message||error)});}
-  }
-  if(url.pathname==='/api/master/result-sources-v2'&&req.method==='POST'){
-    const actor=await hf47RequireMaster(req,res);if(!actor)return;
-    try{
-      if(!hf47ResultSourcesV2)hf47StartResultSourcesV2();
-      const body=await hf47ReadJsonBody(req);
-      const action=String(body.action||'');
-      let result;
-      if(action==='save-source')result=await hf47ResultSourcesV2.saveSource(body.source||{});
-      else if(action==='remove-source')result=await hf47ResultSourcesV2.removeSource(String(body.sourceId||''));
-      else if(action==='test-source')result=await hf47ResultSourcesV2.testSource(body.source||{});
-      else if(action==='sync-source')result=await hf47ResultSourcesV2.syncSourceById(String(body.sourceId||''));
-      else if(action==='sync-all')result=await hf47ResultSourcesV2.syncAll('manual-master');
-      else if(action==='save-mapping')result=await hf47ResultSourcesV2.saveMapping(body.mapping||{});
-      else if(action==='resolve-consensus')result=await hf47ResultSourcesV2.resolveConsensus(body.resolution||{});
-      else return send(res,400,{ok:false,message:'ACCIÓN_NO_RECONOCIDA'});
-      return send(res,200,{ok:true,result});
-    }catch(error){return send(res,400,{ok:false,message:String(error?.message||error)});}
-  }
-  /* LIZLOTTERY_HF47_RESULT_SOURCES_V2_ROUTE_END */
-  /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_ROUTE_BEGIN */
-  if(url.pathname==='/api/results/enloteria-health' && req.method==='GET'){
-    return send(res,200,{
-      ok:true,
-      marker:'LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_POSTGRES',
-      scraper:hf46EnLoteriaScraper?hf46EnLoteriaScraper.status():{started:false,lastStatus:'starting'},
-      trustForPrizes:envBool('VF_ENLOTERIA_TRUST_FOR_PRIZES',false),
-      serverTime:now()
-    });
-  }
-  /* LIZLOTTERY_HF46_ENLOTERIA_SCRAPER_ROUTE_END */
-  /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_BEGIN */
-  if (url.pathname === '/api/results/live-associated-health' && req.method === 'GET') {
-    const freshDb = readDb();
-    return send(res, 200, {
-      ok: true,
-      marker: 'HF44-RESULTS-ASSOCIATED-URLS',
-      activeSourceCount: hf44AssociatedSources(freshDb).length,
-      lastRefreshAt: hf44AssociatedLastAt || null,
-      lastSummary: hf44AssociatedLastSummary || null,
-      serverTime: now()
-    });
-  }
-  if (url.pathname === '/api/results/live-associated' && req.method === 'GET') {
-    const auth = requirePerm(req, res, db, 'results:read');
-    if (!auth) return;
-    const force = String(url.searchParams.get('force') || '') === '1';
-    const refresh = await hf44RefreshAssociatedResults(force);
-    const freshDb = readDb();
-    const filters = resultSearchFiltersFromUrl(url);
-    const data = filterCurrentResultsV189(freshDb, filters);
-    const ok = refresh.ok !== false || data.length > 0;
-    return send(res, ok ? 200 : 502, {
-      ok,
-      data,
-      total: data.length,
-      filters,
-      refresh,
-      dataRevision: dataRevisionOf(freshDb),
-      resultRevision: resultRevisionOf(freshDb),
-      serverTime: now()
-    });
-  }
-  /* LIZLOTTERY_HF44_ASSOCIATED_RESULTS_ROUTE_END */
+
 
   if(url.pathname==='/api/results/search' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'results:read'); if(!auth)return;
@@ -16484,7 +14699,7 @@ const coreRequestHandler=async(req,res)=>{
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede analizar el sistema'});return send(res,200,{ok:true,data:systemLogicAnalysis(db)});
   }
   if(url.pathname==='/api/master/system-analysis/repair' && req.method==='POST'){
-    const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede reparar el sistema'});const b=await readBody(req);if(!verifyPassword(String(b.password||''),auth.user.password))return send(res,401,{ok:false,code:'BAD_MASTER_PASSWORD',message:'Contraseña Master incorrecta'});const backup=createBackupSnapshot(db,{prefix:'pre-safe-repair-v185'});const report=repairSafeSystemLogic(db,auth);audit(db,'SYSTEM_SAFE_REPAIR',`Sesiones ${report.repaired.expiredSessions} · duplicados ${report.repaired.duplicateResultsRemoved} · fuentes ${report.repaired.sourcesDeactivated}`,auth.user.username);db.recoveryLog ||= [];db.recoveryLog.unshift({id:uid(),type:'SYSTEM_SAFE_REPAIR',backup:backup.name,sha256:backup.sha256,actor:auth.user.username,report:report.repaired,createdAt:now()});writeDb(db);wsEmitSyncRefresh();return send(res,200,{ok:true,message:'Reparaciones seguras aplicadas',backup:{name:backup.name,sha256:backup.sha256},data:report});
+    const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede reparar el sistema'});const b=await readBody(req);if(!verifyPassword(String(b.password||''),auth.user.password))return send(res,401,{ok:false,code:'BAD_MASTER_PASSWORD',message:'Contraseña Master incorrecta'});const backup=createBackupSnapshot(db,{prefix:'pre-safe-repair-v185'});const report=repairSafeSystemLogic(db,auth);audit(db,'SYSTEM_SAFE_REPAIR',`Sesiones ${report.repaired.expiredSessions} · duplicados ${report.repaired.duplicateResultsRemoved}`,auth.user.username);db.recoveryLog ||= [];db.recoveryLog.unshift({id:uid(),type:'SYSTEM_SAFE_REPAIR',backup:backup.name,sha256:backup.sha256,actor:auth.user.username,report:report.repaired,createdAt:now()});writeDb(db);wsEmitSyncRefresh();return send(res,200,{ok:true,message:'Reparaciones seguras aplicadas',backup:{name:backup.name,sha256:backup.sha256},data:report});
   }
   if(url.pathname==='/api/master/system-clean/preview' && req.method==='POST'){
     const auth=getAuth(req,db);if(!auth)return send(res,401,{ok:false,message:'Sesión inválida o vencida'});if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede limpiar el sistema'});const b=await readBody(req);const selection=normalizeSystemCleanSelection(b.selection);if(!selection.length)return send(res,400,{ok:false,message:'Seleccione al menos una categoría'});for(const [k,v] of systemCleanPreviewCache)if(Date.now()-Number(v.createdMs||0)>SYSTEM_CLEAN_PREVIEW_TTL_MS)systemCleanPreviewCache.delete(k);const token=crypto.randomBytes(24).toString('hex');const fingerprint=crypto.createHash('sha256').update(JSON.stringify(selection)).digest('hex');systemCleanPreviewCache.set(token,{createdMs:Date.now(),userId:auth.user.id,sessionId:auth.session.id,fingerprint,selection});return send(res,200,{ok:true,previewToken:token,expiresInSeconds:300,selection,counts:systemCleanCounts(db,selection),confirmationPhrase:SYSTEM_CLEAN_CONFIRM_PHRASE,preserved:['Contraseña y usuario del Master actual','Roles y permisos esenciales','Catálogo de loterías y horarios','Diseños visuales y configuración del POS/APK','Backups locales']});
@@ -16494,315 +14709,6 @@ const coreRequestHandler=async(req,res)=>{
   }
 
   // V185: la vista en vivo crea el token de confirmación usando exactamente la misma lectura mostrada.
-    // ==================== LIZLOTTERY_FUENTES_DEFINITIVO_HF72 ====================
-  // Sin limite 12. Lectura por lotes. Comparar NO importa resultados.
-  // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
-  if(url.pathname==='/api/result-sources/compare-fast' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
-    const b=await readBody(req);
-    const requested=new Set((Array.isArray(b.sourceIds)?b.sourceIds:[]).map(x=>String(x)));
-    let sources=[...(db.resultSources||[])];
-    if(requested.size)sources=sources.filter(source=>requested.has(String(source.id)));
-    // HF72: sin limite artificial de fuentes.
-
-    if(!sources.length){
-      return send(res,200,{
-        ok:true,
-        generatedAt:now(),
-        sources:[],
-        groups:[],
-        summary:{configured:0,readable:0,withResults:0,groups:0,differences:0,fullAgreements:0}
-      });
-    }
-
-    const readOne=async(source)=>{
-      const started=Date.now();
-      try{
-        const preview=await fetchSourcePreviewData(db,source);
-        return {
-          sourceId:String(source.id),
-          sourceName:String(source.name||'Fuente'),
-          url:String(source.url||''),
-          active:source.active!==false,
-          ok:preview.ok===true,
-          message:preview.ok===true
-            ? ((preview.candidates||[]).length?'Resultados detectados':'Pagina leida, sin resultados detectados')
-            : String(preview.message||'No se pudo leer'),
-          status:Number(preview.status||0),
-          durationMs:Date.now()-started,
-          candidates:Array.isArray(preview.candidates)?preview.candidates:[],
-          rejected:Array.isArray(preview.rejected)?preview.rejected.slice(0,20):[],
-          textPreview:String(preview.previewText||'').slice(0,1200)
-        };
-      }catch(e){
-        return {
-          sourceId:String(source.id),
-          sourceName:String(source.name||'Fuente'),
-          url:String(source.url||''),
-          active:source.active!==false,
-          ok:false,
-          message:String(e?.message||e||'Error leyendo la fuente'),
-          status:0,
-          durationMs:Date.now()-started,
-          candidates:[],
-          rejected:[],
-          textPreview:''
-        };
-      }
-    };
-
-    // HF72: todas las fuentes en lotes de 4 para proteger Render.
-    const snapshots=[];
-    const concurrency=4;
-    for(let i=0;i<sources.length;i+=concurrency){
-      const batch=await Promise.all(sources.slice(i,i+concurrency).map(readOne));
-      snapshots.push(...batch);
-    }
-    const groupMap=new Map();
-
-    for(const snap of snapshots){
-      for(const c of (snap.candidates||[])){
-        const drawPart=String(c.drawTime||c.drawName||'default').trim().toLowerCase();
-        const key=[String(c.lotteryId||c.lottery||''),String(c.date||''),drawPart].join('|');
-        const sig=[String(c.first||''),String(c.second||''),String(c.third||'')].join('-');
-        if(!key.replace(/[|]/g,'').trim()||!sig.replace(/-/g,'').trim())continue;
-
-        let group=groupMap.get(key);
-        if(!group){
-          group={
-            key,
-            lotteryId:c.lotteryId||null,
-            lottery:c.lottery||String(c.lotteryId||''),
-            date:c.date||'',
-            drawTime:c.drawTime||'',
-            drawName:c.drawName||'',
-            sourceIds:new Set(),
-            variants:new Map()
-          };
-          groupMap.set(key,group);
-        }
-
-        group.sourceIds.add(snap.sourceId);
-
-        let variant=group.variants.get(sig);
-        if(!variant){
-          variant={
-            signature:sig,
-            first:c.first||'',
-            second:c.second||'',
-            third:c.third||'',
-            sourceIds:[],
-            sourceNames:[]
-          };
-          group.variants.set(sig,variant);
-        }
-
-        if(!variant.sourceIds.includes(snap.sourceId)){
-          variant.sourceIds.push(snap.sourceId);
-          variant.sourceNames.push(snap.sourceName);
-        }
-      }
-    }
-
-    const groups=[...groupMap.values()].map(group=>{
-      const variants=[...group.variants.values()]
-        .map(v=>({...v,count:v.sourceIds.length}))
-        .sort((a,b)=>b.count-a.count);
-
-      return {
-        key:group.key,
-        lotteryId:group.lotteryId,
-        lottery:group.lottery,
-        date:group.date,
-        drawTime:group.drawTime,
-        drawName:group.drawName,
-        totalSourcesWithResult:group.sourceIds.size,
-        variants,
-        agreement:variants.length===1?'FULL':'DIFFERENT'
-      };
-    }).sort((a,b)=>
-      String(b.date||'').localeCompare(String(a.date||'')) ||
-      String(a.lottery||'').localeCompare(String(b.lottery||''))
-    );
-
-    const readable=snapshots.filter(x=>x.ok).length;
-    const withResults=snapshots.filter(x=>x.ok&&(x.candidates||[]).length).length;
-    const differences=groups.filter(x=>x.agreement==='DIFFERENT').length;
-    const fullAgreements=groups.filter(x=>x.agreement==='FULL'&&x.totalSourcesWithResult>1).length;
-
-    return send(res,200,{
-      ok:true,
-      generatedAt:now(),
-      sources:snapshots,
-      groups,
-      summary:{
-        configured:sources.length,
-        readable,
-        withResults,
-        groups:groups.length,
-        differences,
-        fullAgreements
-      }
-    });
-  }
-  // ==================== FIN LIZLOTTERY_FUENTES_V2_COMPARE_FAST ====================
-  // ==================== LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
-  if(url.pathname==='/api/result-sources/compare' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
-    const b=await readBody(req);
-    const requested=new Set((Array.isArray(b.sourceIds)?b.sourceIds:[]).map(x=>String(x)));
-    let sources=[...(db.resultSources||[])];
-    if(requested.size)sources=sources.filter(source=>requested.has(String(source.id)));
-    sources=sources.slice(0,30);
-    if(!sources.length)return send(res,200,{ok:true,sources:[],groups:[],summary:{configured:0,readable:0,withResults:0,groups:0,differences:0,fullAgreements:0}});
-
-    const snapshots=[];
-    for(const source of sources){
-      try{
-        const preview=await fetchSourcePreviewData(db,source);
-        snapshots.push({
-          sourceId:String(source.id),
-          sourceName:String(source.name||'Fuente'),
-          url:String(source.url||''),
-          active:source.active!==false,
-          ok:preview.ok===true,
-          message:preview.ok===true?'OK':String(preview.message||'No se pudo leer'),
-          status:Number(preview.status||0),
-          fetchedAt:now(),
-          candidates:Array.isArray(preview.candidates)?preview.candidates:[],
-          rejected:Array.isArray(preview.rejected)?preview.rejected.slice(0,20):[]
-        });
-      }catch(e){
-        snapshots.push({
-          sourceId:String(source.id),
-          sourceName:String(source.name||'Fuente'),
-          url:String(source.url||''),
-          active:source.active!==false,
-          ok:false,
-          message:String(e?.message||e||'Error'),
-          status:0,
-          fetchedAt:now(),
-          candidates:[],
-          rejected:[]
-        });
-      }
-    }
-
-    const groupMap=new Map();
-    for(const snap of snapshots){
-      const seenForSource=new Set();
-      for(const c of (snap.candidates||[])){
-        const drawPart=String(c.drawTime||c.drawName||'default').trim().toLowerCase();
-        const key=[String(c.lotteryId||c.lottery||''),String(c.date||''),drawPart].join('|');
-        const sig=[String(c.first||''),String(c.second||''),String(c.third||'')].join('-');
-        if(!key.replace(/[|]/g,'').trim()||!sig.replace(/-/g,'').trim())continue;
-        const sourceSig=key+'|'+sig+'|'+snap.sourceId;
-        if(seenForSource.has(sourceSig))continue;
-        seenForSource.add(sourceSig);
-
-        let g=groupMap.get(key);
-        if(!g){
-          g={
-            key,
-            lotteryId:c.lotteryId||null,
-            lottery:c.lottery||String(c.lotteryId||''),
-            date:c.date||'',
-            drawTime:c.drawTime||'',
-            drawName:c.drawName||'',
-            sourceIds:new Set(),
-            variants:new Map()
-          };
-          groupMap.set(key,g);
-        }
-        g.sourceIds.add(snap.sourceId);
-
-        let v=g.variants.get(sig);
-        if(!v){
-          v={signature:sig,first:c.first||'',second:c.second||'',third:c.third||'',sourceIds:[],sourceNames:[]};
-          g.variants.set(sig,v);
-        }
-        if(!v.sourceIds.includes(snap.sourceId)){
-          v.sourceIds.push(snap.sourceId);
-          v.sourceNames.push(snap.sourceName);
-        }
-      }
-    }
-
-    const groups=[...groupMap.values()].map(g=>{
-      const variants=[...g.variants.values()].map(v=>({...v,count:v.sourceIds.length})).sort((a,b)=>b.count-a.count);
-      const totalSourcesWithResult=g.sourceIds.size;
-      const topCount=variants[0]?.count||0;
-      return {
-        key:g.key,
-        lotteryId:g.lotteryId,
-        lottery:g.lottery,
-        date:g.date,
-        drawTime:g.drawTime,
-        drawName:g.drawName,
-        totalSourcesWithResult,
-        variants,
-        agreement:variants.length===1?'FULL':'DIFFERENT',
-        topCount
-      };
-    }).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.lottery).localeCompare(String(b.lottery)));
-
-    const readable=snapshots.filter(x=>x.ok).length;
-    const withResults=snapshots.filter(x=>x.ok&&(x.candidates||[]).length).length;
-    const differences=groups.filter(x=>x.agreement==='DIFFERENT').length;
-    const fullAgreements=groups.filter(x=>x.agreement==='FULL'&&x.totalSourcesWithResult>1).length;
-
-    return send(res,200,{
-      ok:true,
-      generatedAt:now(),
-      sources:snapshots,
-      groups,
-      summary:{
-        configured:sources.length,
-        readable,
-        withResults,
-        groups:groups.length,
-        differences,
-        fullAgreements
-      }
-    });
-  }
-  // ==================== FIN LIZLOTTERY_FUENTES_V2_COMPARE_API ====================
-if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;const b=await readBody(req);if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede confirmar resultados desde URL'});const checked=validatePublicSourceUrl(b.url||b.draft?.url);if(!checked.ok)return send(res,400,{ok:false,message:checked.message});let fetched;try{fetched=await fetchText(checked.url,12000)}catch(e){return send(res,502,{ok:false,message:'No pude abrir la página: '+String(e?.message||e)})}if(!fetched.ok)return send(res,502,{ok:false,message:'La página respondió HTTP '+fetched.status,status:fetched.status});const draft=normalizeResultSourceConfig({...b.draft,url:checked.url,name:b.draft?.name||'Vista URL'},b.draft||{});let parsed;try{const clone=JSON.parse(JSON.stringify(db));clone.__vfPreview=true;parsed=draft.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),draft):parseSourcePayload(clone,fetched.text,draft)}catch(e){parsed={results:[],rejected:[{row:0,reason:'No se pudo detectar automáticamente: '+String(e?.message||e),evidence:''}],totalRows:0}}const preview={ok:true,source:draft,contentHash:crypto.createHash('sha256').update(fetched.text).digest('hex'),status:fetched.status,contentType:fetched.contentType,candidates:(parsed.results||[]).map(publicPreviewCandidate),rejected:(parsed.rejected||[]).slice(0,80),totalRows:Number(parsed.totalRows||0),previewText:stripMarkup(fetched.text).slice(0,2500)};const cached=cacheSourcePreview(db,preview,auth);writeDb(db,{bumpRevision:false});return send(res,200,{ok:true,url:checked.url,status:fetched.status,contentType:fetched.contentType,fetchedAt:now(),html:sanitizeLiveSourceHtml(fetched.text,checked.url,fetched.contentType),textPreview:preview.previewText,candidates:cached.candidates,rejected:cached.rejected,totalRows:cached.totalRows,previewToken:cached.previewToken,expiresInSeconds:cached.expiresInSeconds});
-  }
-  if(url.pathname==='/api/result-sources/preview' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
-  }
-  if(url.pathname==='/api/result-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede crear y activar fuentes'});const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);let approved=null;if(b.previewToken){approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};let sync=null;if(approved){const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,source,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});db.resultSources.unshift(source);sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now()}else db.resultSources.unshift(source);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'premios confirmados':'borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente activada con los premios confirmados':'Fuente guardada como borrador'});
-  }
-  const sourcePreviewV185=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/preview$/);
-  if(sourcePreviewV185 && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const current=(db.resultSources||[]).find(x=>String(x.id)===String(sourcePreviewV185[1]));if(!current)return send(res,404,{ok:false,message:'Fuente no encontrada'});const b=await readBody(req);const draft=normalizeResultSourceConfig({...current,...b,id:current.id},current);const preview=await buildSourcePreview(db,draft,auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
-  }
-  const sourceAcceptV185=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/accept-preview$/);
-  if(sourceAcceptV185 && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar números y configuración'});const source=(db.resultSources||[]).find(x=>String(x.id)===String(sourceAcceptV185[1]));if(!source)return send(res,404,{ok:false,message:'Fuente no encontrada'});const b=await readBody(req),draft=normalizeResultSourceConfig({...source,...(b.patch||{}),id:source.id},source),approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved);const prepared=prepareMasterConfirmedCandidates(db,b.approvedCandidates,draft,approved,auth);if(!prepared.ok)return send(res,400,{ok:false,message:prepared.message,rejected:prepared.rejected});Object.assign(source,draft,{active:true,mappingApprovedAt:now(),mappingApprovedBy:auth.user.username,updatedAt:now()});const sync=importMasterConfirmedCandidates(db,source,prepared,auth.user);db.settings.lastResultSyncAt=now();audit(db,'RESULT_SOURCE_PREVIEW_ACCEPT',`Fuente ${source.name} · confirmados ${prepared.results.length} · rechazados ${prepared.rejected.length}`,auth.user.username);writeDb(db);wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh();return send(res,200,{ok:true,data:source,sync,previewSummary:{candidates:prepared.results.length,rejected:prepared.rejected.length}});
-  }
-
-  if(url.pathname==='/api/result-sources' && req.method==='GET'){
-    if(!requirePerm(req,res,db,'resultSources:read')) return;
-    return send(res,200,{ok:true,data:db.resultSources||[]});
-  }
-  if(false && url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;const b=await readBody(req);const checked=validatePublicSourceUrl(b.url||b.draft?.url);if(!checked.ok)return send(res,400,{ok:false,message:checked.message});let fetched;try{fetched=await fetchText(checked.url,12000)}catch(e){return send(res,502,{ok:false,message:'No pude abrir la página: '+String(e?.message||e)})}if(!fetched.ok)return send(res,502,{ok:false,message:'La página respondió HTTP '+fetched.status,status:fetched.status});let candidates=[],rejected=[],totalRows=0;try{const draft=normalizeResultSourceConfig({...b.draft,url:checked.url,name:b.draft?.name||'Vista URL'},b.draft||{}),clone=JSON.parse(JSON.stringify(db));const parsed=draft.type==='dgii-rd'?collectDgiiPreviewCandidates(clone,JSON.parse(fetched.text),draft):parseSourcePayload(clone,fetched.text,draft);candidates=parsed.results.map(publicPreviewCandidate);rejected=parsed.rejected.slice(0,80);totalRows=parsed.totalRows}catch(e){rejected=[{row:0,reason:'No se pudo detectar automáticamente: '+String(e?.message||e),evidence:''}]}return send(res,200,{ok:true,url:checked.url,status:fetched.status,contentType:fetched.contentType,fetchedAt:now(),html:sanitizeLiveSourceHtml(fetched.text,checked.url,fetched.contentType),textPreview:stripMarkup(fetched.text).slice(0,2500),candidates,rejected,totalRows});
-  }
-  if(false && url.pathname==='/api/result-sources/preview' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
-  }
-  if(false && url.pathname==='/api/result-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;const b=await readBody(req);if(!String(b.name||'').trim())return send(res,400,{ok:false,message:'Nombre requerido'});db.resultSources ||= [];const draft=normalizeResultSourceConfig(b,b);
-    let approved=null;if(b.previewToken){if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar la vista previa'});approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved)}
-    const source={...draft,id:uid(),active:!!approved,mappingApprovedAt:approved?now():null,mappingApprovedBy:approved?auth.user.username:'',createdAt:now()};db.resultSources.unshift(source);const sync=approved?await synchronizeSingleResultSource(db,source,auth.user):null;db.settings.lastResultSyncAt=approved?now():(db.settings.lastResultSyncAt||null);audit(db,'RESULT_SOURCE_CREATE',`Fuente ${source.name} · ${approved?'vista previa aceptada':'guardada como borrador'}`,auth.user.username);writeDb(db);if(sync){wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh()}return send(res,201,{ok:true,data:source,sync,needsPreview:!approved,message:approved?'Fuente aceptada, activada y sincronizada':'Fuente guardada como borrador. Genere la vista previa para activarla'});
-  }
-  if(url.pathname==='/api/result-sources/test' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;const b=await readBody(req);const preview=await buildSourcePreview(db,normalizeResultSourceConfig(b,b),auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
-  }
   if(url.pathname==='/api/results/import-demo' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
     if(RUNTIME_ENV==='production') return send(res,403,{ok:false,code:'DEMO_RESULTS_DISABLED',message:'Los resultados demo están desactivados en producción para impedir números falsos.'});
@@ -16815,22 +14721,6 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     return send(res,201,{ok:up.ok!==false,data:up.result||result,touched:Number(up.touched||0),action:up.action,conflict:up.conflict||false});
   }
 
-  // LIZLOTTERY HF51 · CENTRO DE FUENTES EN VIVO · RUTAS DE SOLO LECTURA
-  if(url.pathname==='/api/health/result-sources-center' && req.method==='GET'){
-    return send(res,200,{ok:true,version:'HF51',module:'CENTRO_FUENTES_EN_VIVO'});
-  }
-  if(url.pathname==='/api/result-sources/control-center' && req.method==='GET'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
-    return send(res,200,vf200BuildControlCenter(db));
-  }
-  if(url.pathname==='/api/result-sources/analyze-all' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:read');if(!auth)return;
-    const body=await readBody(req),ids=Array.isArray(body?.sourceIds)?new Set(body.sourceIds.map(String)):null;
-    const sources=(db.resultSources||[]).filter(source=>(body?.includeInactive===true||source.active!==false)&&(!ids||ids.has(String(source.id))));
-    if(!sources.length)return send(res,400,{ok:false,message:'No hay fuentes seleccionadas para analizar'});
-    const analysis=await vf200AnalyzeAllSources(db,sources);
-    return send(res,200,analysis);
-  }
 // ==================== LIZLOTTERY HF53 · RECARGAS RD · ROUTES ====================
   if(url.pathname==='/api/health/topups' && req.method==='GET'){
     const settings=vf253TopupPublicSettings(db);
@@ -16922,80 +14812,6 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     const auth=requirePerm(req,res,db,'settings:update');if(!auth)return;try{return send(res,200,{ok:true,data:await vf253ProviderBalance(db)})}catch(error){return send(res,502,{ok:false,message:String(error.message||error)})}
   }
 // ==================== FIN LIZLOTTERY HF53 · RECARGAS RD · ROUTES ====================
-  if(url.pathname==='/api/results/import-sources' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
-    const sources=(db.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    if(!sources.length) return send(res,400,{ok:false,message:'No hay fuentes activas configuradas'});
-    const run=await importFromSourcesWithFallback(db,sources,auth.user);
-    db.settings.lastResultSyncAt=now();
-    audit(db,'RESULT_IMPORT_SOURCES',`Fuentes ${run.usedSourceName||'ninguna'} · nuevos ${run.imported} · corregidos ${run.corrected} · conflictos ${run.conflicts} · tickets ${run.touched}`,auth.user.username);
-    writeDb(db);
-    wsNotifyPos('results:update',{imported:run.imported,corrected:run.corrected,conflicts:run.conflicts,touched:run.touched});
-    wsNotifyAdmins('sync:refresh',{source:'result-sources',...run});
-    wsEmitSyncRefresh();
-    return send(res,run.ok?200:502,{ok:run.ok,...run,lastResultSyncAt:db.settings.lastResultSyncAt});
-  }
-  if(url.pathname==='/api/results/cleanup-orphans' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update'); if(!auth) return;
-    const cleanup=cleanupOrphanResults(db,auth.user.username);
-    audit(db,'RESULT_ORPHAN_CLEANUP',`Encontrados ${cleanup.found} · eliminados ${cleanup.removedResults} · protegidos ${cleanup.protectedPaidResults} · loterías ${cleanup.removedLotteries}`,auth.user.username);
-    writeDb(db);wsNotifyPos('results:update',{cleanup});wsNotifyAdmins('sync:refresh',{source:'orphan-cleanup',cleanup});wsEmitSyncRefresh();
-    return send(res,200,{ok:true,message:'Limpieza de resultados fantasma terminada',cleanup});
-  }
-  const sourcePreview=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/preview$/);
-  if(sourcePreview && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar configuraciones de fuentes'});const current=(db.resultSources||[]).find(x=>String(x.id)===String(sourcePreview[1]));if(!current)return send(res,404,{ok:false,message:'Fuente no encontrada'});const b=await readBody(req);const draft=normalizeResultSourceConfig({...current,...b,id:current.id},current);const preview=await buildSourcePreview(db,draft,auth);writeDb(db,{bumpRevision:false});return send(res,preview.ok?200:400,preview);
-  }
-  const sourceAccept=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/accept-preview$/);
-  if(sourceAccept && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;if(!isSuperAdmin(auth))return send(res,403,{ok:false,code:'MASTER_REQUIRED',message:'Solo el Master puede aceptar números y configuración'});const source=(db.resultSources||[]).find(x=>String(x.id)===String(sourceAccept[1]));if(!source)return send(res,404,{ok:false,message:'Fuente no encontrada'});const b=await readBody(req);const draft=normalizeResultSourceConfig({...source,...(b.patch||{}),id:source.id},source);const approved=await verifySourcePreview(db,draft,b.previewToken,auth);if(!approved.ok)return send(res,409,approved);Object.assign(source,draft,{active:true,mappingApprovedAt:now(),mappingApprovedBy:auth.user.username,updatedAt:now()});const sync=await synchronizeSingleResultSource(db,source,auth.user);db.settings.lastResultSyncAt=now();audit(db,'RESULT_SOURCE_PREVIEW_ACCEPT',`Fuente ${source.name} · candidatos ${approved.candidates.length} · bloqueados ${approved.rejected.length}`,auth.user.username);writeDb(db);wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),conflicts:Number(sync.conflicts||0),rejected:Number(sync.rejected||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh();return send(res,sync.ok===false?502:200,{ok:sync.ok!==false,data:source,sync,previewSummary:{candidates:approved.candidates.length,rejected:approved.rejected.length}});
-  }
-  const sourceSync=url.pathname.match(/^\/api\/result-sources\/([^/]+)\/sync$/);
-  if(sourceSync && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'resultSources:update'); if(!auth) return;
-    const source=(db.resultSources||[]).find(item=>String(item.id)===String(sourceSync[1]));
-    if(!source) return send(res,404,{ok:false,message:'Fuente no encontrada'});
-    if(source.active===false) return send(res,400,{ok:false,message:'Active la fuente antes de sincronizarla'});
-    if(source.requirePreviewApproval!==false&&!source.mappingApprovedAt) return send(res,409,{ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'La fuente necesita vista previa y aprobación Master'});
-    const sync=await synchronizeSingleResultSource(db,source,auth.user);
-    db.settings.lastResultSyncAt=now();
-    audit(db,'RESULT_SOURCE_SYNC',`Fuente ${source.name} · nuevos ${Number(sync.imported||0)} · corregidos ${Number(sync.corrected||0)} · conflictos ${Number(sync.conflicts||0)}`,auth.user.username);
-    writeDb(db);wsNotifyPos('results:update',{sourceId:source.id,imported:Number(sync.imported||0),corrected:Number(sync.corrected||0),conflicts:Number(sync.conflicts||0),touched:Number(sync.touched||0)});wsEmitSyncRefresh();
-    return send(res,sync.ok===false?502:200,{ok:sync.ok!==false,data:source,sync,lastResultSyncAt:db.settings.lastResultSyncAt});
-  }
-  const sourcePatch=url.pathname.match(/^\/api\/result-sources\/([^/]+)$/);
-  if(sourcePatch && req.method==='PATCH'){
-    const auth=requirePerm(req,res,db,'resultSources:update');if(!auth)return;const id=sourcePatch[1],b=await readBody(req);const source=(db.resultSources||[]).find(item=>String(item.id)===String(id));if(!source)return send(res,404,{ok:false,message:'Fuente no encontrada'});const before=sourceConfigFingerprint(source);const next=normalizeResultSourceConfig({...source,...b,id:source.id},source);const after=sourceConfigFingerprint(next);const configChanged=before!==after;Object.assign(source,next,{id:source.id,updatedAt:now()});if(configChanged){source.active=false;source.mappingApprovedAt=null;source.mappingApprovedBy='';source.lastStatus='PENDIENTE_PREVIEW';source.lastError='Configuración modificada: requiere vista previa Master'}else if(b.active!==undefined){if(b.active===true&&!source.mappingApprovedAt)return send(res,409,{ok:false,code:'SOURCE_PREVIEW_REQUIRED',message:'Genere y acepte una vista previa antes de activar'});source.active=b.active===true}audit(db,'RESULT_SOURCE_UPDATE',`Fuente ${source.name} · ${configChanged?'pendiente de vista previa':'actualización operativa'}`,auth.user.username);writeDb(db);wsEmitSyncRefresh();return send(res,200,{ok:true,data:source,needsPreview:configChanged,message:configChanged?'Cambios guardados. Revise la vista previa para activar':'Fuente actualizada'});
-  }
-  if(sourcePatch && req.method==='DELETE'){
-    const auth=requirePerm(req,res,db,'resultSources:update'); if(!auth) return;
-    const id=sourcePatch[1];
-    const index=(db.resultSources||[]).findIndex(source=>String(source.id)===String(id));
-    if(index===-1) return send(res,404,{ok:false,message:'Fuente no encontrada'});
-    const [removed]=db.resultSources.splice(index,1);
-
-    // LIZLOTTERY_RESULT_SOURCE_DELETE_TOMBSTONE_HF75
-    if(removed?.systemManaged===true&&String(removed?.systemKey||'').trim()){
-      db.settings ||= {};
-      const deletedKeys=new Set(
-        (Array.isArray(db.settings.deletedSystemResultSourceKeys)
-          ? db.settings.deletedSystemResultSourceKeys
-          : []
-        ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
-      );
-      deletedKeys.add(String(removed.systemKey).trim().toLowerCase());
-      db.settings.deletedSystemResultSourceKeys=[...deletedKeys].slice(0,100);
-    }
-
-    const cleanup=cleanupDeletedResultSource(db,removed,auth.user.username);
-    audit(db,'RESULT_SOURCE_DELETE',`Fuente ${removed.name} · resultados eliminados ${cleanup.removedResults} · protegidos ${cleanup.protectedPaidResults} · loterías eliminadas ${cleanup.removedLotteries}`,auth.user.username);
-    writeDb(db);
-    wsNotifyPos('results:update',{sourceDeletedId:removed.id,cleanup});
-    wsNotifyAdmins('sync:refresh',{source:'result-source-delete',sourceId:removed.id,cleanup});
-    wsEmitSyncRefresh();
-    return send(res,200,{ok:true,message:'Fuente eliminada y datos huérfanos limpiados',removed,cleanup});
-  }
-
   if(url.pathname==='/api/reports/summary' && req.method==='GET'){
     if(!requirePerm(req,res,db,'reports:read')) return;
     const sold=db.tickets.reduce((a,t)=>a+ticketSold(t),0); const prizes=db.tickets.reduce((a,t)=>a+ticketPrize(t),0); const paid=db.payments.reduce((a,p)=>a+Number(p.amount||0),0);
@@ -18434,29 +16250,6 @@ if(url.pathname==='/api/result-sources/live-view' && req.method==='POST'){
     bumpSettingsRevision(db); audit(db,'SCREEN_PERMISSIONS',JSON.stringify(db.settings.screenPermissions),auth.user.username); writeDb(db); wsEmitSyncRefresh();
     return send(res,200,{ok:true,data:db.settings.screenPermissions,dataRevision:dataRevisionOf(db),settingsRevision:settingsRevisionOf(db),serverTime:now()});
   }
-  if(url.pathname==='/api/results/auto-rd-status' && req.method==='GET'){
-    const auth=requirePerm(req,res,db,'results:read'); if(!auth) return;
-    const active=(db.resultSources||[]).filter(s=>s.active).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    const runtime=resultSyncStatus(db);
-    return send(res,200,{ok:true,data:{...runtime,enabled:db.settings.resultAutoSyncEnabled!==false,intervalSeconds:Number(db.settings.autoImportEverySeconds||30),intervalMinutes:Number(db.settings.autoImportEveryMinutes||0.5),activeSources:active.map(s=>({id:s.id,name:s.name,type:s.type,priority:Number(s.priority||1),lastStatus:s.lastStatus||'—',lastRunAt:s.lastRunAt||null,lastImported:Number(s.lastImported||0),lastError:s.lastError||''})),activeSourceCount:active.length,lastResultSyncAt:db.settings.lastResultSyncAt||null,mode:active.length?'FUENTES_BACKEND':'SIN_FUENTES',serverTime:now()}});
-  }
-  if(url.pathname==='/api/results/import-rd' && req.method==='POST'){
-    const auth=requirePerm(req,res,db,'results:create'); if(!auth) return;
-    let imported=0,corrected=0,conflicts=0,touched=0,details=[]; let usedSourceName=null;
-    const activeSources=(db.resultSources||[]).filter(s=>s.active).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    if(activeSources.length){
-      const run=await importFromSourcesWithFallback(db,activeSources,auth.user);
-      imported=run.imported; corrected=run.corrected; conflicts=run.conflicts; touched=run.touched; details=run.details; usedSourceName=run.usedSourceName;
-      if(!run.ok){db.settings.lastResultSyncAt=now();audit(db,'RESULTS_AUTO_RD_ERROR','Ninguna fuente activa entregó resultados reconocibles',auth.user.username);writeDb(db);return send(res,502,{ok:false,code:'ALL_RESULT_SOURCES_FAILED',message:'Ninguna fuente activa entregó resultados reconocibles. Revise Fuentes de resultados.',imported:0,corrected:0,conflicts:0,touched:0,details,lastResultSyncAt:db.settings.lastResultSyncAt});}
-    } else {
-      db.settings.lastResultSyncAttemptAt=now();db.settings.lastResultSyncError='No hay fuentes activas y aprobadas';db.settings.resultSyncState='waiting-source';
-      writeDb(db,{bumpRevision:false});
-      wsEmitSyncRefresh(null,db,{source:'manual-source-sync',usedSourceName:null});
-      return send(res,409,{ok:false,code:'NO_ACTIVE_RESULT_SOURCES',message:'No hay fuentes activas y aprobadas. Configure y acepte una vista previa antes de sincronizar.',imported:0,corrected:0,conflicts:0,touched:0,details:[]});
-    }
-    db.settings.lastResultSyncAt=now();db.settings.lastResultSyncAttemptAt=db.settings.lastResultSyncAt;db.settings.lastResultSyncError='';db.settings.lastResultSourceUsed=String(usedSourceName||'');db.settings.resultSyncState='ok'; audit(db,'RESULTS_AUTO_RD',`Fuente ${usedSourceName||'sin fuente reconocida'} · nuevos ${imported} · corregidos ${corrected} · conflictos ${conflicts} · tickets ${touched}`,auth.user.username); writeDb(db); wsNotifyPos('results:update',{imported,corrected,conflicts,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db)}); wsEmitSyncRefresh(null,db,{source:'manual-source-sync',usedSourceName});
-    return send(res,200,{ok:true,imported,corrected,conflicts,touched,details,usedSourceName,mode:'FUENTES_BACKEND_FALLBACK',lastResultSyncAt:db.settings.lastResultSyncAt});
-  }
   if(url.pathname==='/api/sync/pull' && req.method==='GET'){
     const auth=getAuth(req,db);
     if(!auth) return send(res,401,{ok:false,code:'SYNC_SESSION_REQUIRED',message:'La sincronización requiere una sesión activa'});
@@ -19401,560 +17194,9 @@ function createRuntimeServer(){
   return http.createServer(requestHandler);
 }
 
-// ==================== LIZLOTTERY_FUENTES_API_HF74 ====================
-// API JSON generica por GET. Mantiene SSRF, validaciones, conflictos y auto-sync existentes.
-// No guarda credenciales en esta fase: endpoint publico HTTPS/HTTP permitido por la politica actual.
-const vf194NormalizeResultSourceConfigBase=normalizeResultSourceConfig;
-normalizeResultSourceConfig=function(raw={},current={}){
-  const input=raw&&typeof raw==='object'&&!Array.isArray(raw)?{...raw}:{};
-  const existing=current&&typeof current==='object'&&!Array.isArray(current)?{...current}:{};
-  const hasExplicitType=input.type!==undefined&&input.type!==null&&String(input.type).trim()!=='';
-  const requestedType=String(
-    hasExplicitType?input.type:(existing.type!==undefined?existing.type:'json')
-  ).trim().toLowerCase();
-  const apiMode=hasExplicitType
-    ? (requestedType==='api-json'||input.apiMode===true)
-    : (requestedType==='api-json'||existing.apiMode===true);
 
-  const baseInput=apiMode?{...input,type:'json'}:input;
-  const baseCurrent=apiMode?{...existing,type:'json'}:existing;
-  const clean=vf194NormalizeResultSourceConfigBase(baseInput,baseCurrent);
 
-  if(apiMode){
-    clean.type='api-json';
-    clean.apiMode=true;
-    clean.simpleMode=false;
-  }else{
-    clean.apiMode=false;
-  }
 
-  return clean;
-};
-
-const vf194SourceConfigFingerprintBase=sourceConfigFingerprint;
-sourceConfigFingerprint=function(source){
-  const clean=normalizeResultSourceConfig(source,source);
-  if(clean.type!=='api-json')return vf194SourceConfigFingerprintBase(clean);
-
-  const stable={
-    name:clean.name,
-    url:clean.url,
-    type:clean.type,
-    apiMode:true,
-    lotteryId:clean.lotteryId,
-    defaultLottery:clean.defaultLottery,
-    autoCreateLotteries:clean.autoCreateLotteries,
-    mapping:clean.mapping,
-    validation:clean.validation
-  };
-
-  return crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex');
-};
-
-const vf194ParseSourcePayloadBase=parseSourcePayload;
-parseSourcePayload=function(db,text,source){
-  const clean=normalizeResultSourceConfig(source,source);
-
-  if(clean.type!=='api-json'){
-    return vf194ParseSourcePayloadBase(db,text,clean);
-  }
-
-  try{
-    JSON.parse(String(text||''));
-  }catch(error){
-    throw new Error('La API no devolvio JSON valido: '+String(error?.message||error));
-  }
-
-  return vf194ParseSourcePayloadBase(
-    db,
-    text,
-    {...clean,type:'json',apiMode:true,simpleMode:false}
-  );
-};
-// ==================== FIN LIZLOTTERY_FUENTES_API_HF74 ====================
-
-// ==================== LIZLOTTERY_RESULT_HUB_HF75 ====================
-const VF196_RESULT_HUB_TEMPLATE='https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}';
-
-function vf196NormalizeDates(value,db,max=31){
-  const list=Array.isArray(value)?value:[value];
-  const out=[];
-
-  for(const raw of list){
-    const date=String(raw||'').trim().slice(0,10);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
-
-    const parsed=new Date(date+'T00:00:00Z');
-    if(Number.isNaN(parsed.getTime()))continue;
-    if(parsed.toISOString().slice(0,10)!==date)continue;
-
-    if(!out.includes(date))out.push(date);
-    if(out.length>=max)break;
-  }
-
-  return out;
-}
-
-function vf196ResultHubSource(source){
-  return (
-    String(source?.systemKey||'').trim().toLowerCase()==='liz-result-hub'||
-    String(source?.provider||'').trim().toLowerCase()==='liz-result-hub'||
-    String(source?.url||'').toLowerCase().includes('liz-result-hub.onrender.com/compartir/resultados.json')
-  );
-}
-
-function vf196DateAwareSource(source){
-  return vf196ResultHubSource(source)||String(source?.url||'').includes('{date}');
-}
-
-function vf196SourceUrlForDate(source,db,dateOverride=''){
-  const target=vf196NormalizeDates(
-    dateOverride||systemDateKey(now(),db),
-    db,
-    1
-  )[0]||systemDateKey(now(),db);
-
-  let raw=String(source?.url||'').trim();
-
-  if(vf196ResultHubSource(source)&&!raw){
-    raw=VF196_RESULT_HUB_TEMPLATE;
-  }
-
-  if(raw.includes('{date}')){
-    return raw.replace(/\{date\}/g,encodeURIComponent(target));
-  }
-
-  if(vf196ResultHubSource(source)){
-    try{
-      const u=new URL(raw||VF196_RESULT_HUB_TEMPLATE.replace('{date}',target));
-      u.searchParams.set('date',target);
-      return u.toString();
-    }catch{
-      return VF196_RESULT_HUB_TEMPLATE.replace('{date}',encodeURIComponent(target));
-    }
-  }
-
-  return raw;
-}
-
-const vf196FetchPreviewBase=fetchSourcePreviewData;
-fetchSourcePreviewData=async function(db,sourceDraft){
-  const original=normalizeResultSourceConfig(sourceDraft,sourceDraft);
-
-  if(!vf196DateAwareSource(original)){
-    return vf196FetchPreviewBase(db,original);
-  }
-
-  const expanded={
-    ...original,
-    url:vf196SourceUrlForDate(original,db,'')
-  };
-
-  const preview=await vf196FetchPreviewBase(db,expanded);
-
-  if(preview?.ok){
-    preview.source=original;
-    preview.requestedUrl=expanded.url;
-    preview.requestedDate=systemDateKey(now(),db);
-  }
-
-  return preview;
-};
-
-const vf196FetchPayloadBase=vf189FetchSourcePayload;
-vf189FetchSourcePayload=async function(source,dateOverride=''){
-  if(!vf196DateAwareSource(source)){
-    return vf196FetchPayloadBase(source);
-  }
-
-  let db;
-  try{db=readDb()}catch{db={settings:{utcOffsetMinutes:-240}}}
-
-  const date=vf196NormalizeDates(
-    dateOverride||systemDateKey(now(),db),
-    db,
-    1
-  )[0]||systemDateKey(now(),db);
-
-  const expandedUrl=vf196SourceUrlForDate(source,db,date);
-  const clone={...source,url:expandedUrl};
-  const fetched=await vf196FetchPayloadBase(clone);
-
-  return {
-    ...fetched,
-    sourceId:source?.id,
-    requestedDate:date,
-    requestedUrl:expandedUrl
-  };
-};
-
-const vf196SyncSingleBase=synchronizeSingleResultSource;
-synchronizeSingleResultSource=async function(db,source,authUser){
-  if(!vf196DateAwareSource(source)){
-    return vf196SyncSingleBase(db,source,authUser);
-  }
-
-  const requestedDate=vf196NormalizeDates(
-    source?.__vfRequestedDate||systemDateKey(now(),db),
-    db,
-    1
-  )[0]||systemDateKey(now(),db);
-
-  const fetched=await vf189FetchSourcePayload(
-    JSON.parse(JSON.stringify(source)),
-    requestedDate
-  );
-
-  return vf189ApplyFetchedSource(db,source,fetched,authUser);
-};
-
-function vf196ApplyFetchedForDates(db,source,fetched,authUser,dates){
-  const startedAt=Date.now();
-  const wanted=new Set(vf196NormalizeDates(dates,db,31));
-
-  source.lastAttemptAt=now();
-
-  if(!fetched?.ok){
-    source.lastRunAt=now();
-    source.lastStatus='ERROR';
-    source.lastError=String(fetched?.message||'No se pudo conectar');
-    source.lastErrorAt=now();
-    source.failureCount=Number(source.failureCount||0)+1;
-
-    const result={
-      ok:false,
-      source:source.name,
-      recognized:0,
-      imported:0,
-      corrected:0,
-      conflicts:0,
-      rejected:0,
-      touched:0,
-      message:source.lastError
-    };
-
-    vf186WriteSourceLog(
-      db,
-      source,
-      result,
-      Number(fetched?.durationMs||Date.now()-startedAt)
-    );
-
-    return result;
-  }
-
-  let parsed;
-
-  try{
-    if(String(source.type||'').toLowerCase()==='dgii-rd'){
-      parsed=collectDgiiPreviewCandidates(db,JSON.parse(fetched.text),source);
-    }else{
-      parsed=parseSourcePayload(db,fetched.text,source);
-    }
-  }catch(error){
-    source.lastRunAt=now();
-    source.lastStatus='ERROR';
-    source.lastError='No se pudo procesar: '+String(error?.message||error);
-    source.lastErrorAt=now();
-    source.failureCount=Number(source.failureCount||0)+1;
-
-    const result={
-      ok:false,
-      source:source.name,
-      recognized:0,
-      imported:0,
-      corrected:0,
-      conflicts:0,
-      rejected:0,
-      touched:0,
-      message:source.lastError
-    };
-
-    vf186WriteSourceLog(
-      db,
-      source,
-      result,
-      Number(fetched.durationMs||Date.now()-startedAt)
-    );
-
-    return result;
-  }
-
-  const allResults=Array.isArray(parsed?.results)?parsed.results:[];
-  const results=wanted.size
-    ? allResults.filter(item=>wanted.has(String(item?.date||'')))
-    : allResults;
-
-  const rawRejected=Array.isArray(parsed?.rejected)?parsed.rejected:[];
-  const rejected=wanted.size
-    ? rawRejected.filter(item=>{
-        const candidateDate=String(item?.candidate?.date||'');
-        return !candidateDate||wanted.has(candidateDate);
-      })
-    : rawRejected;
-
-  let imported=0,corrected=0,conflicts=0,touched=0;
-
-  for(const candidate of results){
-    candidate.userId=authUser?.id||0;
-
-    const up=upsertOfficialResult(
-      db,
-      candidate,
-      authUser?.username||'date-sync'
-    );
-
-    if(up.action==='inserted')imported++;
-    if(up.action==='corrected')corrected++;
-    if(up.action==='conflict')conflicts++;
-
-    touched+=Number(up.touched||0);
-  }
-
-  source.lastRunAt=now();
-  source.lastImported=imported;
-  source.lastCorrected=corrected;
-  source.lastConflicts=conflicts;
-  source.lastRejected=rejected.length;
-  source.lastStatus=conflicts
-    ? 'CONFLICTO'
-    : (results.length?'OK':(rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));
-  source.lastError='';
-  source.failureCount=0;
-  source.lastContentHash=crypto
-    .createHash('sha256')
-    .update(String(fetched.text||''))
-    .digest('hex');
-
-  const result={
-    ok:true,
-    source:source.name,
-    recognized:results.length,
-    imported,
-    corrected,
-    conflicts,
-    rejected:rejected.length,
-    rejectedDetails:rejected.slice(0,20),
-    touched,
-    requestedDates:[...wanted],
-    requestedUrl:fetched.requestedUrl||'',
-    message:conflicts
-      ? `${conflicts} resultado(s) enviados a Revisión Master`
-      : (results.length
-          ? `${imported} nuevo(s); ${rejected.length} bloqueado(s)`
-          : `Sin resultados válidos para la fecha solicitada; ${rejected.length} bloqueado(s)`)
-  };
-
-  vf186WriteSourceLog(
-    db,
-    source,
-    result,
-    Number(fetched.durationMs||Date.now()-startedAt)
-  );
-
-  return result;
-}
-
-async function vf196MapLimit(items,limit,worker){
-  const list=Array.from(items||[]);
-  const output=new Array(list.length);
-  let cursor=0;
-
-  async function runner(){
-    while(true){
-      const index=cursor++;
-      if(index>=list.length)return;
-      output[index]=await worker(list[index],index);
-    }
-  }
-
-  const runners=[];
-  const count=Math.max(1,Math.min(Number(limit)||1,list.length||1));
-
-  for(let i=0;i<count;i++)runners.push(runner());
-
-  await Promise.all(runners);
-  return output;
-}
-
-async function vf196SyncResultDates(rawDates,authUser){
-  const snapshot=readDb();
-  ensureResultSourceSettings(snapshot);
-
-  const dates=vf196NormalizeDates(rawDates,snapshot,31);
-
-  if(!dates.length){
-    return {
-      ok:false,
-      code:'RESULT_SYNC_DATE_REQUIRED',
-      message:'Seleccione al menos una fecha válida'
-    };
-  }
-
-  const sources=(snapshot.resultSources||[])
-    .filter(source=>
-      source.active&&
-      (source.requirePreviewApproval===false||source.mappingApprovedAt)
-    )
-    .sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-
-  if(!sources.length){
-    return {
-      ok:false,
-      code:'NO_ACTIVE_RESULT_SOURCES',
-      message:'No hay fuentes activas y aprobadas'
-    };
-  }
-
-  const tasks=[];
-
-  for(const source of sources){
-    if(vf196DateAwareSource(source)){
-      for(const date of dates){
-        tasks.push({
-          source:JSON.parse(JSON.stringify(source)),
-          requestedDates:[date],
-          date
-        });
-      }
-    }else{
-      tasks.push({
-        source:JSON.parse(JSON.stringify(source)),
-        requestedDates:dates.slice(),
-        date:''
-      });
-    }
-  }
-
-  // Red fuera del lock para no detener ventas ni otras operaciones.
-  const fetched=await vf196MapLimit(tasks,4,async task=>{
-    const payload=await vf189FetchSourcePayload(task.source,task.date);
-
-    return {
-      ...task,
-      payload
-    };
-  });
-
-  const completed=await enqueueSerializedMutation(async()=>{
-    const db=readDb();
-    ensureResultSourceSettings(db);
-    ensureResultLedgerV189(db);
-
-    const details=[];
-    let imported=0,corrected=0,conflicts=0,rejected=0,recognized=0,touched=0;
-
-    for(const item of fetched){
-      const source=(db.resultSources||[])
-        .find(x=>String(x.id)===String(item.source?.id));
-
-      if(!source||!source.active)continue;
-
-      const result=vf196ApplyFetchedForDates(
-        db,
-        source,
-        item.payload,
-        authUser,
-        item.requestedDates
-      );
-
-      details.push({
-        ...result,
-        sourceId:source.id,
-        sourceName:source.name
-      });
-
-      imported+=Number(result.imported||0);
-      corrected+=Number(result.corrected||0);
-      conflicts+=Number(result.conflicts||0);
-      rejected+=Number(result.rejected||0);
-      recognized+=Number(result.recognized||0);
-      touched+=Number(result.touched||0);
-    }
-
-    const at=now();
-    const anyOk=details.some(item=>item.ok!==false);
-    const errors=details
-      .filter(item=>item.ok===false)
-      .map(item=>String(item.message||'Error de fuente'))
-      .filter(Boolean);
-
-    db.settings.lastResultSyncAttemptAt=at;
-    if(anyOk)db.settings.lastResultSyncAt=at;
-    db.settings.lastResultSourceUsed=details
-      .filter(item=>Number(item.recognized||0)>0)
-      .map(item=>item.sourceName)
-      .filter((value,index,array)=>array.indexOf(value)===index)
-      .join(', ');
-    db.settings.lastResultSyncError=anyOk?'':errors.join(' | ').slice(0,1000);
-    db.settings.resultSyncState=anyOk?'ok':'error';
-    db.settings.lastResultSyncSummary={
-      at,
-      dates,
-      imported,
-      corrected,
-      conflicts,
-      rejected,
-      recognized,
-      touched
-    };
-
-    audit(
-      db,
-      'RESULT_SYNC_BY_DATE',
-      `Fechas ${dates.join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,
-      authUser?.username||'date-sync'
-    );
-
-    writeDb(db);
-
-    if(imported||corrected||conflicts||rejected||recognized||touched){
-      wsNotifyPos('results:update',{
-        dates,
-        imported,
-        corrected,
-        conflicts,
-        rejected,
-        recognized,
-        touched,
-        dataRevision:dataRevisionOf(db),
-        resultRevision:resultRevisionOf(db),
-        lastResultSyncAt:db.settings.lastResultSyncAt,
-        resultSync:resultSyncStatus(db)
-      });
-    }
-
-    wsEmitSyncRefresh(null,db,{
-      source:'result-date-sync',
-      dates,
-      imported,
-      corrected,
-      conflicts,
-      rejected,
-      recognized,
-      touched
-    });
-
-    broadcastResultSyncStatus(db);
-
-    return {
-      ok:anyOk,
-      dates,
-      imported,
-      corrected,
-      conflicts,
-      rejected,
-      recognized,
-      touched,
-      details,
-      lastResultSyncAt:db.settings.lastResultSyncAt,
-      error:db.settings.lastResultSyncError
-    };
-  },{method:'POST',path:'/api/results/sync-dates'});
-
-  return completed;
-}
-// ==================== FIN LIZLOTTERY_RESULT_HUB_HF75 ====================
 
 const server=createRuntimeServer();
 const runtimeScheme=(HTTPS_KEY_FILE&&HTTPS_CERT_FILE)?'https':'http';
@@ -20099,522 +17341,118 @@ function runAutoBackup(){
 // R50 H3 inicia backups únicamente después de restaurar PostgreSQL.
 let localBackupTimer=null,durableBackupTimer=null;
 
-// ─── Auto-import de resultados casi en tiempo real ─────────────────────────
-let autoImportTimer=null,autoImportRunning=false;
-function autoImportDelayMs(db){return Math.round(clampNumber(db?.settings?.autoImportEverySeconds,15,3600,30)*1000)}
-async function runAutoImport(){
-  if(autoImportRunning)return;autoImportRunning=true;try{const db=readDb();ensureResultSourceSettings(db);if(!db.settings.resultAutoSyncEnabled)return;const sources=(db.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));if(!sources.length)return;const run=await importFromSourcesWithFallback(db,sources,{id:0,username:'auto-import'});db.settings.lastResultSyncAt=now();const {imported,corrected,conflicts,touched}=run;const rejected=(run.details||[]).reduce((a,x)=>a+Number(x.rejected||0),0);if(imported>0||corrected>0||conflicts>0||touched>0||rejected>0){audit(db,'AUTO_IMPORT_RESULTS',`Fuentes ${run.usedSourceName||'ninguna'} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,'sistema');wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,touched});wsNotifyAdmins('sync:refresh',{source:'auto-import',usedSourceName:run.usedSourceName,imported,corrected,conflicts,rejected,touched});wsBroadcast('sync:refresh',{source:'auto-import'});console.log(`[AUTO-IMPORT] ${run.usedSourceName||'sin fuente'} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`)}writeDb(db)}catch(error){console.error('[AUTO-IMPORT] Error:',error.message)}finally{autoImportRunning=false;scheduleAutoImport()}}
-function scheduleAutoImport(){
-  clearTimeout(autoImportTimer);
-  if(!runtimeSchedulersStarted)return;
-  let delay=30000;try{delay=autoImportDelayMs(readDb())}catch{}
-  resultSyncRuntime.nextSyncAt=new Date(Date.now()+delay).toISOString();
-  autoImportTimer=setTimeout(()=>runAutoImport().catch(e=>console.error('[AUTO-IMPORT H3] Scheduler:',e.message)),delay);
-  autoImportTimer.unref?.();
-}
+// ─── HF77A: módulo Fuentes de resultados retirado ─────────────────────────────
 let runtimeSchedulersStarted=false;
-const resultSyncRuntime={state:'starting',schedulerStarted:false,startedAt:null,lastAttemptAt:null,lastSuccessAt:null,nextSyncAt:null,lastError:'',lastSourceUsed:'',lastSummary:null,wakeRecoveryAt:null};
-function resultSyncStatus(dbSnapshot=null){
-  let db=dbSnapshot;if(!db){try{db=readDb()}catch{db=null}}
-  const active=(db?.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt));
+const resultSyncRuntime={state:'removed',schedulerStarted:false,startedAt:null,lastAttemptAt:null,lastSuccessAt:null,nextSyncAt:null,lastError:'',lastSourceUsed:'',lastSummary:null,wakeRecoveryAt:null};
+
+function resultSyncStatus(){
   const durable=durableStateStatus();
-  return {serverConnected:true,serverReady:runtimeSchedulersStarted,schedulerStarted:resultSyncRuntime.schedulerStarted,state:resultSyncRuntime.state||db?.settings?.resultSyncState||'idle',enabled:db?.settings?.resultAutoSyncEnabled!==false,intervalSeconds:Number(db?.settings?.autoImportEverySeconds||30),lastAttemptAt:resultSyncRuntime.lastAttemptAt||db?.settings?.lastResultSyncAttemptAt||null,lastSyncAt:resultSyncRuntime.lastSuccessAt||db?.settings?.lastResultSyncAt||null,nextSyncAt:resultSyncRuntime.nextSyncAt||null,lastError:resultSyncRuntime.lastError||db?.settings?.lastResultSyncError||'',lastSourceUsed:resultSyncRuntime.lastSourceUsed||db?.settings?.lastResultSourceUsed||'',lastSummary:resultSyncRuntime.lastSummary||db?.settings?.lastResultSyncSummary||null,activeSourceCount:active.length,wsClients:wsStats().total,storageReady:durable.ready,storageMode:durable.mode,wakeRecoveryAt:resultSyncRuntime.wakeRecoveryAt,serverTime:now()};
+  return {serverConnected:true,serverReady:runtimeSchedulersStarted,schedulerStarted:false,state:'removed',enabled:false,intervalSeconds:0,lastAttemptAt:null,lastSyncAt:null,nextSyncAt:null,lastError:'',lastSourceUsed:'',lastSummary:null,activeSourceCount:0,wsClients:wsStats().total,storageReady:durable.ready,storageMode:durable.mode,wakeRecoveryAt:null,sourceModuleRemoved:true,serverTime:now()};
 }
-function broadcastResultSyncStatus(dbSnapshot=null){
-  const payload=resultSyncStatus(dbSnapshot);wsNotifyPos('result-sync:status',payload);wsNotifyAdmins('result-sync:status',payload);return payload;
+function broadcastResultSyncStatus(){
+  const payload=resultSyncStatus();wsNotifyPos('result-sync:status',payload);wsNotifyAdmins('result-sync:status',payload);return payload;
+}
+function hf77aDeleteSourceMetadata(target){
+  if(!target||typeof target!=='object')return target;
+  for(const key of ['sourceId','sourceIds','sourceName','sourceNames','sourceUrl','sourceUrls','sourceType','sourceEvidence','sourcePublisher','sourceImportedAt','sourceLastSeenAt','sourceDetachedAt','sourceOrphaned','sourceOrphanedAt','sourceProtectionConflictId','requiresMasterReview','publisherKey','mappingApprovedAt','mappingApprovedBy','systemKey','systemManaged'])delete target[key];
+  return target;
+}
+function hf77aRemoveLegacySourceState(){
+  const db=readDb();db.settings ||= {};
+  if(db.settings.legacyResultSourcesRemovedHF77A===true)return {alreadyApplied:true,preservedResults:0,preservedLotteries:0,clearedSources:0};
+  let preservedResults=0,preservedLotteries=0,clearedSources=0;
+
+  // Fase 1 elimina Fuentes, NO los hechos de Resultados. Conservar todos los
+  // números ya registrados evita alterar premios, tickets pendientes o pagados.
+  for(const result of (db.results||[])){
+    const hadSourceMetadata=['sourceId','sourceIds','sourceName','sourceNames','sourceUrl','sourceUrls','sourceType','sourceEvidence','sourcePublisher','sourceImportedAt','sourceLastSeenAt','publisherKey','systemKey','systemManaged'].some(key=>Object.prototype.hasOwnProperty.call(result,key));
+    const sourceTag=String(result?.source||'').trim().toLowerCase();
+    if(hadSourceMetadata||(sourceTag&&sourceTag!=='manual')){
+      result.source='historical';
+      result.historicalProtected=true;
+      result.historicalProtectedAt=result.historicalProtectedAt||now();
+      preservedResults++;
+    }
+    hf77aDeleteSourceMetadata(result);
+  }
+
+  // Conservar las loterías existentes si todavía tienen datos/tickets. Solo se
+  // borra la procedencia de Fuentes para no cambiar identificadores históricos.
+  for(const lottery of (db.lotteries||[])){
+    if(lottery?.autoCreatedFromSource===true||lottery?.catalogSource||lottery?.sourceId||lottery?.sourceUrl)preservedLotteries++;
+    hf77aDeleteSourceMetadata(lottery);
+    delete lottery.autoCreatedFromSource;
+    delete lottery.catalogSource;
+    if(String(lottery.group||'').toLowerCase().includes('fuente'))lottery.group='Históricas';
+  }
+
+  for(const row of (db.resultLedger||[])){
+    if(String(row?.source||'').trim().toLowerCase()!=='manual'&&String(row?.source||'').trim())row.source='historical';
+    hf77aDeleteSourceMetadata(row);
+    if(row?.meta&&typeof row.meta==='object')hf77aDeleteSourceMetadata(row.meta);
+  }
+  for(const item of (db.resultHistory||[])){
+    if(item?.result&&typeof item.result==='object'){
+      if(String(item.result.source||'').trim().toLowerCase()!=='manual'&&String(item.result.source||'').trim())item.result.source='historical';
+      hf77aDeleteSourceMetadata(item.result);
+    }
+  }
+
+  clearedSources=(Array.isArray(db.resultSources)?db.resultSources.length:0)+(Array.isArray(db.resultSourceLogs)?db.resultSourceLogs.length:0);
+  db.resultSources=[];
+  db.resultSourceLogs=[];
+  db.resultPreviewAudit=[];
+  db.resultLotteryAliases=[];
+  db.resultConflicts=(db.resultConflicts||[]).filter(conflict=>{
+    const type=String(conflict?.type||'').toUpperCase(),reason=String(conflict?.reason||'').toUpperCase();
+    return !type.includes('SOURCE')&&!reason.includes('FUENTE')&&!reason.includes('SOURCE');
+  });
+
+  for(const key of ['resultAutoSyncEnabled','autoImportEverySeconds','autoImportEveryMinutes','lastResultSyncAt','lastResultSyncAttemptAt','lastResultSyncError','lastResultSourceUsed','lastResultSyncSummary','resultSyncState','deletedSystemResultSourceKeys','seededSystemResultSources','seededDominicanResultSources','resultSourceSeedVersion'])delete db.settings[key];
+  db.permissions=(db.permissions||[]).filter(p=>!['resultSources:read','resultSources:update'].includes(String(p)));
+  for(const role of (db.roles||[]))if(Array.isArray(role.permissions)&&!role.permissions.includes('*'))role.permissions=role.permissions.filter(p=>!['resultSources:read','resultSources:update'].includes(String(p)));
+  for(const user of (db.users||[])){
+    if(Array.isArray(user.adminServiceKeys))user.adminServiceKeys=user.adminServiceKeys.filter(k=>String(k)!=='fuentes');
+    if(Array.isArray(user.adminGrants))user.adminGrants=user.adminGrants.filter(p=>!['resultSources:read','resultSources:update'].includes(String(p)));
+    if(Array.isArray(user.permissions))user.permissions=user.permissions.filter(p=>!['resultSources:read','resultSources:update'].includes(String(p)));
+  }
+
+  db.settings.legacyResultSourcesRemovedHF77A=true;
+  db.settings.legacyResultSourcesRemovedAt=now();
+  audit(db,'RESULT_SOURCES_MODULE_REMOVED_HF77A',`Módulo retirado · resultados preservados ${preservedResults} · loterías preservadas ${preservedLotteries} · registros de Fuentes limpiados ${clearedSources}`,'sistema-hf77a');
+  writeDb(db);
+  return {alreadyApplied:false,preservedResults,preservedLotteries,clearedSources};
+}
+
+async function hf77aDropLegacySourceTables(){
+  if(!durablePool||!durableReady)return {ready:false,dropped:false};
+  await durablePool.query(`
+    DROP TABLE IF EXISTS lizlottery.result_sources_audit_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.result_consensus_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.result_observations_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.result_source_mappings_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.result_unmapped_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.result_sources_v2 CASCADE;
+    DROP TABLE IF EXISTS lizlottery.enloteria_scrape_audit CASCADE;
+    DROP TABLE IF EXISTS lizlottery.enloteria_resultados CASCADE;
+  `);
+  return {ready:true,dropped:true};
+}
+function hf77aScheduleLegacyTableCleanup(attempt=0){
+  const timer=setTimeout(async()=>{try{const state=await hf77aDropLegacySourceTables();if(!state.ready&&attempt<30)hf77aScheduleLegacyTableCleanup(attempt+1)}catch(error){console.error('[HF77A][TABLE CLEANUP]',String(error?.message||error));if(attempt<30)hf77aScheduleLegacyTableCleanup(attempt+1)}},attempt===0?1500:3000);timer.unref?.();
 }
 function startPostRestoreSchedulers(){
   if(runtimeSchedulersStarted)return;
-  runtimeSchedulersStarted=true;resultSyncRuntime.schedulerStarted=true;resultSyncRuntime.startedAt=now();resultSyncRuntime.wakeRecoveryAt=resultSyncRuntime.startedAt;resultSyncRuntime.state='starting';
-  try{seedDominicanSources()}catch(error){console.error('[R50 H3][SEED]',String(error?.message||error))}
-  try{const db=readDb();const mig=migrateLegacyResultMappings(db);if(mig.remapped||mig.deduped||mig.recalculated){audit(db,'RESULT_MIGRATION_H3',`Remapeados ${mig.remapped}, duplicados ${mig.deduped}, tickets ${mig.recalculated}`,'sistema');writeDb(db)}}catch(error){console.error('[R50 H3][MIGRATION]',String(error?.message||error))}
+  runtimeSchedulersStarted=true;resultSyncRuntime.startedAt=now();resultSyncRuntime.state='removed';
   runAutoBackup();
+  try{const cleanup=hf77aRemoveLegacySourceState();console.log(`[HF77A] Fuentes retiradas · resultados preservados ${cleanup.preservedResults} · loterías preservadas ${cleanup.preservedLotteries} · registros limpiados ${cleanup.clearedSources}`)}catch(error){console.error('[HF77A][STATE CLEANUP]',String(error?.message||error))}
+  try{const db=readDb();const mig=migrateLegacyResultMappings(db);if(mig.remapped||mig.deduped||mig.recalculated){audit(db,'RESULT_MIGRATION_H3',`Remapeados ${mig.remapped}, duplicados ${mig.deduped}, tickets ${mig.recalculated}`,'sistema');writeDb(db)}}catch(error){console.error('[R50 H3][MIGRATION]',String(error?.message||error))}
   localBackupTimer=setInterval(runAutoBackup,1000*60*60*6);localBackupTimer.unref?.();
   durableBackupTimer=setInterval(()=>{createDurableBackup('scheduled').catch(error=>console.error('[R50 H3][DURABLE] Backup PostgreSQL:',String(error?.message||error)))},DURABLE_BACKUP_INTERVAL_MS);durableBackupTimer.unref?.();
-  const startupTimer=setTimeout(()=>runAutoImport().catch(error=>console.error('[AUTO-IMPORT H3] Recuperación inicial:',String(error?.message||error))),1000);startupTimer.unref?.();
-  console.log('[R50 H8] Restauración PostgreSQL confirmada; espacios independientes, permisos y límites listos.');
+  hf77aScheduleLegacyTableCleanup();broadcastResultSyncStatus();
+  console.log('[HF77A] Módulo Fuentes de resultados retirado; sincronización automática desactivada.');
 }
-// R50 H3 programa la primera sincronización después de restaurar PostgreSQL y abrir el servidor.
 
-// ─── Fuentes preconfiguradas de loterías dominicanas ──────────────────────
-function seedDominicanSources(){
-  try{
-    const db=readDb();
-    db.resultSources ||= [];
-
-    // LIZLOTTERY_RESULT_SOURCE_SYSTEM_SEED_HF73
-    const trusted=[
-      {
-        systemKey:'dgii-rd',
-        name:'Loterías RD — dgiiapicloud (GRATIS)',
-        url:'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest',
-        type:'dgii-rd',
-        priority:2,
-        pollEverySeconds:300,
-        notes:'Fuente interna de respaldo para resultados RD.'
-      },
-
-      {
-        systemKey:'liz-result-hub',
-        name:'LIZ Result Hub — resultados validados',
-        url:'https://liz-result-hub.onrender.com/compartir/resultados.json?date={date}',
-        type:'api-json',
-        provider:'liz-result-hub',
-        priority:1,
-        pollEverySeconds:60,
-        scheduleMode:'interval',
-        onlyDominican:true,
-        includeAnguilla:true,
-        // Result Hub no puede crear loterías a partir de tarjetas de estadísticas.
-        // Solo se aceptan loterías que LIZLOTTERY ya conoce/mapea.
-        autoCreateLotteries:false,
-        mapping:{
-          rowsPath:'results',
-          lottery:'draw',
-          date:'date',
-          time:'time',
-          first:'numbers[0]',
-          second:'numbers[1]',
-          third:'numbers[2]',
-          drawName:'draw'
-        },
-        validation:{
-          requireThreeNumbers:true,
-          requireTime:false,
-          maxAgeDays:365,
-          futureGraceMinutes:10,
-          allowFutureDate:false,
-          allowServerDateFallback:false,
-          dateFormat:'ymd'
-        },
-        notes:'Fuente principal desde LIZ Result Hub. Consume únicamente resultados validados/publicados.'
-      }
-    ];
-
-    let changed=0;
-
-    // LIZLOTTERY_RESULT_SOURCE_DEFAULTS_HF75
-    // El Master decide qué fuentes del sistema conserva.
-    db.settings ||= {};
-    const deletedSystemSourceKeys=new Set(
-      (Array.isArray(db.settings.deletedSystemResultSourceKeys)
-        ? db.settings.deletedSystemResultSourceKeys
-        : []
-      ).map(value=>String(value||'').trim().toLowerCase()).filter(Boolean)
-    );
-
-    // EnLoteria deja de ser fuente predeterminada.
-    // Se elimina SOLO la fuente automatica creada por LIZLOTTERY.
-    // Una EnLoteria agregada manualmente por el Master se conserva.
-    for(let i=db.resultSources.length-1;i>=0;i--){
-      const source=db.resultSources[i];
-      if(
-        source?.systemManaged===true&&
-        String(source?.systemKey||'').trim().toLowerCase()==='enloteria'
-      ){
-        const [removed]=db.resultSources.splice(i,1);
-        const cleanup=cleanupDeletedResultSource(db,removed,'sistema-hf75');
-        deletedSystemSourceKeys.add('enloteria');
-        changed++;
-        audit(
-          db,
-          'RESULT_SOURCE_DEFAULT_REMOVED',
-          `EnLoteria retirada como default · resultados eliminados ${Number(cleanup?.removedResults||0)} · protegidos ${Number(cleanup?.protectedPaidResults||0)}`,
-          'sistema-hf75'
-        );
-      }
-    }
-
-    deletedSystemSourceKeys.add('enloteria');
-    db.settings.deletedSystemResultSourceKeys=[...deletedSystemSourceKeys].slice(0,100);
-
-
-    for(const spec of trusted){
-      if(deletedSystemSourceKeys.has(String(spec.systemKey||'').trim().toLowerCase()))continue;
-      let source=(db.resultSources||[]).find(item=>
-        item.systemManaged===true&&
-        String(item.systemKey||'')===spec.systemKey
-      );
-
-      if(!source&&spec.systemKey==='dgii-rd'){
-        source=(db.resultSources||[]).find(item=>
-          String(item.name||'').trim().toLowerCase()===
-          'loterías rd — dgiiapicloud (gratis)'.toLowerCase()
-        );
-      }
-
-      if(!source&&spec.systemKey==='liz-result-hub'){
-        source=(db.resultSources||[]).find(item=>
-          String(item.url||'').includes('liz-result-hub.onrender.com/compartir/resultados.json')
-        );
-      }
-
-      if(!source){
-        db.resultSources.push({
-          id:uid(),
-          ...spec,
-          active:true,
-          systemManaged:true,
-          requirePreviewApproval:false,
-          mappingApprovedAt:now(),
-          mappingApprovedBy:'sistema-hf73',
-          createdAt:now()
-        });
-        changed++;
-        continue;
-      }
-
-      const before=JSON.stringify({
-        active:source.active,
-        systemManaged:source.systemManaged,
-        systemKey:source.systemKey,
-        requirePreviewApproval:source.requirePreviewApproval,
-        mappingApprovedAt:source.mappingApprovedAt,
-        url:source.url,
-        type:source.type,
-        scraperProfile:source.scraperProfile
-      });
-
-      Object.assign(source,spec,{
-        active:true,
-        systemManaged:true,
-        requirePreviewApproval:false,
-        mappingApprovedAt:source.mappingApprovedAt||now(),
-        mappingApprovedBy:source.mappingApprovedBy||'sistema-hf73',
-        updatedAt:now()
-      });
-
-      const after=JSON.stringify({
-        active:source.active,
-        systemManaged:source.systemManaged,
-        systemKey:source.systemKey,
-        requirePreviewApproval:source.requirePreviewApproval,
-        mappingApprovedAt:source.mappingApprovedAt,
-        url:source.url,
-        type:source.type,
-        scraperProfile:source.scraperProfile
-      });
-
-      if(before!==after)changed++;
-    }
-
-    for(const source of (db.resultSources||[])){
-      if(
-        String(source.url||'').includes('localhost')||
-        String(source.name||'').toLowerCase().includes('demo')
-      ){
-        if(source.active){
-          source.active=false;
-          changed++;
-        }
-      }
-    }
-
-    if(changed>0){
-      writeDb(db);
-      console.log(`[HF73][SEED] ${changed} ajuste(s) de fuentes internas.`);
-    }
-  }catch(error){
-    console.error('[HF73][SEED] Error:',String(error?.message||error));
-  }
-}
-// R50 H3 ejecuta el seed después de restaurar PostgreSQL.
-
-
-
-// ==================== LIZLOTTERY V5 · V186 SCRAPER ROBUSTO ====================
-const VF186_ENLOTERIA_URL='https://enloteria.com/resultados-loterias-hoy';
-const VF186_DOMINICAN_DRAWS=[
-  'La Primera','El Quinielón Día','La Primera Noche','Loto 5','El Quinielón Noche',
-  'LoteDom','El Quemaito Mayor','Gana Más','Nacional Noche',
-  'Real','Rapidita Extraordinaria','Loto Pool Real','Chance Real','Loto Real',
-  'Leidsa','Loto','Loto Pool','Super Kino TV',
-  'La Suerte','La Suerte 6PM',
-  'Loteka','Chance Express','Chance Express Extraordinario','MegaChance',
-  'Repartidera del MegaChance','Toca 3','Lotto Loteka'
-];
-const VF186_SPANISH_MONTHS={enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,julio:7,agosto:8,septiembre:9,setiembre:9,octubre:10,noviembre:11,diciembre:12};
-function vf186Fold(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
-function vf186DecodeEntities(value){return String(value||'').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&#(\d+);/g,(_,n)=>{try{return String.fromCodePoint(Number(n))}catch{return ''}}).replace(/&#x([0-9a-f]+);/gi,(_,n)=>{try{return String.fromCodePoint(parseInt(n,16))}catch{return ''}})}
-function vf186HtmlLines(raw){
-  let text=String(raw||'').slice(0,2000000);
-  text=text.replace(/<!--[\s\S]*?-->/g,' ').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ');
-  text=text.replace(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi,(_,inside)=>`\n[HEAD:${vf186DecodeEntities(String(inside).replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim()}]\n`);
-  text=text.replace(/<img\b[^>]*\balt\s*=\s*(["'])(.*?)\1[^>]*>/gi,(_,q,alt)=>`\n[IMG:${vf186DecodeEntities(alt)}]\n`);
-  text=text.replace(/<br\s*\/?\s*>/gi,'\n').replace(/<\/(?:div|section|article|li|tr|td|th|p|a|button|span)>/gi,'\n');
-  text=text.replace(/<[^>]+>/g,' ');text=vf186DecodeEntities(text);
-  return text.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,25000);
-}
-function vf186SpanishDate(value){
-  const raw=String(value||'').trim();let d=parseDateValue(raw,'auto');if(d)return d;
-  const f=vf186Fold(raw),m=f.match(/\b(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de|,)?\s+(20\d{2})\b/);
-  if(!m)return '';const day=Number(m[1]),month=VF186_SPANISH_MONTHS[m[2]],year=Number(m[3]);const dt=new Date(Date.UTC(year,month-1,day));
-  return dt.getUTCFullYear()===year&&dt.getUTCMonth()===month-1&&dt.getUTCDate()===day?`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`:'';
-}
-function vf186NumberLine(value){const m=String(value||'').trim().match(/^(?:resultado\s*[123]\s*)?(\d{1,2})$/i);return m?String(m[1]).padStart(2,'0'):''}
-function vf186IsDominicanDrawName(value){const folded=vf186Fold(value);return VF186_DOMINICAN_DRAWS.some(name=>{const allowed=vf186Fold(name);return folded===allowed||folded.startsWith(allowed+' ')||allowed.startsWith(folded+' ')})}
-function vf188IsAnguillaDrawName(value){return /^anguilla(?:\s+|$)/.test(vf186Fold(value))}
-function vf188SourceAllowsDraw(value,source){if(source?.onlyDominican===false)return true;return vf186IsDominicanDrawName(value)||(source?.includeAnguilla!==false&&vf188IsAnguillaDrawName(value))}
-function vf186KnownDrawName(line,db,source){
-  const clean=String(line||'').replace(/^\[HEAD:/i,'').replace(/\]$/,'').replace(/^[-–—•#\s]+/,'').trim();if(!clean||clean.length>80)return '';
-  const folded=vf186Fold(clean);if(!folded||/^(hoy|ayer|anteayer|todas|dominicanas|extranjeras|loterias|lottos|confirmacion|estado de la suscripcion|ver todas)$/.test(folded))return '';
-  if(!vf188SourceAllowsDraw(clean,source))return '';
-  const dbNames=(db.lotteries||[]).filter(l=>l.active!==false).map(l=>String(l.name||''));
-  const candidates=[...VF186_DOMINICAN_DRAWS,...ANGUILLA_LOTTERIES_V188.map(x=>x.name),...dbNames].filter(Boolean).sort((a,b)=>b.length-a.length);
-  const exact=candidates.find(name=>vf186Fold(name)===folded);if(exact)return clean;
-  const prefix=candidates.find(name=>folded.startsWith(vf186Fold(name)+' ')||vf186Fold(name).startsWith(folded+' '));return prefix?clean:'';
-}
-// V187: identificación automática por alias, nombre y horario.
-const VF187_ALIAS_TARGETS={
-  'la primera':['La Primera'], 'la primera dia':['La Primera Día','La Primera'], 'primera dia':['La Primera Día','La Primera'],
-  'la primera noche':['La Primera Noche'], 'primera noche':['La Primera Noche'],
-  'el quinielon dia':['El Quinielón Día'], 'quinielon dia':['El Quinielón Día'],
-  'el quinielon noche':['El Quinielón Noche'], 'quinielon noche':['El Quinielón Noche'],
-  'lotedom':['LoteDom'], 'lote dom':['LoteDom'], 'gana mas':['Gana Más'], 'ganamas':['Gana Más'],
-  'loteria nacional':['Nacional'], 'loteria nacional noche':['Nacional Noche','Nacional'], 'nacional noche':['Nacional Noche','Nacional'],
-  'quiniela leidsa':['Leidsa'], 'leidsa quiniela':['Leidsa'], 'leidsa':['Leidsa'],
-  'quiniela real':['Real'], 'real quiniela':['Real'], 'quiniela loteka':['Loteka'], 'loteka quiniela':['Loteka'],
-  'suerte dominicana':['La Suerte'], 'la suerte dominicana':['La Suerte'], 'la suerte 6pm':['La Suerte 6PM'], 'la suerte 6 pm':['La Suerte 6PM'],
-  'loto 5':['Loto 5'], 'el quemaito mayor':['El Quemaito Mayor'], 'rapidita extraordinaria':['Rapidita Extraordinaria'],
-  'loto pool real':['Loto Pool Real'], 'chance real':['Chance Real'], 'loto real':['Loto Real'], 'loto pool':['Loto Pool'],
-  'super kino tv':['Super Kino TV'], 'chance express':['Chance Express'], 'chance express extraordinario':['Chance Express Extraordinario'],
-  'megachance':['MegaChance'], 'mega chance':['MegaChance'], 'repartidera del megachance':['Repartidera del MegaChance'],
-  'toca 3':['Toca 3'], 'lotto loteka':['Lotto Loteka']
-};
-for(const def of ANGUILLA_LOTTERIES_V188){const key=vf186Fold(def.name);VF187_ALIAS_TARGETS[key]=[def.name];VF187_ALIAS_TARGETS[key.replace('anguilla ','anguilla ')]=[def.name]}
-const VF187_GENERIC_WORDS=new Set(['loteria','lottery','quiniela','sorteo','resultados','resultado','dominicana','dominicanas','anguilla','de','del','el','la','los','las']);
-function vf187SourceKey(source){try{return new URL(String(source?.url||'')).hostname.toLowerCase()}catch{return String(source?.id||source?.name||'fuente').toLowerCase()}}
-function vf187AliasKey(name,time=''){return `${vf186Fold(name)}|${normalizeDrawTime(time)||''}`}
-function vf187MeaningfulTokens(value){return vf186Fold(value).split(' ').filter(x=>x&&!VF187_GENERIC_WORDS.has(x)&&!/^\d{1,2}(?:am|pm)?$/.test(x))}
-function vf187Variant(value){const f=vf186Fold(value);if(/\bnoche\b/.test(f))return 'noche';if(/\b(dia|mediodia|manana)\b/.test(f))return 'dia';if(/\btarde\b/.test(f))return 'tarde';return ''}
-function vf187Minutes(value){const t=normalizeDrawTime(value);if(!t)return null;const [h,m]=t.split(':').map(Number);return h*60+m}
-function vf187TimeFromLottery(lottery){return normalizeDrawTime(String(lottery?.name||''))||normalizeDrawTime(lottery?.drawTime||lottery?.closeTime||'')}
-function vf187MinuteDistance(a,b){const x=vf187Minutes(a),y=vf187Minutes(b);if(x===null||y===null)return null;const d=Math.abs(x-y);return Math.min(d,1440-d)}
-function vf187LotteryAliasLookup(db,source,name,drawTime){
-  const sourceKey=vf187SourceKey(source),normalizedTime=normalizeDrawTime(drawTime)||'',full=vf187AliasKey(name,normalizedTime),plain=vf187AliasKey(name,''),aliases=(db.resultLotteryAliases||[]).filter(x=>String(x.sourceKey||'')===sourceKey),found=aliases.find(x=>String(x.aliasKey||'')===full)||(!normalizedTime?aliases.find(x=>String(x.aliasKey||'')===plain):null);
-  if(!found)return null;const lottery=(db.lotteries||[]).find(l=>Number(l.id)===Number(found.lotteryId)&&l.active!==false);if(!lottery)return null;if(!db.__vfPreview){found.lastUsedAt=now();found.useCount=Number(found.useCount||0)+1}return lottery;
-}
-function vf187RememberLotteryAlias(db,source,rawName,drawTime,lottery,actor='automatic'){
-  if(!lottery||!rawName||db.__vfPreview)return;db.resultLotteryAliases ||= [];const sourceKey=vf187SourceKey(source),normalizedTime=normalizeDrawTime(drawTime)||'',keys=normalizedTime?[vf187AliasKey(rawName,normalizedTime)]:[vf187AliasKey(rawName,'')];
-  for(const key of [...new Set(keys)]){let rec=db.resultLotteryAliases.find(x=>String(x.sourceKey||'')===sourceKey&&String(x.aliasKey||'')===key);if(!rec){rec={id:uid(),sourceKey,aliasKey:key,rawName:String(rawName).slice(0,100),drawTime:normalizeDrawTime(drawTime)||'',lotteryId:lottery.id,lotteryName:lottery.name,createdAt:now(),createdBy:actor,useCount:0};db.resultLotteryAliases.unshift(rec)}else{rec.lotteryId=lottery.id;rec.lotteryName=lottery.name;rec.updatedAt=now();rec.updatedBy=actor}rec.lastUsedAt=now();rec.useCount=Number(rec.useCount||0)+1}db.resultLotteryAliases=db.resultLotteryAliases.slice(0,2000);
-}
-function vf187LotteryScore(lottery,rawName,drawTime,targets){
-  const raw=vf186Fold(rawName),name=vf186Fold(lottery?.name||'');if(!raw||!name||lottery?.active===false)return -9999;let score=0;if(name===raw)score+=1400;const targetIndex=targets.findIndex(x=>vf186Fold(x)===name);if(targetIndex>=0)score+=1250-targetIndex*60;
-  const rt=vf187MeaningfulTokens(raw),nt=vf187MeaningfulTokens(name),common=rt.filter(x=>nt.includes(x)),union=new Set([...rt,...nt]);if(union.size)score+=Math.round((common.length/union.size)*520);if(common.length&&common.length===Math.min(rt.length,nt.length))score+=180;if(name.includes(raw)||raw.includes(name))score+=220;
-  const rv=vf187Variant(rawName),nv=vf187Variant(lottery?.name);if(rv&&nv&&rv!==nv)score-=700;else if(rv&&rv===nv)score+=180;if(rt.length>nt.length+1&&nt.length<=1)score-=180;const distance=vf187MinuteDistance(drawTime,vf187TimeFromLottery(lottery));if(distance!==null){if(distance<=10)score+=260;else if(distance<=30)score+=190;else if(distance<=60)score+=110;else if(distance<=120)score+=35;else score-=80}return score;
-}
-function vf187ResolveLotteryInfo(db,name,source,drawTime=''){
-  const clean=String(name||'').replace(/\s+/g,' ').trim();if(!clean)return {lottery:null,matchType:'empty',confidence:0};if(!vf188SourceAllowsDraw(clean,source))return {lottery:null,matchType:'foreign',confidence:0};
-  const stored=vf187LotteryAliasLookup(db,source,clean,drawTime);if(stored)return {lottery:stored,matchType:'saved-alias',confidence:100};const folded=vf186Fold(clean),targets=VF187_ALIAS_TARGETS[folded]||[],scored=(db.lotteries||[]).filter(l=>l.active!==false).map(l=>({lottery:l,score:vf187LotteryScore(l,clean,drawTime,targets)})).sort((a,b)=>b.score-a.score),best=scored[0],second=scored[1];
-  if(best&&best.score>=720&&(!second||best.score-second.score>=70||best.score>=1250)){vf187RememberLotteryAlias(db,source,clean,drawTime,best.lottery,'automatic');return {lottery:best.lottery,matchType:targets.some(x=>vf186Fold(x)===vf186Fold(best.lottery.name))?'known-alias':'name-time',confidence:Math.min(99,Math.round(best.score/14))}}
-  if(source?.autoCreateLotteries===false)return {lottery:null,matchType:'unresolved',confidence:0};const lottery=ensureSourceLottery(db,clean,source);if(!lottery)return {lottery:null,matchType:'unresolved',confidence:0};vf187RememberLotteryAlias(db,source,clean,drawTime,lottery,'automatic-create');return {lottery,matchType:db.__vfPreview?'auto-create-preview':'auto-created',confidence:88,pendingCreate:!!db.__vfPreview};
-}
-function vf186ResolveLottery(db,name,source,drawTime=''){return vf187ResolveLotteryInfo(db,name,source,drawTime).lottery}
-
-function vf186ExtractNumbersFromLines(lines,start,end){
-  const out={first:'',second:'',third:'',method:''};
-  for(let i=start;i<end;i++){
-    const img=String(lines[i]||'').match(/^\[IMG:(.+)\]$/i);if(!img)continue;const alt=vf186Fold(img[1]);let pos=0;if(/resultado 1|premio 1|primer/.test(alt))pos=1;else if(/resultado 2|premio 2|segund/.test(alt))pos=2;else if(/resultado 3|premio 3|tercer/.test(alt))pos=3;if(!pos)continue;
-    for(let j=i+1;j<Math.min(end,i+5);j++){const n=vf186NumberLine(lines[j]);if(n){out[pos===1?'first':pos===2?'second':'third']=n;break}}
-  }
-  if(out.first&&out.second&&out.third){out.method='etiquetas de premios';return out}
-  const tokens=[];
-  for(let i=start;i<end;i++){const line=String(lines[i]||'');if(/avisame cuando salga|notificado cuando salga|publicidad|anuncio|telefono|whatsapp/i.test(vf186Fold(line)))continue;const n=vf186NumberLine(line);if(n)tokens.push(n);if(tokens.length>=8)break}
-  if(!out.first)out.first=tokens[0]||'';if(!out.second)out.second=tokens[1]||'';if(!out.third)out.third=tokens[2]||'';if(out.first&&out.second&&out.third)out.method=out.method||'orden visual del bloque';return out;
-}
-function vf186ParseOrderedCards(db,text,source,profile='generic'){
-  const lines=vf186HtmlLines(text),results=[],rejected=[],boundaries=[];const headings=[];
-  for(let i=0;i<lines.length;i++){if(/^\[HEAD:/i.test(lines[i]))boundaries.push(i);const name=vf186KnownDrawName(lines[i],db,source);if(name)headings.push({i,name})}
-  for(let h=0;h<headings.length;h++){
-    const item=headings[h],nextBoundary=boundaries.find(x=>x>item.i),end=Math.min(lines.length,nextBoundary??item.i+45,item.i+60),block=lines.slice(item.i,end);let date='',drawTime='';
-    for(const line of block){if(!date)date=vf186SpanishDate(line);if(!drawTime)drawTime=normalizeDrawTime(line)}
-    if(!date&&source?.validation?.allowServerDateFallback)date=systemDateKey(now(),db);
-    const nums=vf186ExtractNumbersFromLines(lines,item.i,end);
-    if(!nums.first||!nums.second||!nums.third){if(block.some(x=>/avisame cuando salga|notificado cuando salga/i.test(vf186Fold(x))))continue;rejected.push({row:h+1,reason:`${item.name}: todavía no tiene tres premios publicados`,evidence:block.join(' · ').slice(0,800)});continue}
-    const resolution=vf187ResolveLotteryInfo(db,item.name,source,drawTime),lottery=resolution.lottery;if(!lottery){rejected.push({row:h+1,reason:`Lotería no permitida o sin mapeo: ${item.name}`,evidence:block.join(' · ').slice(0,800)});continue}
-    const evidence=[item.name,date,drawTime,`1ro ${nums.first}`,`2do ${nums.second}`,`3ro ${nums.third}`,`método ${nums.method}`,`lotería ${resolution.matchType}`].filter(Boolean).join(' · ').slice(0,800);const candidate=normalizeResultRow(db,{lotteryId:lottery.id,lottery:lottery.name,date,time:drawTime,first:nums.first,second:nums.second,third:nums.third,drawName:item.name},source,evidence);if(candidate){candidate._lotteryMatchType=resolution.matchType;candidate._lotteryConfidence=resolution.confidence;candidate._lotteryPendingCreate=!!resolution.pendingCreate;candidate._detectedLotteryName=lottery.name}
-    if(!candidate){rejected.push({row:h+1,reason:`No se pudo normalizar ${item.name}`,evidence});continue}
-    const check=validateImportedResult(db,candidate,source,evidence);if(!check.ok){rejected.push({row:h+1,reason:check.reason,evidence,candidate:publicPreviewCandidate(candidate)});continue}
-    candidate.validationWarnings=check.warnings;candidate.scraperProfile=profile;candidate.detectionMethod=nums.method;results.push(candidate);
-  }
-  const unique=[];const seen=new Set();for(const r of results){const key=[r.lotteryId,r.date,r.drawTime,r.first,r.second,r.third].join('|');if(seen.has(key))continue;seen.add(key);unique.push(r)}
-  return {results:unique,rejected,totalRows:headings.length,scraperProfile:profile};
-}
-function vf186ProfileForSource(source){
-  const explicit=String(source?.scraperProfile||'auto').toLowerCase();if(explicit!=='auto')return explicit;
-  try{const host=new URL(String(source?.url||'')).hostname.toLowerCase();if(host==='enloteria.com'||host.endsWith('.enloteria.com'))return 'enloteria'}catch{}
-  return 'generic';
-}
-const vf186LegacyNormalizeResultSourceConfig=normalizeResultSourceConfig;
-normalizeResultSourceConfig=function(raw={},current={}){
-  const clean=vf186LegacyNormalizeResultSourceConfig(raw,current),b={...current,...(raw&&typeof raw==='object'?raw:{})};let profile=String(b.scraperProfile||'auto').toLowerCase();if(!['auto','enloteria','generic'].includes(profile))profile='auto';
-  const scheduleMode=String(b.scheduleMode||'interval').toLowerCase()==='scheduled'?'scheduled':'interval';const times=Array.isArray(b.scheduleTimes)?b.scheduleTimes:String(b.scheduleTimes||'').split(/[,;\s]+/);
-  clean.scraperProfile=profile;clean.pollEverySeconds=Math.round(clampNumber(b.pollEverySeconds,60,3600,300));clean.scheduleMode=scheduleMode;clean.scheduleTimes=[...new Set(times.map(x=>normalizeDrawTime(x)).filter(Boolean))].slice(0,40);clean.scheduleWindowMinutes=Math.round(clampNumber(b.scheduleWindowMinutes,5,120,30));clean.onlyDominican=b.onlyDominican!==false;clean.includeAnguilla=b.includeAnguilla!==false;
-  if(vf186ProfileForSource(clean)==='enloteria'){clean.type='web';clean.simpleMode=true;clean.validation.allowServerDateFallback=true;clean.pollEverySeconds=Math.round(clampNumber(b.pollEverySeconds,60,3600,300));}
-  return clean;
-};
-sourceConfigFingerprint=function(source){const clean=normalizeResultSourceConfig(source,source);const stable={name:clean.name,url:clean.url,type:clean.type,lotteryId:clean.lotteryId,defaultLottery:clean.defaultLottery,autoCreateLotteries:clean.autoCreateLotteries,simpleMode:clean.simpleMode,liveRefreshSeconds:clean.liveRefreshSeconds,scraperProfile:clean.scraperProfile,pollEverySeconds:clean.pollEverySeconds,scheduleMode:clean.scheduleMode,scheduleTimes:clean.scheduleTimes,scheduleWindowMinutes:clean.scheduleWindowMinutes,onlyDominican:clean.onlyDominican,includeAnguilla:clean.includeAnguilla,mapping:clean.mapping,validation:clean.validation};return crypto.createHash('sha256').update(JSON.stringify(stable)).digest('hex')};
-const vf186LegacyParseSourcePayload=parseSourcePayload;
-parseSourcePayload=function(db,text,source){
-  const clean=normalizeResultSourceConfig(source,source),profile=vf186ProfileForSource(clean);
-  if(String(clean.type||'').toLowerCase()==='web'&&profile==='enloteria')return vf186ParseOrderedCards(db,text,clean,'enloteria');
-  const legacy=vf186LegacyParseSourcePayload(db,text,clean);if((legacy.results||[]).length)return {...legacy,scraperProfile:profile};
-  if(String(clean.type||'').toLowerCase()==='web'){const generic=vf186ParseOrderedCards(db,text,clean,'generic');if(generic.results.length||generic.totalRows)return generic}
-  return legacy;
-};
-function vf186WriteSourceLog(db,source,result,durationMs){db.resultSourceLogs ||= [];db.resultSourceLogs.unshift({id:uid(),sourceId:source?.id??null,sourceName:source?.name||'',url:String(source?.url||'').slice(0,1000),profile:vf186ProfileForSource(source),status:result?.ok===false?'ERROR':String(source?.lastStatus||'OK'),recognized:Number(result?.recognized||0),imported:Number(result?.imported||0),conflicts:Number(result?.conflicts||0),rejected:Number(result?.rejected||0),message:String(result?.message||source?.lastError||'').slice(0,500),durationMs:Number(durationMs||0),createdAt:now()});db.resultSourceLogs=db.resultSourceLogs.slice(0,1000)}
-const vf186LegacySynchronizeSingleResultSource=synchronizeSingleResultSource;
-synchronizeSingleResultSource=async function(db,source,authUser){const started=Date.now();const result=await vf186LegacySynchronizeSingleResultSource(db,source,authUser);source.lastAttemptAt=now();source.failureCount=result?.ok===false?Number(source.failureCount||0)+1:0;if(result?.ok===false)source.lastErrorAt=now();vf186WriteSourceLog(db,source,result,Date.now()-started);return result};
-function vf186SourceDue(db,source){
-  const last=new Date(source.lastAttemptAt||source.lastRunAt||0).getTime();const elapsed=Date.now()-(Number.isFinite(last)?last:0);
-  if(String(source.scheduleMode||'interval')==='scheduled'&&Array.isArray(source.scheduleTimes)&&source.scheduleTimes.length){const offset=systemUtcOffsetMinutes(db),local=new Date(Date.now()+offset*60000),minute=local.getUTCHours()*60+local.getUTCMinutes(),window=Number(source.scheduleWindowMinutes||30);for(const t of source.scheduleTimes){const [h,m]=String(t).split(':').map(Number),target=h*60+m;if(minute>=target&&minute<=target+window&&elapsed>=60000)return true}return false}
-  return elapsed>=Number(source.pollEverySeconds||300)*1000;
-}
-runAutoImport=async function(){
-  if(autoImportRunning)return;autoImportRunning=true;try{const db=readDb();ensureResultSourceSettings(db);if(!db.settings.resultAutoSyncEnabled)return;const sources=(db.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt)&&vf186SourceDue(db,source)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));if(!sources.length)return;const run=await importFromSourcesWithFallback(db,sources,{id:0,username:'auto-import'});db.settings.lastResultSyncAt=now();const {imported,corrected,conflicts,touched}=run;const rejected=(run.details||[]).reduce((a,x)=>a+Number(x.rejected||0),0);audit(db,'AUTO_IMPORT_RESULTS',`Fuentes ${run.usedSourceName||sources.map(x=>x.name).join(', ')} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,'sistema');if(imported>0||corrected>0||conflicts>0||touched>0){wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,touched});wsNotifyAdmins('sync:refresh',{source:'auto-import',usedSourceName:run.usedSourceName,imported,corrected,conflicts,rejected,touched});wsBroadcast('sync:refresh',{source:'auto-import'})}console.log(`[AUTO-IMPORT V186] ${sources.map(x=>x.name).join(', ')} · reconocidos ${run.recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`);writeDb(db)}catch(error){console.error('[AUTO-IMPORT V186] Error:',error.message)}finally{autoImportRunning=false;scheduleAutoImport()}
-};
-
-
-// ==================== LIZLOTTERY V5 · V187 MAPEO AUTOMÁTICO ====================
-publicPreviewCandidate=function(result){return {lotteryId:result._lotteryPendingCreate?null:result.lotteryId,lottery:result.lottery,detectedLotteryName:result._detectedLotteryName||result.lottery||result.drawName||'',lotteryMatchType:result._lotteryMatchType||'',lotteryConfidence:Number(result._lotteryConfidence||0),lotteryPendingCreate:!!result._lotteryPendingCreate,date:result.date,drawTime:result.drawTime||'',drawName:result.drawName||'',first:result.first,second:result.second,third:result.third,evidence:result.sourceEvidence||'',warnings:result.validationWarnings||[],confidence:Number(result._confidence||0),method:result._method||result.detectionMethod||''}};
-prepareMasterConfirmedCandidates=function(db,rawCandidates,source,approved,auth){const base=Array.isArray(rawCandidates)&&rawCandidates.length?rawCandidates:(approved.candidates||[]),results=[],rejected=[];for(let i=0;i<base.length&&i<100;i++){const item=base[i]||{};if(item.selected===false)continue;const evidence=String(item.evidence||approved.candidates?.[i]?.evidence||'Vista verificada').slice(0,800);let lottery=item.lotteryId?lotteryByAny(db,item.lotteryId):null;const rawDrawName=String(item.drawName||item.detectedLotteryName||item.lottery||approved.candidates?.[i]?.drawName||approved.candidates?.[i]?.detectedLotteryName||'').trim();if(!lottery&&rawDrawName){lottery=vf187ResolveLotteryInfo(db,rawDrawName,source,item.drawTime||item.time||'').lottery}if(!lottery){rejected.push({row:i+1,reason:`No se pudo identificar automáticamente la lotería${rawDrawName?': '+rawDrawName:''}`});continue}vf187RememberLotteryAlias(db,source,rawDrawName||lottery.name,item.drawTime||item.time||'',lottery,auth?.user?.username||'Administración');const candidate=normalizeResultRow(db,{lotteryId:lottery.id,lottery:lottery.name,date:item.date,time:item.drawTime||item.time,first:item.first,second:item.second,third:item.third,drawName:rawDrawName||lottery.name},source,evidence);if(!candidate){rejected.push({row:i+1,reason:'No se pudo validar la lotería, fecha o primer premio'});continue}const check=validateImportedResult(db,candidate,source,evidence,{masterConfirmed:true});if(!check.ok){rejected.push({row:i+1,reason:check.reason,candidate:publicPreviewCandidate(candidate)});continue}candidate.validationWarnings=check.warnings;candidate.masterConfirmedAt=now();candidate.masterConfirmedBy=auth?.user?.username||'Administración';candidate.sourceEvidence=('RESULTADO CONFIRMADO · '+evidence).slice(0,800);results.push(candidate)}if(!results.length)return {ok:false,message:rejected[0]?.reason||'No hay premios válidos seleccionados',rejected};return {ok:true,results,rejected}};
-// ==================== FIN V187 MAPEO AUTOMÁTICO ====================
-
-// ==================== FIN V186 SCRAPER ====================
-
-// ==================== LIZLOTTERY V5 · V189 RESULTADOS POR FECHA + SYNC APK ====================
-async function vf189FetchSourcePayload(source){
-  const url=String(source?.type||'').toLowerCase()==='dgii-rd'
-    ? 'https://pptonanntevatndjyzmk.supabase.co/functions/v1/loterias-api/latest'
-    : String(source?.url||'');
-  const startedAt=Date.now();
-  if(!url) return {sourceId:source?.id,ok:false,message:'Fuente sin URL',durationMs:0};
-  try{
-    const fetched=await fetchText(url,10000);
-    return {sourceId:source.id,ok:fetched.ok,status:fetched.status,text:fetched.text,contentType:fetched.contentType,durationMs:Date.now()-startedAt,message:fetched.ok?'':`HTTP ${fetched.status}`};
-  }catch(error){
-    return {sourceId:source?.id,ok:false,status:0,text:'',durationMs:Date.now()-startedAt,message:String(error?.message||error)};
-  }
-}
-function vf189ApplyFetchedSource(db,source,fetched,authUser){
-  const startedAt=Date.now();
-  source.lastAttemptAt=now();
-  if(!fetched?.ok){
-    source.lastRunAt=now();source.lastStatus='ERROR';source.lastError=String(fetched?.message||'No se pudo conectar');source.lastErrorAt=now();source.failureCount=Number(source.failureCount||0)+1;
-    const result={ok:false,source:source.name,recognized:0,imported:0,corrected:0,conflicts:0,rejected:0,touched:0,message:source.lastError};
-    vf186WriteSourceLog(db,source,result,Number(fetched?.durationMs||Date.now()-startedAt));return result;
-  }
-  let parsed;
-  try{
-    if(String(source.type||'').toLowerCase()==='dgii-rd') parsed=collectDgiiPreviewCandidates(db,JSON.parse(fetched.text),source);
-    else parsed=parseSourcePayload(db,fetched.text,source);
-  }catch(error){
-    source.lastRunAt=now();source.lastStatus='ERROR';source.lastError='No se pudo procesar: '+String(error?.message||error);source.lastErrorAt=now();source.failureCount=Number(source.failureCount||0)+1;
-    const result={ok:false,source:source.name,recognized:0,imported:0,corrected:0,conflicts:0,rejected:0,touched:0,message:source.lastError};
-    vf186WriteSourceLog(db,source,result,Number(fetched.durationMs||Date.now()-startedAt));return result;
-  }
-  let imported=0,corrected=0,conflicts=0,touched=0;
-  const results=Array.isArray(parsed?.results)?parsed.results:[],rejected=Array.isArray(parsed?.rejected)?parsed.rejected:[];
-  for(const candidate of results){
-    candidate.userId=authUser?.id||0;
-    const up=upsertOfficialResult(db,candidate,authUser?.username||'auto-import');
-    if(up.action==='inserted') imported++;
-    if(up.action==='corrected') corrected++;
-    if(up.action==='conflict') conflicts++;
-    touched+=Number(up.touched||0);
-  }
-  source.lastRunAt=now();source.lastImported=imported;source.lastCorrected=corrected;source.lastConflicts=conflicts;source.lastRejected=rejected.length;source.lastStatus=conflicts?'CONFLICTO':(results.length?'OK':(rejected.length?'PROTEGIDO':'SIN_RESULTADOS'));source.lastError='';source.failureCount=0;source.lastContentHash=crypto.createHash('sha256').update(String(fetched.text||'')).digest('hex');
-  const result={ok:true,source:source.name,recognized:results.length,imported,corrected,conflicts,rejected:rejected.length,rejectedDetails:rejected.slice(0,20),touched,message:conflicts?`${conflicts} resultado(s) enviados a revisión pendiente`:(results.length?`${imported} nuevo(s); ${rejected.length} bloqueado(s)`:`Sin resultados válidos; ${rejected.length} bloqueado(s)`)};
-  vf186WriteSourceLog(db,source,result,Number(fetched.durationMs||Date.now()-startedAt));return result;
-}
-runAutoImport=async function(){
-  if(autoImportRunning)return resultSyncStatus();
-  autoImportRunning=true;
-  const attemptAt=now();
-  resultSyncRuntime.state='running';resultSyncRuntime.lastAttemptAt=attemptAt;resultSyncRuntime.lastError='';
-  broadcastResultSyncStatus();
-  try{
-    const snapshot=readDb();ensureResultSourceSettings(snapshot);
-    if(snapshot.settings.resultAutoSyncEnabled===false){resultSyncRuntime.state='disabled';return resultSyncStatus(snapshot)}
-    const approved=(snapshot.resultSources||[]).filter(source=>source.active&&(source.requirePreviewApproval===false||source.mappingApprovedAt));
-    if(!approved.length){resultSyncRuntime.state='waiting-source';resultSyncRuntime.lastError='No hay fuentes activas y aprobadas';return resultSyncStatus(snapshot)}
-    const due=approved.filter(source=>vf186SourceDue(snapshot,source)).sort((a,b)=>Number(a.priority||1)-Number(b.priority||1));
-    if(!due.length){resultSyncRuntime.state='idle';return resultSyncStatus(snapshot)}
-    // La red se consulta fuera de la cola de mutaciones para no detener ventas ni operaciones.
-    const fetched=await Promise.all(due.map(source=>vf189FetchSourcePayload(JSON.parse(JSON.stringify(source)))));
-    const summary=await enqueueSerializedMutation(async()=>{
-      const db=readDb();ensureResultSourceSettings(db);ensureResultLedgerV189(db);
-      const details=[];let imported=0,corrected=0,conflicts=0,rejected=0,recognized=0,touched=0;const used=[];
-      for(const payload of fetched){
-        const source=(db.resultSources||[]).find(x=>String(x.id)===String(payload.sourceId));
-        if(!source||!source.active)continue;
-        const result=vf189ApplyFetchedSource(db,source,payload,{id:0,username:'auto-import'});
-        details.push({...result,sourceId:source.id,sourceName:source.name});
-        imported+=Number(result.imported||0);corrected+=Number(result.corrected||0);conflicts+=Number(result.conflicts||0);rejected+=Number(result.rejected||0);recognized+=Number(result.recognized||0);touched+=Number(result.touched||0);
-        if(result.ok!==false&&Number(result.recognized||0)>0)used.push(source.name);
-      }
-      const completedAt=now();
-      const errors=details.filter(x=>x.ok===false||x.lastError||x.error).map(x=>String(x.message||x.lastError||x.error||'Error de fuente')).filter(Boolean);
-      const success=used.length>0||details.some(x=>x.ok!==false);
-      db.settings.lastResultSyncAttemptAt=attemptAt;
-      if(success)db.settings.lastResultSyncAt=completedAt;
-      db.settings.lastResultSourceUsed=used.join(', ')||due.map(x=>x.name).join(', ');
-      db.settings.lastResultSyncError=success?'':errors.join(' | ').slice(0,1000);
-      db.settings.resultSyncState=success?'ok':'error';
-      db.settings.lastResultSyncSummary={at:completedAt,imported,corrected,conflicts,rejected,recognized,touched,source:used.join(', ')};
-      audit(db,'AUTO_IMPORT_RESULTS',`Fuentes ${used.join(', ')||due.map(x=>x.name).join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected} · tickets ${touched}`,'sistema');
-      // Primero se guarda de forma atómica; después se avisa a WebSocket. Así la APK nunca lee la versión anterior.
-      writeDb(db);
-      return {db,details,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName:used.join(', ')||due.map(x=>x.name).join(', '),success,error:db.settings.lastResultSyncError};
-    },{method:'AUTO',path:'/internal/results/auto-import-h3'});
-    const {db,imported,corrected,conflicts,rejected,recognized,touched,usedSourceName,success,error}=summary;
-    resultSyncRuntime.state=success?'ok':'error';resultSyncRuntime.lastSuccessAt=success?db.settings.lastResultSyncAt:resultSyncRuntime.lastSuccessAt;resultSyncRuntime.lastError=error||'';resultSyncRuntime.lastSourceUsed=usedSourceName||'';resultSyncRuntime.lastSummary={imported,corrected,conflicts,rejected,recognized,touched};
-    if(imported>0||corrected>0||conflicts>0||rejected>0||recognized>0||touched>0){
-      wsNotifyPos('results:update',{imported,corrected,conflicts,rejected,recognized,touched,dataRevision:dataRevisionOf(db),resultRevision:resultRevisionOf(db),lastResultSyncAt:db.settings.lastResultSyncAt,resultSync:resultSyncStatus(db)});
-    }
-    wsEmitSyncRefresh(null,db,{source:'auto-import',usedSourceName,imported,corrected,conflicts,rejected,recognized,touched});
-    broadcastResultSyncStatus(db);
-    console.log(`[AUTO-IMPORT H3] ${usedSourceName||due.map(x=>x.name).join(', ')} · reconocidos ${recognized} · nuevos ${imported} · revisión ${conflicts} · bloqueados ${rejected}`);
-    return summary;
-  }catch(error){
-    const message=String(error?.message||error);
-    resultSyncRuntime.state='error';resultSyncRuntime.lastError=message;
-    try{const db=readDb();ensureResultSourceSettings(db);db.settings.lastResultSyncAttemptAt=attemptAt;db.settings.lastResultSyncError=message.slice(0,1000);db.settings.resultSyncState='error';writeDb(db,{bumpRevision:false});wsEmitSyncRefresh(null,db,{source:'auto-import-error'})}catch{}
-    broadcastResultSyncStatus();
-    console.error('[AUTO-IMPORT H3] Error:',message);
-    return {ok:false,error:message};
-  }finally{
-    autoImportRunning=false;scheduleAutoImport();
-  }
-};
-// ==================== FIN V189 ====================
-// V190: compatibilidad de prueba criptográfica por hardware autorizado y sincronización visual estable.
-
-// LIZLOTTERY_H43_HF2_SUBADMIN_OWNS_DEVICE_APPROVAL
-
-// LIZLOTTERY_H43_HF3_USERNAME_UNIQUE_PER_WORKSPACE
-
-// LIZLOTTERY_H43_HF3_HF1_POSTGRES_DOLLAR_QUOTE
-
-// LIZLOTTERY_FASES_6_Y_7_SESION_WEB_CIERRE_FINAL_V1_END
-
-// ==================== LIZLOTTERY HF51 · CENTRO DE FUENTES EN VIVO ====================
-function vf200DateMs(value){const ms=new Date(value||0).getTime();return Number.isFinite(ms)?ms:0}
-function vf200NowDateKey(db){try{return systemDateKey(now(),db)}catch{return new Date().toISOString().slice(0,10)}}
-function vf200LocalMinutes(db){try{const offset=systemUtcOffsetMinutes(db),d=new Date(Date.now()+offset*60000);return d.getUTCHours()*60+d.getUTCMinutes()}catch{const d=new Date();return d.getHours()*60+d.getMinutes()}}
-function vf200TimeMinutes(value){const text=String(value||'').trim();let normalized='';try{normalized=typeof normalizeDrawTime==='function'?normalizeDrawTime(text):text}catch{normalized=text}const m=String(normalized||'').match(/^([01]\d|2[0-3]):([0-5]\d)$/);return m?Number(m[1])*60+Number(m[2]):null}
-function vf200Numbers(value){return [String(value?.first||''),String(value?.second||''),String(value?.third||'')]}
-function vf200SameNumbers(a,b){return vf200Numbers(a).every((n,i)=>n===vf200Numbers(b)[i])}
-function vf200DrawMatch(a,b){try{if(typeof sameResultDraw==='function')return sameResultDraw(a,b)}catch{}const at=String(a?.drawTime||''),bt=String(b?.drawTime||'');if(at||bt)return at===bt;const an=String(a?.drawName||'').trim().toLowerCase(),bn=String(b?.drawName||'').trim().toLowerCase();return !an||!bn||an===bn}
-function vf200ClassifyRejected(item){const reason=String(item?.reason||item?.message||'').toLowerCase();if(/todav[ií]a|av[ií]same|pendiente|no tiene tres|sin publicar/.test(reason))return 'PENDIENTE_PUBLICACION';if(/sin mapeo|no permitida|identificar.*loter[ií]a|loter[ií]a no v[aá]lida/.test(reason))return 'SIN_MAPEO';if(/fecha/.test(reason))return 'FECHA_INVALIDA';if(/dos d[ií]gitos|2 d[ií]gitos|primer premio|segundo|tercero|tres premios|n[uú]mero/.test(reason))return 'NUMEROS_INCOMPLETOS';if(/sospechoso|publicidad|promo|bloqueado/.test(reason))return 'BLOQUEADO_SEGURIDAD';return 'OTRO'}
-function vf200CandidateState(db,candidate){const today=vf200NowDateKey(db),lotteryId=Number(candidate?.lotteryId||0),date=String(candidate?.date||'');if(!lotteryId)return {state:'SIN_MAPEO',label:'Sin mapeo',severity:'warning'};if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return {state:'FECHA_INVALIDA',label:'Fecha inválida',severity:'error'};const timeMinutes=vf200TimeMinutes(candidate?.drawTime),future=date>today||(date===today&&timeMinutes!==null&&timeMinutes>vf200LocalMinutes(db)+10);if(future)return {state:'HORA_FUTURA',label:'Hora futura',severity:'warning'};const sameDate=(db.results||[]).filter(r=>Number(r.lotteryId)===lotteryId&&String(r.date||'')===date),sameDraw=sameDate.filter(r=>vf200DrawMatch(r,candidate));const exact=sameDraw.find(r=>vf200SameNumbers(r,candidate));if(exact)return {state:'COINCIDE',label:'Coincide con el sistema',severity:'ok',existingResultId:exact.id};if(sameDraw.length)return {state:'CONFLICTO',label:'Diferente al sistema',severity:'error',existing:sameDraw.slice(0,3).map(r=>({id:r.id,first:r.first,second:r.second,third:r.third,source:r.source||r.sourceName||''}))};return {state:date<today?'HISTORICO_NUEVO':'LISTO_PARA_REVISAR',label:date<today?'Histórico no guardado':'Detectado en web',severity:'info'}}
-function vf200SourceHealth(db,source){const active=source?.active!==false,approved=source?.requirePreviewApproval===false||!!source?.mappingApprovedAt,poll=Math.max(60,Number(source?.pollEverySeconds||db?.settings?.autoImportEverySeconds||300)),lastMs=vf200DateMs(source?.lastAttemptAt||source?.lastRunAt),ageSeconds=lastMs?Math.max(0,Math.floor((Date.now()-lastMs)/1000)):null,stale=active&&(!lastMs||ageSeconds>Math.max(poll*3,1800));let score=100;if(!active)score-=35;if(!approved)score-=25;if(String(source?.lastStatus||'').toUpperCase()==='ERROR')score-=35;if(String(source?.lastStatus||'').toUpperCase()==='CONFLICTO')score-=10;score-=Math.min(30,Number(source?.failureCount||0)*10);if(stale)score-=20;score=Math.max(0,Math.min(100,score));const level=score>=85?'ESTABLE':score>=65?'ATENCION':'CRITICA',nextDueAt=active&&lastMs?new Date(lastMs+poll*1000).toISOString():null;return {score,level,active,approved,stale,pollEverySeconds:poll,lastAttemptAt:source?.lastAttemptAt||source?.lastRunAt||null,ageSeconds,nextDueAt,lastStatus:source?.lastStatus||'SIN_REGISTRO',lastError:String(source?.lastError||''),failureCount:Number(source?.failureCount||0),lastImported:Number(source?.lastImported||0),lastCorrected:Number(source?.lastCorrected||0),lastConflicts:Number(source?.lastConflicts||0),lastRejected:Number(source?.lastRejected||0)}}
-function vf200BuildControlCenter(db){const today=vf200NowDateKey(db),sources=(db.resultSources||[]).map(s=>({...s,health:vf200SourceHealth(db,s)})),logs=(db.resultSourceLogs||[]).slice(0,60),todayResults=(db.results||[]).filter(r=>String(r.date||'')===today),pendingConflicts=(db.resultConflicts||[]).filter(c=>String(c.status||'PENDIENTE').toUpperCase()==='PENDIENTE');return {ok:true,version:'HF51',generatedAt:now(),today,settings:{resultAutoSyncEnabled:db.settings?.resultAutoSyncEnabled!==false,autoImportEverySeconds:Number(db.settings?.autoImportEverySeconds||30),lastResultSyncAt:db.settings?.lastResultSyncAt||null},summary:{sources:sources.length,active:sources.filter(s=>s.active!==false).length,stable:sources.filter(s=>s.health.level==='ESTABLE').length,attention:sources.filter(s=>s.health.level==='ATENCION').length,critical:sources.filter(s=>s.health.level==='CRITICA').length,todayResults:todayResults.length,pendingConflicts:pendingConflicts.length},sources:sources.map(s=>({id:s.id,name:s.name,url:s.url,type:s.type,priority:s.priority,active:s.active!==false,mappingApprovedAt:s.mappingApprovedAt||null,mappingApprovedBy:s.mappingApprovedBy||'',scraperProfile:s.scraperProfile||'auto',scheduleMode:s.scheduleMode||'interval',scheduleTimes:s.scheduleTimes||[],health:s.health})),recentLogs:logs.map(x=>({id:x.id,sourceId:x.sourceId,sourceName:x.sourceName,status:x.status,recognized:Number(x.recognized||0),imported:Number(x.imported||0),conflicts:Number(x.conflicts||0),rejected:Number(x.rejected||0),durationMs:Number(x.durationMs||0),message:x.message||'',createdAt:x.createdAt}))}}
-function vf200ConsensusKey(c){return [Number(c?.lotteryId||0),String(c?.date||''),String(c?.drawTime||''),String(c?.drawName||'').trim().toLowerCase()].join('|')}
-async function vf200AnalyzeAllSources(db,sources){const startedAt=Date.now(),today=vf200NowDateKey(db),details=[],consensusMap=new Map();for(const source of sources){const sourceStarted=Date.now(),base={sourceId:source.id,sourceName:source.name,url:source.url,type:source.type,health:vf200SourceHealth(db,source),startedAt:now()};let preview;try{preview=await fetchSourcePreviewData(db,source)}catch(error){preview={ok:false,message:String(error?.message||error)}}if(!preview?.ok){details.push({...base,ok:false,status:'ERROR',message:preview?.message||'No se pudo analizar',durationMs:Date.now()-sourceStarted,candidates:[],rejected:[]});continue}const candidates=(preview.candidates||[]).map((candidate,index)=>{const state=vf200CandidateState(db,candidate),row={index:index+1,...candidate,analysisState:state.state,analysisLabel:state.label,severity:state.severity,existingResultId:state.existingResultId||null,existing:state.existing||[]};const key=vf200ConsensusKey(candidate),numbers=vf200Numbers(candidate).join('-');if(!consensusMap.has(key))consensusMap.set(key,new Map());const variants=consensusMap.get(key);if(!variants.has(numbers))variants.set(numbers,[]);variants.get(numbers).push({sourceId:source.id,sourceName:source.name,row});return row});const rejected=(preview.rejected||[]).map((item,index)=>({index:index+1,reason:String(item?.reason||item?.message||'Bloqueado'),category:vf200ClassifyRejected(item),evidence:String(item?.evidence||'').slice(0,500)}));details.push({...base,ok:true,status:'OK',message:'Análisis completado',durationMs:Date.now()-sourceStarted,httpStatus:preview.status,contentType:preview.contentType,totalRows:Number(preview.totalRows||0),contentHash:preview.contentHash,candidates,rejected})}
-  const consensus=[];for(const [drawKey,variants] of consensusMap){const flat=[...variants.entries()].map(([numbers,rows])=>({numbers,count:rows.length,sources:rows.map(x=>x.sourceName)})),total=flat.reduce((a,x)=>a+x.count,0),state=variants.size>1?'DISCREPANCIA_ENTRE_URLS':total>=2?'CONFIRMADO_VARIAS_FUENTES':'UNA_SOLA_FUENTE';consensus.push({drawKey,state,total,variants:flat});for(const variant of variants.values())for(const item of variant){item.row.consensusState=state;item.row.consensusCount=total}}
-  const allCandidates=details.flatMap(x=>x.candidates||[]),allRejected=details.flatMap(x=>x.rejected||[]);const countState=state=>allCandidates.filter(x=>x.analysisState===state).length,countRejected=category=>allRejected.filter(x=>x.category===category).length;return {ok:true,version:'HF51',generatedAt:now(),today,durationMs:Date.now()-startedAt,summary:{sourcesAnalyzed:details.length,sourcesOk:details.filter(x=>x.ok).length,sourcesError:details.filter(x=>!x.ok).length,webResultsDetected:allCandidates.length,coincide:countState('COINCIDE'),readyReview:countState('LISTO_PARA_REVISAR'),conflicts:countState('CONFLICTO'),unmapped:countState('SIN_MAPEO')+countRejected('SIN_MAPEO'),pendingPublication:countRejected('PENDIENTE_PUBLICACION'),invalidOrBlocked:allRejected.length-countRejected('PENDIENTE_PUBLICACION')-countRejected('SIN_MAPEO'),multiSourceConfirmed:allCandidates.filter(x=>x.consensusState==='CONFIRMADO_VARIAS_FUENTES').length,sourceDisagreements:consensus.filter(x=>x.state==='DISCREPANCIA_ENTRE_URLS').length},sources:details,consensus:consensus.sort((a,b)=>b.total-a.total)}}
-// ==================== FIN HF51 CENTRO DE FUENTES EN VIVO ====================
 // ==================== LIZLOTTERY HF53 · RECARGAS RD · HELPERS ====================
 const VF253_TOPUP_COUNTRY_ISO='DO';
 const VF253_TOPUP_COUNTRY_DIAL='1';
