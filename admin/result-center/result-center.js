@@ -200,7 +200,7 @@
         <button class="btn" data-rc-action="scan-url">Escanear URL</button>
       </div>
     </div>
-    ${preview ? `<div class="card">
+    ${preview ? `<div class="card liz-rc-scan-preview">
       <div class="liz-rc-scan-summary">
         <div><b>Escaneo completado</b><div class="small">${esc(preview.source || preview.finalUrl || '')}</div></div>
         <div>${Number(preview.detectedCount || 0)} resultado(s)</div>
@@ -352,6 +352,7 @@
         const data = await request('/api/results-center/scan', { method: 'POST', body: { url, date } });
         RC.preview = data.data;
         renderPanel();
+        requestAnimationFrame(() => document.querySelector('.liz-rc-scan-preview')?.scrollIntoView({block:'nearest',behavior:'smooth'}));
         toast(`Escaneo completado: ${Number(data.data.detectedCount||0)} resultado(s).`);
       } catch (error) { toast(error.message, true); }
       return;
@@ -454,8 +455,25 @@
     });
   }
 
-  const observer = new MutationObserver(() => enhance());
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance);
-  else enhance();
+  let enhanceQueued = false;
+  function scheduleEnhance() {
+    if (enhanceQueued) return;
+    enhanceQueued = true;
+    requestAnimationFrame(() => {
+      enhanceQueued = false;
+      enhance();
+    });
+  }
+  function startEnhanceObserver() {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const observer = new MutationObserver(scheduleEnhance);
+    observer.observe(app, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { enhance(); startEnhanceObserver(); }, { once:true });
+  } else {
+    enhance();
+    startEnhanceObserver();
+  }
 })();

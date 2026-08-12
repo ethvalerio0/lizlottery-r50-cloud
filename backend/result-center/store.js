@@ -4,7 +4,7 @@ const BUILTIN_HUB_ID = 'hub-liz';
 
 function freshResultCenterState(engine) {
   return {
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     origins: [{
       id: BUILTIN_HUB_ID,
       type: 'hub',
@@ -44,7 +44,8 @@ function ensureResultCenterState(db, engine) {
     db.resultCenter = rc;
   }
 
-  rc.schemaVersion = '1.0';
+  const hf80SchemaChanged = String(rc.schemaVersion || '1.0') !== '1.1';
+  rc.schemaVersion = '1.1';
   if (!Array.isArray(rc.origins)) rc.origins = [];
   if (!rc.origins.some(item => item && item.id === BUILTIN_HUB_ID)) {
     rc.origins.unshift(freshResultCenterState(engine).origins[0]);
@@ -74,6 +75,11 @@ function ensureResultCenterState(db, engine) {
   if (!Array.isArray(rc.comparisons)) rc.comparisons = [];
   rc.publication ||= { lastPublished: {}, lastRecomputedAt: null };
   rc.publication.lastPublished ||= {};
+  if (hf80SchemaChanged) {
+    rc.comparisons = [];
+    rc.publication.lastPublished = {};
+    rc.publication.lastRecomputedAt = null;
+  }
   rc.settings ||= {};
   if (rc.settings.autoSync === undefined) rc.settings.autoSync = true;
   rc.settings.autoSyncMinutes = Math.max(1, Number(rc.settings.autoSyncMinutes || 5));

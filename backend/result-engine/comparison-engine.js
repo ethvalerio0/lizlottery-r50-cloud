@@ -1,11 +1,16 @@
 'use strict';
 
 const { comparisonKey } = require('./schema');
+const { normalizeTimeKey } = require('./normalizer');
 const {
   isDrawEnabled,
   filterEnabledObservations
 } = require('./source-policy');
 const { getStability, numbersSignature } = require('./stability-engine');
+
+function resultTimeKey(result) {
+  return String(result?.timeKey || normalizeTimeKey(result?.time || '') || '');
+}
 
 function observationSummary(result) {
   return {
@@ -15,8 +20,19 @@ function observationSummary(result) {
     sourceUrl: result.sourceUrl,
     adapter: result.adapter,
     time: result.time,
+    timeKey: resultTimeKey(result),
     numbers: [...result.numbers],
     updatedAt: result.updatedAt
+  };
+}
+
+function baseComparison(first, expectedKey) {
+  return {
+    comparisonKey: expectedKey,
+    date: first.date,
+    time: first.time || '',
+    timeKey: resultTimeKey(first),
+    canonicalDraw: first.canonicalDraw
   };
 }
 
@@ -24,10 +40,11 @@ function compareDraw(results, options = {}) {
   if (!Array.isArray(results) || !results.length) throw new Error('COMPARE_RESULTS_REQUIRED');
 
   const first = results[0];
-  const expectedKey = comparisonKey(first.date, first.canonicalDraw);
+  const firstTimeKey = resultTimeKey(first);
+  const expectedKey = comparisonKey(first.date, first.canonicalDraw, firstTimeKey);
   for (const result of results) {
-    if (comparisonKey(result.date, result.canonicalDraw) !== expectedKey) {
-      throw new Error('COMPARE_MIXED_DATE_OR_DRAW');
+    if (comparisonKey(result.date, result.canonicalDraw, resultTimeKey(result)) !== expectedKey) {
+      throw new Error('COMPARE_MIXED_DATE_TIME_OR_DRAW');
     }
   }
 
@@ -36,9 +53,7 @@ function compareDraw(results, options = {}) {
 
   if (!isDrawEnabled(policy, first.canonicalDraw)) {
     return {
-      comparisonKey: expectedKey,
-      date: first.date,
-      canonicalDraw: first.canonicalDraw,
+      ...baseComparison(first, expectedKey),
       state: 'disabled',
       published: false,
       validationType: 'disabled',
@@ -63,9 +78,7 @@ function compareDraw(results, options = {}) {
 
   if (!unique.length) {
     return {
-      comparisonKey: expectedKey,
-      date: first.date,
-      canonicalDraw: first.canonicalDraw,
+      ...baseComparison(first, expectedKey),
       state: 'pending',
       published: false,
       validationType: 'no_enabled_sources',
@@ -83,9 +96,7 @@ function compareDraw(results, options = {}) {
     const isStable = Boolean(stable?.stable);
 
     return {
-      comparisonKey: expectedKey,
-      date: only.date,
-      canonicalDraw: only.canonicalDraw,
+      ...baseComparison(only, expectedKey),
       state: isStable ? 'single_source_stable' : 'single_source_pending',
       published: isStable,
       validationType: isStable ? 'single_source_stability' : 'single_source_waiting',
@@ -118,9 +129,7 @@ function compareDraw(results, options = {}) {
 
   if (variants.length === 1) {
     return {
-      comparisonKey: expectedKey,
-      date: first.date,
-      canonicalDraw: first.canonicalDraw,
+      ...baseComparison(first, expectedKey),
       state: 'approved',
       published: true,
       validationType: 'multi_source_match',
@@ -133,9 +142,7 @@ function compareDraw(results, options = {}) {
   }
 
   return {
-    comparisonKey: expectedKey,
-    date: first.date,
-    canonicalDraw: first.canonicalDraw,
+    ...baseComparison(first, expectedKey),
     state: 'conflict',
     published: false,
     validationType: 'multi_source_conflict',
@@ -151,7 +158,7 @@ function compareAll(results, options = {}) {
   const groups = new Map();
 
   for (const result of Array.isArray(results) ? results : []) {
-    const key = comparisonKey(result.date, result.canonicalDraw);
+    const key = comparisonKey(result.date, result.canonicalDraw, resultTimeKey(result));
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(result);
   }

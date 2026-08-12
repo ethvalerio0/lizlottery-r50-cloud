@@ -1,6 +1,7 @@
 'use strict';
 
-const { normalizeResult } = require('./normalizer');
+const { normalizeResult, normalizeTimeKey } = require('./normalizer');
+const { RESULT_SCHEMA_VERSION, resultIdentityKey, comparisonKey } = require('./schema');
 
 function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
@@ -15,10 +16,43 @@ function sameNumbers(a, b) {
 
 function createEmptyRepositoryState() {
   return {
-    schemaVersion: '1.0',
+    schemaVersion: RESULT_SCHEMA_VERSION,
     resultsById: {},
     order: []
   };
+}
+
+function migrateTimeAwareIdentity(target) {
+  if (String(target.schemaVersion || '') === RESULT_SCHEMA_VERSION) return target;
+
+  const previousById = target.resultsById || {};
+  const ids = [...new Set([...(target.order || []), ...Object.keys(previousById)])];
+  const nextById = {};
+  const nextOrder = [];
+
+  for (const oldId of ids) {
+    const current = previousById[oldId];
+    if (!current || typeof current !== 'object') continue;
+    const timeKey = normalizeTimeKey(current.timeKey || current.time || current.drawTime || '');
+    const id = resultIdentityKey(current.sourceId, current.date, current.canonicalDraw, timeKey);
+    const migrated = {
+      ...current,
+      schemaVersion: RESULT_SCHEMA_VERSION,
+      id,
+      timeKey,
+      comparisonKey: comparisonKey(current.date, current.canonicalDraw, timeKey)
+    };
+    const previous = nextById[id];
+    if (!previous || String(migrated.updatedAt || '') >= String(previous.updatedAt || '')) {
+      nextById[id] = migrated;
+    }
+    if (!nextOrder.includes(id)) nextOrder.push(id);
+  }
+
+  target.schemaVersion = RESULT_SCHEMA_VERSION;
+  target.resultsById = nextById;
+  target.order = nextOrder.filter(id => nextById[id]);
+  return target;
 }
 
 function ensureRepositoryState(state) {
@@ -31,13 +65,14 @@ function ensureRepositoryState(state) {
   }
   if (!Array.isArray(target.order)) target.order = [];
 
-  return target;
+  return migrateTimeAwareIdentity(target);
 }
 
 function revisionFromCurrent(current, changedAt) {
   return {
     numbers: [...current.numbers],
     time: current.time || '',
+    timeKey: current.timeKey || '',
     state: current.state || 'pending',
     published: current.published === true,
     validationType: current.validationType || '',
@@ -108,6 +143,7 @@ function listResults(state, filters = {}) {
   const date = String(filters.date || '').trim();
   const canonicalDraw = String(filters.canonicalDraw || '').trim();
   const sourceId = String(filters.sourceId || '').trim();
+  const timeKey = normalizeTimeKey(filters.timeKey || filters.time || '');
 
   return repo.order
     .map(id => repo.resultsById[id])
@@ -115,6 +151,7 @@ function listResults(state, filters = {}) {
     .filter(result => !date || result.date === date)
     .filter(result => !canonicalDraw || result.canonicalDraw === canonicalDraw)
     .filter(result => !sourceId || result.sourceId === sourceId)
+    .filter(result => !timeKey || result.timeKey === timeKey)
     .map(cloneJson);
 }
 

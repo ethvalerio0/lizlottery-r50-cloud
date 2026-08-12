@@ -71,7 +71,8 @@ function normalizeScannedResults(origin, scan, date, nowIso) {
 function comparisonGroups(results) {
   const groups = new Map();
   for (const result of results || []) {
-    const key = engine.schema.comparisonKey(result.date, result.canonicalDraw);
+    const timeKey = result.timeKey || engine.normalizer.normalizeTimeKey(result.time || '');
+    const key = engine.schema.comparisonKey(result.date, result.canonicalDraw, timeKey);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(result);
   }
@@ -93,8 +94,10 @@ function compareWithTrustedHub(results, options = {}) {
   if (unique.length === 1 && unique[0].sourceType === 'hub' && unique[0].metadata?.hubApproved === true) {
     const only = unique[0];
     return {
-      comparisonKey: engine.schema.comparisonKey(only.date, only.canonicalDraw),
+      comparisonKey: engine.schema.comparisonKey(only.date, only.canonicalDraw, only.timeKey || engine.normalizer.normalizeTimeKey(only.time || '')),
       date: only.date,
+      time: only.time || '',
+      timeKey: only.timeKey || engine.normalizer.normalizeTimeKey(only.time || ''),
       canonicalDraw: only.canonicalDraw,
       state: 'approved',
       published: true,
@@ -109,6 +112,7 @@ function compareWithTrustedHub(results, options = {}) {
         sourceUrl: only.sourceUrl,
         adapter: only.adapter,
         time: only.time,
+        timeKey: only.timeKey || engine.normalizer.normalizeTimeKey(only.time || ''),
         numbers: [...only.numbers],
         updatedAt: only.updatedAt
       }],
@@ -123,15 +127,33 @@ function compareWithTrustedHub(results, options = {}) {
   return engine.comparison.compareDraw(results, options);
 }
 
-function recomputeComparisons(rc) {
-  const results = engine.repository.listResults(rc.repository);
-  const comparisons = [...comparisonGroups(results).values()]
+function recomputeComparisons(rc, date = '') {
+  const day = String(date || '').trim();
+  const results = engine.repository.listResults(rc.repository, day ? { date: day } : {});
+  const computed = [...comparisonGroups(results).values()]
     .map(group => compareWithTrustedHub(group, { policy: rc.policy, stability: rc.stability }))
     .sort((a, b) => a.comparisonKey.localeCompare(b.comparisonKey));
 
-  rc.comparisons = comparisons;
+  if (day) {
+    const keep = (rc.comparisons || []).filter(item => item.date !== day);
+    rc.comparisons = [...keep, ...computed].sort((a, b) => a.comparisonKey.localeCompare(b.comparisonKey));
+  } else {
+    rc.comparisons = computed;
+  }
   rc.publication.lastRecomputedAt = new Date().toISOString();
-  return comparisons;
+  return rc.comparisons;
+}
+
+function ensureComparisonCache(rc, date = '') {
+  const day = String(date || '').trim();
+  if (day) {
+    const hasObservations = engine.repository.listResults(rc.repository, { date: day }).length > 0;
+    const hasCached = (rc.comparisons || []).some(item => item.date === day);
+    if (hasObservations && !hasCached) recomputeComparisons(rc, day);
+  } else if (engine.repository.repositorySize(rc.repository) > 0 && !(rc.comparisons || []).length) {
+    recomputeComparisons(rc);
+  }
+  return rc.comparisons || [];
 }
 
 function lotteryCandidateNames(lottery) {
@@ -180,7 +202,7 @@ function legacyCandidateFromComparison(db, comparison) {
     drawName: engine.catalog.getCatalogEntry(comparison.canonicalDraw)?.label || lottery.name,
     drawSlug: comparison.canonicalDraw,
     date: comparison.date,
-    drawTime: normalizeLegacyClock(firstObservation.time || ''),
+    drawTime: normalizeLegacyClock(comparison.time || firstObservation.time || comparison.timeKey || ''),
     first: numbers[0] || '',
     second: numbers[1] || '',
     third: numbers[2] || '',
@@ -365,7 +387,7 @@ function createResultCenterService(deps = {}, adapters = {}) {
       });
     }
 
-    const comparisons = recomputeComparisons(rc);
+    const comparisons = recomputeComparisons(rc, date);
     const dateComparisons = comparisons.filter(item => item.date === date);
     const bridge = bridgeApproved(db, rc, dateComparisons, actor);
     deps.writeDb(db);
@@ -382,7 +404,7 @@ function createResultCenterService(deps = {}, adapters = {}) {
 
   function statePayload(db, date) {
     const rc = ensureResultCenterState(db, engine);
-    recomputeComparisons(rc);
+    ensureComparisonCache(rc, date);
     const comparisons = rc.comparisons.filter(item => !date || item.date === date);
     return {
       ok: true,
@@ -423,7 +445,6 @@ function createResultCenterService(deps = {}, adapters = {}) {
     if (!['/compartir/finales.json', '/resultados-finales-compartidos'].includes(url.pathname)) return false;
 
     const rc = ensureResultCenterState(db, engine);
-    recomputeComparisons(rc);
     const date = String(url.searchParams.get('date') || '');
     if (date && !validDate(date)) {
       if (url.pathname.endsWith('.json')) deps.send(res, 400, { ok: false, message: 'Fecha inválida. Use YYYY-MM-DD.' });
@@ -434,6 +455,7 @@ function createResultCenterService(deps = {}, adapters = {}) {
       return true;
     }
 
+    ensureComparisonCache(rc, date);
     const feed = publicFeedFromState(rc, date, isoNow(deps));
     if (url.pathname.endsWith('.json')) {
       deps.send(res, 200, feed);

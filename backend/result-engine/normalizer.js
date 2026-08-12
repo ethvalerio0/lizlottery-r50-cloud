@@ -34,6 +34,35 @@ function normalizeDate(value) {
   throw new Error(`INVALID_RESULT_DATE:${raw || 'EMPTY'}`);
 }
 
+function normalizeTimeKey(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+
+  const clean = raw.toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+
+  let match = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (match) {
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return `${pad2(hour)}:${pad2(minute)}`;
+    }
+    return '';
+  }
+
+  match = clean.match(/^(\d{1,2})(?::(\d{2}))?\s*([AP])\s*M$/);
+  if (match) {
+    let hour = Number(match[1]);
+    const minute = Number(match[2] || 0);
+    if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return '';
+    if (match[3] === 'A' && hour === 12) hour = 0;
+    if (match[3] === 'P' && hour !== 12) hour += 12;
+    return `${pad2(hour)}:${pad2(minute)}`;
+  }
+
+  return '';
+}
+
 function normalizeNumberToken(value) {
   if (value === null || value === undefined) throw new Error('INVALID_RESULT_NUMBER:EMPTY');
   const raw = String(value).trim();
@@ -97,21 +126,24 @@ function normalizeResult(input, context = {}) {
   if (!canonicalDraw) throw new Error('RESULT_CANONICAL_DRAW_REQUIRED');
 
   const date = normalizeDate(input.date ?? context.date);
+  const time = String(input.time ?? input.drawTime ?? '').trim();
+  const timeKey = normalizeTimeKey(input.timeKey || time);
   const numbers = normalizeNumbers(extractNumbers(input));
   const sourceType = normalizeSourceType(input.sourceType ?? context.sourceType);
   const state = normalizeState(input.state);
-  const id = resultIdentityKey(sourceId, date, canonicalDraw);
+  const id = resultIdentityKey(sourceId, date, canonicalDraw, timeKey);
 
   const normalized = {
     schemaVersion: RESULT_SCHEMA_VERSION,
     id,
-    comparisonKey: comparisonKey(date, canonicalDraw),
+    comparisonKey: comparisonKey(date, canonicalDraw, timeKey),
     sourceId,
     sourceType,
     canonicalDraw,
     originalDraw,
     date,
-    time: String(input.time ?? '').trim(),
+    time,
+    timeKey,
     numbers,
     source: String(input.source ?? context.source ?? '').trim(),
     sourceUrl: String(input.sourceUrl ?? context.sourceUrl ?? '').trim(),
@@ -143,6 +175,7 @@ function normalizeResultBatch(items, context = {}) {
 
 module.exports = {
   normalizeDate,
+  normalizeTimeKey,
   normalizeNumberToken,
   normalizeNumbers,
   normalizeResult,

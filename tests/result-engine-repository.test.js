@@ -43,7 +43,7 @@ const corrected = upsertResult(state, {
 assert(corrected.action === 'corrected', 'Cambio debe marcar corrección');
 assert(corrected.result.revisions.length === 1, 'Corrección debe guardar historial');
 assert(corrected.result.revisions[0].numbers.join(',') === '15,27,03', 'Historial incorrecto');
-assert(getResultById(state, base.sourceId + '|2026-08-11|real').numbers[2] === '08', 'Actual debe ser 08');
+assert(getResultById(state, base.sourceId + '|2026-08-11|13:00|real').numbers[2] === '08', 'Actual debe ser 08');
 
 console.log('HF78_REPOSITORY_TEST=OK');
 console.log('CORRECCIONES_SIN_DUPLICADOS=OK');

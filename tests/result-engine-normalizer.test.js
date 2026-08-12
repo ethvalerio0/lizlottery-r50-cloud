@@ -75,8 +75,8 @@ function run() {
 
   const real = normalizeResult(base({ numbers: [15, 27, 3] }));
   same(real.numbers, ['15', '27', '03'], 'Los números deben normalizarse como strings de dos dígitos');
-  assert(real.id === 'source-a|2026-08-11|real', 'ID interno debe ser sourceId+fecha+sorteo');
-  assert(real.comparisonKey === '2026-08-11|real', 'Clave de comparación debe ser fecha+sorteo');
+  assert(real.id === 'source-a|2026-08-11|13:00|real', 'ID interno debe ser sourceId+fecha+hora+sorteo');
+  assert(real.comparisonKey === '2026-08-11|13:00|real', 'Clave de comparación debe ser fecha+hora+sorteo');
   assert(real.originalDraw === 'Real', 'Debe conservar nombre original');
   assert(real.canonicalDraw === 'real', 'Debe conservar nombre canónico');
   assert(isNormalizedResult(real), 'Resultado normalizado debe cumplir esquema');
@@ -98,7 +98,7 @@ function run() {
     numbers: ['04'],
     sourceId: 'source-b'
   }));
-  assert(alias.id === 'source-b|2026-08-11|florida-tarde', 'Alias debe participar en la identidad canónica');
+  assert(alias.id === 'source-b|2026-08-11|13:00|florida-tarde', 'Alias debe participar en identidad canónica y horaria');
   assert(alias.originalDraw === 'Florida Día', 'Alias no debe destruir el nombre original');
 
   const customAlias = normalizeResult(base({ draw: 'Mi Nombre Web', sourceId: 'source-c' }), {

@@ -11160,7 +11160,13 @@ function validateTicketPlays(db, auth, b, options={}){
   const strictSchedule=options.strictSchedule!==false;
   if(!Array.isArray(b.plays)||!b.plays.length) return {error:{status:400,body:{ok:false,message:'El ticket no tiene jugadas'}}};
   const effectiveLotteryRows=effectiveLotteriesForAuth(db,auth,{includeInactive:true});
-  const normalizedPlays=b.plays.map(normalizePlay).map(p=>({...p, lottery:(effectiveLotteryRows.find(l=>l.id===p.lotteryId)?.name)||p.lottery||'Lotería', linkedLottery:p.linkedLotteryId?((effectiveLotteryRows.find(l=>l.id===p.linkedLotteryId)?.name)||p.linkedLottery||''):p.linkedLottery}));
+  const normalizedPlays=b.plays.map(normalizePlay).map(p=>{
+    const mainLot=effectiveLotteryRows.find(l=>Number(l.id)===Number(p.lotteryId));
+    const linkedLot=p.linkedLotteryId?effectiveLotteryRows.find(l=>Number(l.id)===Number(p.linkedLotteryId)):null;
+    const drawTime=normalizeDrawTime(p.drawTime||p.time||mainLot?.drawTime||mainLot?.resultTime||mainLot?.closeTime||'');
+    const linkedDrawTime=normalizeDrawTime(p.linkedDrawTime||linkedLot?.drawTime||linkedLot?.resultTime||linkedLot?.closeTime||'');
+    return {...p,lottery:mainLot?.name||p.lottery||'Lotería',linkedLottery:p.linkedLotteryId?(linkedLot?.name||p.linkedLottery||''):p.linkedLottery,drawTime,linkedDrawTime};
+  });
   const plays=mergeDuplicateTicketPlays(normalizedPlays);
   const invalid=plays.find(p=>!p.number || !p.amount || p.amount<=0);
   if(invalid) return {error:{status:400,body:{ok:false,message:'Hay una jugada sin número o sin monto válido'}}};
@@ -11200,7 +11206,8 @@ function validateTicketPlays(db, auth, b, options={}){
       if((strictSchedule||limits.blockClosedLotteries)&&!windowState.open){
         return {error:{status:409,body:{ok:false,code:'LOTTERY_CLOSED',message:`La lotería ${effectiveLot.name} está cerrada. La hora válida es únicamente la del servidor.`,lotteryId:Number(effectiveLot.id),lottery:effectiveLot.name,closeTime:windowState.closeTime,serverTimeEpochMs:validationEpochMs,serverTime:formatSystemDateTime(new Date(validationEpochMs).toISOString(),db)}}};
       }
-      if((db.results||[]).some(r=>Number(r.lotteryId)===lid && r.date===todayStr)){
+      const expectedDrawTime=normalizeDrawTime(Number(lid)===Number(p.lotteryId)?p.drawTime:(p.linkedDrawTime||''));
+      if((db.results||[]).some(r=>Number(r.lotteryId)===lid && r.date===todayStr && (!expectedDrawTime||normalizeDrawTime(r.drawTime||r.time||'')===expectedDrawTime))){
         return {error:{status:409,body:{ok:false,code:'RESULT_PUBLISHED',message:`La lotería ${effectiveLot.name} ya tiene resultado publicado hoy. No se puede vender (anti-fraude).`,serverTimeEpochMs:validationEpochMs}}};
       }
     }
@@ -12172,13 +12179,21 @@ function ticketResultEvaluation(db, ticket){
   let missingResults=0;
   let checkedPlays=0;
   let createdAfterWinningDraw=false;
-  const findResult=(lid)=>(db.results||[]).find(r=>Number(r.lotteryId)===Number(lid) && r.date===ticketDate);
+  const findResult=(lid,expectedTime='')=>{
+    const candidates=(db.results||[]).filter(r=>Number(r.lotteryId)===Number(lid)&&r.date===ticketDate);
+    const wanted=normalizeDrawTime(expectedTime||'');
+    if(wanted){
+      const exact=candidates.find(r=>normalizeDrawTime(r.drawTime||r.time||'')===wanted);
+      if(exact)return exact;
+    }
+    return candidates.length===1?candidates[0]:null;
+  };
   for(const p of plays){
     const type=String(p.type||'').toLowerCase();
     const isLinkedSuper=type==='superpale' && Number(p.linkedLotteryId||p.lotteryId2||0);
     if(isLinkedSuper){
       const lid1=Number(p.lotteryId), lid2=Number(p.linkedLotteryId||p.lotteryId2);
-      const r1=findResult(lid1), r2=findResult(lid2);
+      const r1=findResult(lid1,p.drawTime||''), r2=findResult(lid2,p.linkedDrawTime||'');
       if(!r1 || !r2){
         if(r1 || r2) hasAnyResult=true;
         missingResults++;
@@ -12195,7 +12210,7 @@ function ticketResultEvaluation(db, ticket){
       }
       continue;
     }
-    const result=findResult(p.lotteryId);
+    const result=findResult(p.lotteryId,p.drawTime||'');
     if(!result){
       missingResults++;
       continue;

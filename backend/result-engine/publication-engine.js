@@ -25,13 +25,17 @@ function buildFinalResult(comparison) {
   const catalog = getCatalogEntry(comparison.canonicalDraw);
   const observations = comparison.observations || [];
   const first = observations[0] || {};
+  const timeKey = String(comparison.timeKey || first.timeKey || '');
 
   return {
-    id: `${comparison.date}|${comparison.canonicalDraw}`,
+    id: timeKey
+      ? `${comparison.date}|${timeKey}|${comparison.canonicalDraw}`
+      : `${comparison.date}|${comparison.canonicalDraw}`,
     draw: catalog?.label || comparison.canonicalDraw,
     canonicalDraw: comparison.canonicalDraw,
     date: comparison.date,
-    time: first.time || '',
+    time: comparison.time || first.time || timeKey || '',
+    timeKey,
     numbers: [...comparison.numbers],
     state: 'approved',
     published: true,
@@ -55,7 +59,7 @@ function buildFinalFeed(comparisons, options = {}) {
 
   return {
     ok: true,
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     date: dateFilter || (results.length && results.every(r => r.date === results[0].date) ? results[0].date : ''),
     generatedAt,
     count: results.length,
