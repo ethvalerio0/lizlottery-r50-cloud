@@ -31,3 +31,48 @@
 @media(max-width:1100px){[data-liz-rc-enhanced="1"] .vf189-filter-grid{grid-template-columns:repeat(2,minmax(180px,1fr))}.liz-rc-scan-form{grid-template-columns:minmax(260px,1fr) 180px}.liz-rc-scan-btn{grid-column:1/-1;justify-self:start}}
 @media(max-width:820px){.liz-rc-controlbar{grid-template-columns:1fr;gap:10px}.liz-rc-datebox{grid-template-columns:1fr auto}.liz-rc-scan-form{grid-template-columns:1fr}.liz-rc-scan-btn{width:100%;justify-self:stretch}[data-liz-rc-enhanced="1"] .vf189-filter-grid{grid-template-columns:1fr}[data-liz-rc-enhanced="1"] .vf189-filter-actions{align-items:stretch}[data-liz-rc-enhanced="1"] .vf189-filter-actions>label{width:100%;min-width:0;margin-right:0}[data-liz-rc-enhanced="1"] .vf189-filter-actions>.btn{flex:1 1 140px}}
 @media(max-width:520px){.liz-rc-datebox{grid-template-columns:1fr}.liz-rc-sync-btn{width:100%}.liz-rc-controlbar{padding:11px}.liz-rc-head{padding:14px!important}}
+
+
+/* HF82 · UN SOLO SCROLL VERTICAL
+   La cabecera, hora, fecha, Administrador y Centro se desplazan juntos. */
+body.liz-v2-admin-mode.liz-rc-single-scroll{
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+}
+body.liz-rc-single-scroll .liz-v2-admin-shell{
+  min-height:100vh!important;
+  height:auto!important;
+  overflow:visible!important;
+  align-items:start!important;
+}
+body.liz-rc-single-scroll .liz-v2-admin-main.tab-resultados{
+  min-height:100vh!important;
+  height:auto!important;
+  display:block!important;
+  overflow:visible!important;
+}
+body.liz-rc-single-scroll .liz-v2-admin-main.tab-resultados .liz-v2-topbar{
+  position:relative!important;
+  top:auto!important;
+}
+body.liz-rc-single-scroll .liz-v2-admin-main.tab-resultados .liz-v2-page-scroll{
+  min-height:0!important;
+  height:auto!important;
+  overflow:visible!important;
+}
+body.liz-rc-single-scroll .liz-rc-toolbar,
+body.liz-rc-single-scroll .liz-rc-panel,
+body.liz-rc-single-scroll .liz-rc-scan-preview,
+body.liz-rc-single-scroll .liz-rc-scan-preview .liz-rc-results-list{
+  max-height:none!important;
+  height:auto!important;
+  overflow-y:visible!important;
+  overflow-x:visible!important;
+  overscroll-behavior:auto!important;
+  touch-action:auto!important;
+  scrollbar-gutter:auto!important;
+}
+body.liz-rc-single-scroll .liz-rc-tabs{
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+}

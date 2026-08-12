@@ -27,8 +27,26 @@ function santoDomingoDate() {
   return `${map.year}-${map.month}-${map.day}`;
 }
 
+function isoDate(year, month, day) {
+  const y=Number(year),m=Number(month),d=Number(day);
+  if(!Number.isInteger(y)||!Number.isInteger(m)||!Number.isInteger(d)||y<2000||y>2100||m<1||m>12||d<1||d>31)return '';
+  const probe=new Date(Date.UTC(y,m-1,d));
+  if(probe.getUTCFullYear()!==y||probe.getUTCMonth()!==m-1||probe.getUTCDate()!==d)return '';
+  return `${String(y).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+
+function normalizeResultCenterDate(value, fallback='') {
+  const raw=String(value||'').trim();
+  if(!raw)return fallback;
+  let match=raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+  if(match)return isoDate(match[1],match[2],match[3]) || fallback;
+  match=raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if(match)return isoDate(match[3],match[2],match[1]) || fallback;
+  return fallback;
+}
+
 function validDate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+  return !!normalizeResultCenterDate(value,'');
 }
 
 function safeError(error) {
@@ -384,7 +402,10 @@ function createResultCenterService(deps = {}, adapters = {}) {
   }
 
   async function syncDate(db, date, actor = 'system', originIds = null) {
-    if (!validDate(date)) throw new Error('RESULT_CENTER_DATE_INVALID');
+    const rawDate=String(date||'').trim();
+    const normalizedDate=rawDate ? normalizeResultCenterDate(rawDate,'') : santoDomingoDate();
+    if (!normalizedDate) throw new Error('Fecha inválida. Seleccione una fecha válida.');
+    date=normalizedDate;
     const rc = ensureResultCenterState(db, engine);
     const selected = rc.origins.filter(origin =>
       origin.active !== false &&
@@ -457,8 +478,9 @@ function createResultCenterService(deps = {}, adapters = {}) {
     if (!['/compartir/finales.json', '/resultados-finales-compartidos'].includes(url.pathname)) return false;
 
     const rc = ensureResultCenterState(db, engine);
-    const date = String(url.searchParams.get('date') || '');
-    if (date && !validDate(date)) {
+    const rawDate = String(url.searchParams.get('date') || '').trim();
+    const date = rawDate ? normalizeResultCenterDate(rawDate,'') : '';
+    if (rawDate && !date) {
       if (url.pathname.endsWith('.json')) deps.send(res, 400, { ok: false, message: 'Fecha inválida. Use YYYY-MM-DD.' });
       else {
         res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -484,12 +506,13 @@ function createResultCenterService(deps = {}, adapters = {}) {
   async function handle(req, res, url, db) {
     if (!url.pathname.startsWith('/api/results-center')) return false;
 
-    const date = String(url.searchParams.get('date') || '');
+    const rawDate = String(url.searchParams.get('date') || '').trim();
+    const date = rawDate ? normalizeResultCenterDate(rawDate,'') : '';
 
     if (url.pathname === '/api/results-center/state' && req.method === 'GET') {
       if (!requireRead(req, res, db)) return true;
-      if (date && !validDate(date)) {
-        deps.send(res, 400, { ok: false, message: 'Fecha inválida.' });
+      if (rawDate && !date) {
+        deps.send(res, 400, { ok: false, message: 'Fecha inválida. Seleccione una fecha válida.' });
         return true;
       }
       deps.send(res, 200, statePayload(db, date));
@@ -506,9 +529,10 @@ function createResultCenterService(deps = {}, adapters = {}) {
     if (url.pathname === '/api/results-center/scan' && req.method === 'POST') {
       if (!requireWrite(req, res, db)) return true;
       const body = await deps.readBody(req);
-      const scanDate = String(body.date || santoDomingoDate());
-      if (!validDate(scanDate)) {
-        deps.send(res, 400, { ok: false, message: 'Fecha inválida. Use YYYY-MM-DD.' });
+      const rawScanDate=String(body.date || '').trim();
+      const scanDate = rawScanDate ? normalizeResultCenterDate(rawScanDate,'') : santoDomingoDate();
+      if (!scanDate) {
+        deps.send(res, 400, { ok: false, message: 'Fecha inválida. Seleccione una fecha válida.' });
         return true;
       }
       try {
@@ -562,11 +586,13 @@ function createResultCenterService(deps = {}, adapters = {}) {
       const auth = requireWrite(req, res, db);
       if (!auth) return true;
       const body = await deps.readBody(req);
-      const urlText = String(body.url || '').trim();
+      let urlText='';
       try {
+        const normalizedInput=defaultScanner.normalizeInputUrl(body.url);
+        urlText=normalizedInput.normalizedUrl;
         await require('./scanner/url-safety').assertPublicHttpUrl(urlText);
       } catch (error) {
-        deps.send(res, 400, { ok: false, message: safeError(error) });
+        deps.send(res, 400, { ok: false, message: 'Escriba una URL pública válida y accesible.' });
         return true;
       }
 
@@ -762,5 +788,6 @@ module.exports = {
   publicFeedFromState,
   feedHtml,
   santoDomingoDate,
-  normalizeLegacyClock
+  normalizeLegacyClock,
+  normalizeResultCenterDate
 };
