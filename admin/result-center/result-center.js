@@ -1,0 +1,461 @@
+'use strict';
+
+(() => {
+  const RC = {
+    tab: sessionStorage.getItem('liz_rc_tab') || 'resultados',
+    date: sessionStorage.getItem('liz_rc_date') || today(),
+    state: null,
+    preview: null,
+    busy: false,
+    enhancedRoot: null
+  };
+
+  const TABS = [
+    ['resultados', 'Resultados'],
+    ['scanner', 'Escáner URL'],
+    ['origenes', 'Orígenes'],
+    ['comparacion', 'Comparación'],
+    ['conflictos', 'Conflictos'],
+    ['diagnostico', 'Diagnóstico']
+  ];
+
+  function today() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Santo_Domingo',
+        year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date());
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+  }
+
+  function token() {
+    for (const key of ['vf_token','vf_sadmin_token','token','authToken','access_token','accessToken','jwt','sessionToken','adminToken']) {
+      const value = localStorage.getItem(key) || sessionStorage.getItem(key);
+      if (value) return value;
+    }
+    return '';
+  }
+
+  async function request(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const t = token();
+    if (t) headers.Authorization = `Bearer ${t}`;
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+    const response = await fetch(path, {
+      method: options.method || 'GET',
+      credentials: 'include',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    });
+
+    const data = await response.json().catch(() => ({ ok: false, message: 'Respuesta inválida del servidor.' }));
+    if (!response.ok || data.ok === false) throw new Error(data.message || `HTTP ${response.status}`);
+    return data;
+  }
+
+  function toast(message, bad = false) {
+    let el = document.getElementById('lizRcToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'lizRcToast';
+      el.className = 'liz-rc-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.toggle('bad', bad);
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 3500);
+  }
+
+  function isResultsView() {
+    return Array.from(document.querySelectorAll('h1')).find(h => /Resultados por fecha e historial/i.test(h.textContent || ''));
+  }
+
+  function toolbarHtml() {
+    return `<div class="liz-rc-head">
+      <div>
+        <div class="liz-rc-title">Centro de Resultados</div>
+        <div class="liz-rc-sub">Hub, escaneo directo, comparación y diagnóstico en un solo lugar.</div>
+      </div>
+      <div class="liz-rc-datebox">
+        <label>Fecha
+          <input id="lizRcDate" type="date" value="${esc(RC.date)}">
+        </label>
+        <button class="btn" data-rc-action="sync-date">Sincronizar fecha</button>
+      </div>
+    </div>
+    <div class="liz-rc-tabs">
+      ${TABS.map(([key,label]) => `<button type="button" class="liz-rc-tab ${RC.tab===key?'active':''}" data-rc-tab="${key}">${esc(label)}</button>`).join('')}
+    </div>`;
+  }
+
+  function enhance() {
+    const heading = isResultsView();
+    if (!heading) {
+      RC.enhancedRoot = null;
+      return;
+    }
+    const parent = heading.parentElement;
+    if (!parent || parent.dataset.lizRcEnhanced === '1') return;
+
+    parent.dataset.lizRcEnhanced = '1';
+    RC.enhancedRoot = parent;
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'liz-rc-toolbar';
+    toolbar.innerHTML = toolbarHtml();
+
+    const panel = document.createElement('div');
+    panel.className = 'liz-rc-panel';
+    panel.id = 'lizRcPanel';
+
+    parent.insertBefore(toolbar, heading);
+    parent.insertBefore(panel, heading);
+
+    const legacyNodes = Array.from(parent.children).filter(node => node !== toolbar && node !== panel);
+    legacyNodes.forEach(node => node.dataset.lizRcLegacy = '1');
+
+    toolbar.addEventListener('click', onToolbarClick);
+    toolbar.addEventListener('change', onToolbarChange);
+    panel.addEventListener('click', onPanelClick);
+    panel.addEventListener('change', onPanelChange);
+
+    applyTab();
+    hookLegacyDateInputs(parent);
+  }
+
+  function applyTab() {
+    const root = RC.enhancedRoot;
+    if (!root) return;
+
+    root.querySelectorAll('[data-liz-rc-legacy="1"]').forEach(node => {
+      node.style.display = RC.tab === 'resultados' ? '' : 'none';
+    });
+
+    const panel = root.querySelector('#lizRcPanel');
+    if (!panel) return;
+    panel.style.display = RC.tab === 'resultados' ? 'none' : '';
+
+    root.querySelectorAll('[data-rc-tab]').forEach(button => {
+      button.classList.toggle('active', button.dataset.rcTab === RC.tab);
+    });
+
+    if (RC.tab !== 'resultados') void loadState();
+  }
+
+  async function loadState() {
+    const panel = document.getElementById('lizRcPanel');
+    if (!panel) return;
+
+    panel.innerHTML = '<div class="card"><div class="liz-rc-loading">Cargando Centro de Resultados…</div></div>';
+    try {
+      RC.state = await request(`/api/results-center/state?date=${encodeURIComponent(RC.date)}`);
+      renderPanel();
+    } catch (error) {
+      panel.innerHTML = `<div class="card"><div class="liz-rc-error">${esc(error.message)}</div></div>`;
+    }
+  }
+
+  function statusBadge(state) {
+    const key = String(state || 'pending').toLowerCase();
+    const labels = {
+      approved:'APROBADO',
+      conflict:'CONFLICTO',
+      single_source_pending:'FUENTE ÚNICA · PENDIENTE',
+      single_source_stable:'FUENTE ÚNICA · ESTABLE',
+      disabled:'DESHABILITADO',
+      pending:'PENDIENTE'
+    };
+    return `<span class="liz-rc-badge ${esc(key)}">${esc(labels[key] || key.toUpperCase())}</span>`;
+  }
+
+  function renderPanel() {
+    const panel = document.getElementById('lizRcPanel');
+    if (!panel || !RC.state) return;
+
+    if (RC.tab === 'scanner') panel.innerHTML = scannerHtml();
+    else if (RC.tab === 'origenes') panel.innerHTML = originsHtml();
+    else if (RC.tab === 'comparacion') panel.innerHTML = comparisonHtml();
+    else if (RC.tab === 'conflictos') panel.innerHTML = conflictsHtml();
+    else if (RC.tab === 'diagnostico') panel.innerHTML = diagnosticsHtml();
+  }
+
+  function scannerHtml() {
+    const preview = RC.preview;
+    return `<div class="card">
+      <h2>Escáner de resultados por URL</h2>
+      <p class="small">Analiza JSON/API, HTML, JSON incrustado y endpoints detectables. Si el navegador dinámico está disponible, se usa cuando hace falta.</p>
+      <div class="liz-rc-scan-row">
+        <input id="lizRcScanUrl" class="inp" type="url" placeholder="https://pagina-de-loterias.com/" maxlength="2048">
+        <input id="lizRcScanDate" class="inp" type="date" value="${esc(RC.date)}">
+        <button class="btn" data-rc-action="scan-url">Escanear URL</button>
+      </div>
+    </div>
+    ${preview ? `<div class="card">
+      <div class="liz-rc-scan-summary">
+        <div><b>Escaneo completado</b><div class="small">${esc(preview.source || preview.finalUrl || '')}</div></div>
+        <div>${Number(preview.detectedCount || 0)} resultado(s)</div>
+      </div>
+      <div class="small">Modo: ${esc(preview.mode || '—')}</div>
+      ${preview.browserReason ? `<div class="liz-rc-note">${esc(preview.browserReason)}</div>` : ''}
+      <div class="liz-rc-results-list">${(preview.results || []).map(row => `<div class="liz-rc-result-row">
+        <div><b>${esc(row.draw)}</b><small>${esc(row.time || '')}</small></div>
+        <div class="liz-rc-numbers">${row.numbers.map(n => `<span>${esc(n)}</span>`).join('')}</div>
+      </div>`).join('') || '<div class="small">No se detectaron resultados reconocibles.</div>'}</div>
+      <div class="liz-rc-actions">
+        <button class="btn" data-rc-action="save-origin" ${preview.detectedCount ? '' : 'disabled'}>Guardar como origen</button>
+      </div>
+    </div>` : ''}`;
+  }
+
+  function originsHtml() {
+    return `<div class="card">
+      <div class="liz-rc-section-head"><div><h2>Orígenes de resultados</h2><p class="small">Cada URL permanece independiente. Desactivar un origen no lo elimina.</p></div>
+      <button class="btn" data-rc-action="hub-sync">Sincronizar Hub</button></div>
+      <div class="liz-rc-origin-list">${(RC.state.origins || []).map(origin => `<div class="liz-rc-origin">
+        <div class="liz-rc-origin-main">
+          <label class="liz-rc-switch"><input type="checkbox" data-rc-origin-active="${esc(origin.id)}" ${origin.active?'checked':''}><span></span></label>
+          <div><b>${esc(origin.name)}</b><div class="small">${origin.type==='hub'?'Integrado · resultados finales aprobados':esc(origin.url || '')}</div></div>
+        </div>
+        <div class="liz-rc-origin-meta"><span>${esc(origin.lastStatus || 'never')}</span><span>${Number(origin.lastDetected || 0)} detectados</span></div>
+        <div class="liz-rc-actions">
+          <button class="btn smallbtn" data-rc-sync-origin="${esc(origin.id)}">Sincronizar</button>
+          ${origin.builtIn?'':`<button class="btn smallbtn danger" data-rc-delete-origin="${esc(origin.id)}">Eliminar</button>`}
+        </div>
+      </div>`).join('')}</div>
+    </div>`;
+  }
+
+  function sourceUseChecked(sourceId, draw) {
+    const key = `${sourceId}|${draw}`;
+    return RC.state?.policy?.sourceDrawEnabled?.[key] !== false;
+  }
+
+  function drawEnabled(draw) {
+    return RC.state?.policy?.drawEnabled?.[draw] !== false;
+  }
+
+  function comparisonHtml() {
+    const rows = RC.state.comparisons || [];
+    return `<div class="card">
+      <div class="liz-rc-section-head"><div><h2>Comparación automática</h2><p class="small">${esc(RC.date)} · coincidencias, conflictos y estabilidad.</p></div>
+      <button class="btn" data-rc-action="sync-date">Actualizar comparación</button></div>
+      <div class="liz-rc-compare-list">${rows.map(row => `<div class="liz-rc-compare ${esc(row.state)}">
+        <div class="liz-rc-compare-head">
+          <div><b>${esc(row.canonicalDraw)}</b><div class="liz-rc-numbers">${(row.numbers||[]).map(n=>`<span>${esc(n)}</span>`).join('')}</div></div>
+          <div>${statusBadge(row.state)}</div>
+        </div>
+        <label class="liz-rc-enable"><input type="checkbox" data-rc-draw-enabled="${esc(row.canonicalDraw)}" ${drawEnabled(row.canonicalDraw)?'checked':''}> Sorteo habilitado</label>
+        <div class="liz-rc-observations">${(row.observations||[]).map(obs => `<label>
+          <input type="checkbox" data-rc-source-draw="${esc(obs.sourceId)}" data-rc-draw="${esc(row.canonicalDraw)}" ${sourceUseChecked(obs.sourceId,row.canonicalDraw)?'checked':''}>
+          <b>${esc(obs.source || obs.sourceId)}</b>
+          <span>${(obs.numbers||[]).map(esc).join(' ')}</span>
+        </label>`).join('')}</div>
+        ${row.stability ? `<div class="small">Estabilidad: ${Number(row.stability.count||0)}/${Number(row.stability.threshold||2)}</div>` : ''}
+        ${row.variants?.length>1 ? `<div class="liz-rc-variants">${row.variants.map(v=>`<div>${esc(v.sourceIds.join(', '))} → <b>${v.numbers.map(esc).join(' ')}</b></div>`).join('')}</div>`:''}
+      </div>`).join('') || '<div class="small">No hay observaciones para esta fecha.</div>'}</div>
+    </div>`;
+  }
+
+  function conflictsHtml() {
+    const conflicts = (RC.state.comparisons || []).filter(row => row.state === 'conflict');
+    const legacy = RC.state.legacyConflicts || [];
+    return `<div class="card">
+      <h2>Conflictos</h2>
+      <p class="small">Los conflictos permanecen visibles para diagnóstico y nunca salen por el feed público.</p>
+      <div class="liz-rc-conflicts">${conflicts.map(row => `<div class="liz-rc-conflict">
+        <div>${statusBadge(row.state)} <b>${esc(row.canonicalDraw)}</b> · ${esc(row.date)}</div>
+        ${row.variants.map(v=>`<div class="small">${esc(v.sourceIds.join(', '))}: <b>${v.numbers.map(esc).join(' ')}</b></div>`).join('')}
+      </div>`).join('') || '<div class="small">Sin conflictos del motor para esta fecha.</div>'}</div>
+    </div>
+    <div class="card"><h2>Revisión protegida de LIZLOTTERY</h2>
+      <div class="small">${legacy.length} conflicto(s) del sistema base.</div>
+    </div>`;
+  }
+
+  function diagnosticsHtml() {
+    const cap = RC.state.capabilities || {};
+    return `<div class="card">
+      <h2>Diagnóstico del escáner</h2>
+      <div class="liz-rc-capabilities">
+        <span>JSON/API ✓</span><span>HTML ✓</span><span>JSON incrustado ✓</span><span>API/XHR discovery ✓</span>
+        <span>Playwright ${cap.playwright?.available?'✓':'—'}</span>
+      </div>
+      ${cap.playwright?.reason ? `<div class="liz-rc-note">${esc(cap.playwright.reason)}</div>` : ''}
+      <div class="liz-rc-diag-list">${(RC.state.diagnostics || []).map(item => `<div class="liz-rc-diag">
+        <div><b>${esc(item.source || item.sourceId || 'Origen')}</b><span>${esc(item.mode || '')}</span></div>
+        <div class="small">Detectados ${Number(item.detectedCount||0)} · APIs ${Number(item.apiUrlsFound||0)} · XHR ${Number(item.xhrResponses||0)}</div>
+        ${item.lastError?`<div class="liz-rc-error small">${esc(item.lastError)}</div>`:''}
+      </div>`).join('') || '<div class="small">Todavía no hay diagnósticos.</div>'}</div>
+    </div>`;
+  }
+
+  async function syncDate() {
+    if (RC.busy) return;
+    RC.busy = true;
+    try {
+      toast(`Sincronizando ${RC.date}…`);
+      await request('/api/results-center/sync-date', { method: 'POST', body: { date: RC.date } });
+      await loadState();
+      if (typeof window.vf189SearchResults === 'function') {
+        const from = document.getElementById('vf189DrawFrom');
+        const to = document.getElementById('vf189DrawTo');
+        if (from) from.value = RC.date;
+        if (to) to.value = RC.date;
+        await window.vf189SearchResults();
+      }
+      toast('Resultados sincronizados.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      RC.busy = false;
+    }
+  }
+
+  function onToolbarClick(event) {
+    const tab = event.target.closest('[data-rc-tab]');
+    if (tab) {
+      RC.tab = tab.dataset.rcTab;
+      sessionStorage.setItem('liz_rc_tab', RC.tab);
+      applyTab();
+      return;
+    }
+    if (event.target.closest('[data-rc-action="sync-date"]')) void syncDate();
+  }
+
+  function onToolbarChange(event) {
+    if (event.target.id === 'lizRcDate') {
+      RC.date = event.target.value || today();
+      sessionStorage.setItem('liz_rc_date', RC.date);
+      void syncDate();
+    }
+  }
+
+  async function onPanelClick(event) {
+    const action = event.target.closest('[data-rc-action]')?.dataset.rcAction;
+    if (action === 'sync-date') return void syncDate();
+
+    if (action === 'scan-url') {
+      const url = document.getElementById('lizRcScanUrl')?.value?.trim();
+      const date = document.getElementById('lizRcScanDate')?.value || RC.date;
+      if (!url) return toast('Escribe una URL.', true);
+      try {
+        const data = await request('/api/results-center/scan', { method: 'POST', body: { url, date } });
+        RC.preview = data.data;
+        renderPanel();
+        toast(`Escaneo completado: ${Number(data.data.detectedCount||0)} resultado(s).`);
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    if (action === 'save-origin' && RC.preview) {
+      try {
+        await request('/api/results-center/origins', {
+          method: 'POST',
+          body: { url: RC.preview.requestedUrl, name: RC.preview.source }
+        });
+        toast('Origen guardado.');
+        RC.tab = 'origenes';
+        sessionStorage.setItem('liz_rc_tab', RC.tab);
+        await loadState();
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    if (action === 'hub-sync') {
+      try {
+        await request('/api/results-center/hub/sync', { method:'POST', body:{ date:RC.date } });
+        await loadState();
+        toast('Hub sincronizado.');
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    const syncOrigin = event.target.closest('[data-rc-sync-origin]')?.dataset.rcSyncOrigin;
+    if (syncOrigin) {
+      try {
+        await request(`/api/results-center/origins/${encodeURIComponent(syncOrigin)}/sync`, { method:'POST', body:{date:RC.date} });
+        await loadState();
+        toast('Origen sincronizado.');
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    const del = event.target.closest('[data-rc-delete-origin]')?.dataset.rcDeleteOrigin;
+    if (del && confirm('¿Eliminar este origen?')) {
+      try {
+        await request(`/api/results-center/origins/${encodeURIComponent(del)}`, { method:'DELETE' });
+        await loadState();
+        toast('Origen eliminado.');
+      } catch (error) { toast(error.message, true); }
+    }
+  }
+
+  async function onPanelChange(event) {
+    const originId = event.target.dataset.rcOriginActive;
+    if (originId) {
+      try {
+        await request(`/api/results-center/origins/${encodeURIComponent(originId)}`, {
+          method:'PATCH', body:{active:event.target.checked}
+        });
+        await loadState();
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    const draw = event.target.dataset.rcDrawEnabled;
+    if (draw) {
+      try {
+        RC.state = await request(`/api/results-center/policy/draw/${encodeURIComponent(draw)}?date=${encodeURIComponent(RC.date)}`, {
+          method:'PATCH', body:{enabled:event.target.checked}
+        });
+        renderPanel();
+      } catch (error) { toast(error.message, true); }
+      return;
+    }
+
+    const sourceId = event.target.dataset.rcSourceDraw;
+    const canonicalDraw = event.target.dataset.rcDraw;
+    if (sourceId && canonicalDraw) {
+      try {
+        RC.state = await request(`/api/results-center/policy/source-draw?date=${encodeURIComponent(RC.date)}`, {
+          method:'PATCH',
+          body:{sourceId,canonicalDraw,enabled:event.target.checked}
+        });
+        renderPanel();
+      } catch (error) { toast(error.message, true); }
+    }
+  }
+
+  function hookLegacyDateInputs(root) {
+    let timer = null;
+    root.addEventListener('change', event => {
+      if (!['vf189DrawFrom','vf189DrawTo'].includes(event.target.id)) return;
+      const from = document.getElementById('vf189DrawFrom')?.value;
+      const to = document.getElementById('vf189DrawTo')?.value;
+      if (!from || !to || from !== to) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        RC.date = from;
+        sessionStorage.setItem('liz_rc_date', RC.date);
+        const toolbarDate = document.getElementById('lizRcDate');
+        if (toolbarDate) toolbarDate.value = RC.date;
+        void syncDate();
+      }, 300);
+    });
+  }
+
+  const observer = new MutationObserver(() => enhance());
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance);
+  else enhance();
+})();

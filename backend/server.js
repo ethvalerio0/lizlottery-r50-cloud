@@ -12479,6 +12479,21 @@ function applySystemClean(db,selection,auth){
 
 
 
+// LIZLOTTERY_HF79_RESULT_CENTER_SERVICE
+const {createResultCenterService}=require('./result-center');
+const hf79ResultCenter=createResultCenterService({
+  readDb,
+  writeDb,
+  now,
+  uid,
+  send,
+  readBody,
+  requirePerm,
+  upsertOfficialResult,
+  audit
+});
+hf79ResultCenter.start();
+
 const coreRequestHandler=async(req,res)=>{
   securityHeaders(req,res);
   const requestOrigin=String(req.headers.origin||'').trim();
@@ -12525,6 +12540,8 @@ const coreRequestHandler=async(req,res)=>{
     if(!runtimeAuth||!isSuperAdmin(runtimeAuth)) return send(res,404,{ok:false,message:'No encontrado'});
     return send(res,200,{ok:true,data:runtimeInfo(req)});
   }
+  // LIZLOTTERY_HF79_RESULT_CENTER_PUBLIC
+  if(await hf79ResultCenter.handlePublic(req,res,url,db)) return;
   const timeGateExempt=new Set(['/api/health','/api/runtime','/api/auth/login','/api/auth/refresh','/api/auth/session-refresh-token','/api/auth/device-enroll','/api/auth/device-status','/api/auth/logout']);
   if(url.pathname.startsWith('/api/')&&!timeGateExempt.has(url.pathname)){
     const gateAuth=getAuth(req,db);
@@ -14204,6 +14221,8 @@ const coreRequestHandler=async(req,res)=>{
 
 
 
+  // LIZLOTTERY_HF79_RESULT_CENTER_PRIVATE
+  if(await hf79ResultCenter.handle(req,res,url,db)) return;
   if(url.pathname==='/api/results/search' && req.method==='GET'){
     const auth=requirePerm(req,res,db,'results:read'); if(!auth)return;
     const filters=resultSearchFiltersFromUrl(url);const data=filterCurrentResultsV189(db,filters);const ledger=filters.includeHistory?filterResultLedgerV189(db,filters):[];
