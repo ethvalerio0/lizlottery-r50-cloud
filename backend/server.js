@@ -1134,6 +1134,45 @@ function validateDurableState(value){
   if(!Array.isArray(value.users)||!value.settings||typeof value.settings!=='object') throw new Error('El estado PostgreSQL no contiene usuarios/configuración válidos');
   return value;
 }
+/* LIZLOTTERY_HF83_DURABLE_RETRY_BEGIN */
+function h83IsTransientPostgresError(error){
+  const code=String(error?.code||'').trim().toUpperCase();
+  const message=String(error?.message||error||'').trim().toLowerCase();
+  const transientCodes=new Set([
+    'ECONNRESET','ETIMEDOUT','EPIPE','ECONNREFUSED',
+    '08000','08001','08003','08004','08006',
+    '57P01','57P02','57P03','53300'
+  ]);
+  if(transientCodes.has(code))return true;
+  return /connection terminated unexpectedly|connection terminated|connection reset|socket hang up|server closed the connection|connection ended unexpectedly|client connection unexpectedly closed|terminating connection|read econnreset|write epipe|connection timeout|timeout expired/.test(message);
+}
+function h83Sleep(ms){
+  return new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(ms)||0)));
+}
+async function h83DurableQueryWithRetry(queryable,text,values=[],options={}){
+  if(!queryable||typeof queryable.query!=='function'){
+    throw new TypeError('HF83_QUERYABLE_REQUIRED');
+  }
+  const maxAttempts=Math.max(1,Math.min(5,Math.trunc(Number(options.maxAttempts||3))));
+  const baseDelayMs=Math.max(0,Math.min(2000,Math.trunc(Number(options.baseDelayMs??250))));
+  const label=String(options.label||'durable-query').slice(0,80);
+  let lastError=null;
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+    try{
+      return await queryable.query(text,values);
+    }catch(error){
+      lastError=error;
+      if(attempt>=maxAttempts||!h83IsTransientPostgresError(error))throw error;
+      const delay=baseDelayMs*Math.pow(2,attempt-1);
+      const message=String(error?.message||error||'error transitorio').replace(/[\r\n]+/g,' ').slice(0,180);
+      console.warn(`[HF83][POSTGRES][RETRY] ${label} · intento ${attempt+1}/${maxAttempts} en ${delay} ms · ${message}`);
+      await h83Sleep(delay);
+    }
+  }
+  throw lastError||new Error('HF83_POSTGRES_RETRY_EXHAUSTED');
+}
+/* LIZLOTTERY_HF83_DURABLE_RETRY_END */
+
 /* LIZLOTTERY_POSTGRES_MIRROR_HF1 */
 let h43RoleMirrorLastError='';
 
@@ -1273,10 +1312,11 @@ async function h43SyncRolesTable(state,queryable=durablePool){
         const position=insertValues.length;
         const dataType=String(column.data_type||'').toLowerCase();
 
+        const parameter=`$${position}`;
         placeholders.push(
           dataType==='jsonb'
-            ? `${position}::jsonb`
-            : (dataType==='json' ? `${position}::json` : `${position}`)
+            ? `${parameter}::jsonb`
+            : (dataType==='json' ? `${parameter}::json` : parameter)
         );
       }
 
@@ -1432,11 +1472,13 @@ async function durableDrain(){
       const parsed=JSON.parse(json);
       const revision=Number(parsed?.meta?.dataRevision||0);
       const checksum=durableChecksum(json);
-      const result=await durablePool.query(
+      const result=await h83DurableQueryWithRetry(
+        durablePool,
         `UPDATE ${DURABLE_STATE_SCHEMA}.${DURABLE_STATE_TABLE}
          SET state_json=$2::jsonb,data_revision=$3,checksum=$4,updated_at=NOW()
          WHERE state_key=$1 AND generation=$5`,
-        [DURABLE_STATE_KEY,json,revision,checksum,durableGeneration]
+        [DURABLE_STATE_KEY,json,revision,checksum,durableGeneration],
+        {maxAttempts:3,baseDelayMs:250,label:'durable-state-update'}
       );
       if(result.rowCount!==1){
         durableLeaseLost=true;
