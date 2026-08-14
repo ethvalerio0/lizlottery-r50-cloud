@@ -1,5 +1,8 @@
 'use strict';
 
+// Se aplica antes de que el servidor empiece a servir el POS.
+require('../scripts/runtime-pos-fix-v114');
+
 const { Pool } = require('pg');
 
 const R50_MARKER = 'LIZLOTTERY_R50_H1_POSTGRES_CONNECTION';
