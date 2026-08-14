@@ -1,0 +1,65 @@
+name: POS V1.14 Check
+
+on:
+  push:
+    branches: [fix-pos-espanol-loterias-impresion]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Instalar dependencias
+        run: npm install --ignore-scripts
+
+      - name: Verificar sintaxis
+        run: |
+          node --check backend/postgres.js
+          node --check scripts/runtime-pos-fix-v114.js
+          node --check backend/server.js
+
+      - name: Aplicar parche POS en copia de trabajo
+        run: node scripts/runtime-pos-fix-v114.js
+
+      - name: Verificar resultado del parche
+        run: |
+          grep -q "LIZLOTTERY_POS_V114_ES_CATALOGO_PRINT" pos/index.html
+          grep -q "startPosServerKeepAlive();" pos/index.html
+          grep -q "timeout:5000,maximumAge:90000" pos/index.html
+          if grep -Fq "if(l.shortCode)return String(l.shortCode).trim().toLowerCase()" pos/index.html; then
+            echo "ERROR: sigue activa la deduplicación por shortCode"
+            exit 1
+          fi
+          if grep -Eq 'Ã¡|Ã©|Ã­|Ã³|Ãº|Ã±|Â¿|Â¡|â€“|â€”|â€™' pos/index.html; then
+            echo "ERROR: quedaron caracteres dañados en el POS"
+            exit 1
+          fi
+
+      - name: Comprobar arranque real del servidor
+        shell: bash
+        run: |
+          set +e
+          PORT=31999 VF_STORAGE=json timeout 8s node backend/server.js > /tmp/liz-start.log 2>&1
+          code=$?
+          cat /tmp/liz-start.log
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 124 ]; then
+            echo "ERROR: el servidor terminó con código $code"
+            exit "$code"
+          fi
+          if grep -Eqi 'POS V1\.14.*No se encontró|SyntaxError|ReferenceError.*runtime-pos-fix' /tmp/liz-start.log; then
+            echo "ERROR: el arranque detectó un problema con el parche"
+            exit 1
+          fi
