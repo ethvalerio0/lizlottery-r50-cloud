@@ -32,3 +32,6 @@ Desktop.ini
 
 # Informes privados
 LIZLOTTERY_POSTGRESQL_PREFLIGHT_*
+
+# Graphify output
+graphify-out/
